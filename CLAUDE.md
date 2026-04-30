@@ -80,3 +80,44 @@ All tool configuration lives in `pyproject.toml`:
 - pytest: `testpaths = ["tests"]`, auto-runs coverage on `src/` (`--cov=src --cov-report=term-missing`)
 
 Python pin: `requires-python = ">=3.11"` (3.10 and below are explicitly unsupported — `ResolutionTooDeep` errors trace back to this; see HANDOFF.md troubleshooting).
+> Project-specific context for Claude Code. 세션 시작 시 자동 로드됨.
+
+## Project
+- **Name**: collision_detection
+- **What**: YOLO + DeepSORT 기반 충돌 위험 감지 (CV team project)
+- **Stack**: Python 3.11+, ultralytics, deep-sort-realtime, opencv-python, Streamlit
+- **Repo**: https://github.com/leon4study/collision_detection
+
+## Team
+- Mac (lead: Jun) + Windows 팀원들 혼용
+- 일부 팀원은 Python/git 초보 — jargon 풀어쓰기
+- 한국어로 응답
+
+## Hard requirements (스타일 아닌 실제 제약)
+- **Python 3.11+** (`pyproject.toml` `requires-python = ">=3.11"`)
+- **Cross-platform 동작 필수** — 한쪽 OS 에서만 돌아가는 코드 거부됨
+  - 경로: `pathlib.Path` 사용, 슬래시 하드코딩 금지
+  - PyTorch 디바이스: `cuda`/`mps`/`cpu` 자동 분기 (README "Cross-platform notes" §2 의 `get_device()` 템플릿 참고)
+  - 줄바꿈: LF (`.gitattributes` + pre-commit 이 자동 처리)
+- **`main` 브랜치 보호**: PR 만 허용, CI 통과 필수, 직접 push 차단
+
+## Project decisions (스타일 아닌 이미 결정된 사항)
+- ML/CV 의존성 (`torch`, `ultralytics` 등) 은 `pyproject.toml` 에 **의도적으로 주석 처리**. 각자 필요한 것만 해제. 이유: OS/GPU 별 torch 휠이 pyproject deps 로 표현 불가.
+- src layout (`src/collision_detection/`) — PyPA 표준
+- pre-commit + ruff + black + mypy 사용 (셋업: `pre-commit install`)
+
+## Documentation map
+- **셋업 가이드**: [README.md](README.md)
+- **Cross-platform 코드 룰** (코드 작성 전 필독): [README.md "Cross-platform notes"](README.md) (인라인) + [docs/cross-platform.md](docs/cross-platform.md) (deep dive)
+- **Python packaging primer** (`pip install -e`, src layout, egg-info): [docs/python-packaging.md](docs/python-packaging.md)
+- **Architecture / ADRs**: `docs/architecture.md`, `docs/adr/`
+
+## 의도적으로 적지 않은 것
+다음은 **팀 합의 전이라 미정**:
+- Commit message 포맷
+- Branch 명명 패턴
+- PR merge 전략 (squash / merge / rebase)
+- 리뷰 승인 수
+- 그 외 개인 스타일 영역
+
+→ 본인 (Jun) 또는 팀이 정하기 전엔 임의로 강제하지 말 것. 질문 받으면 trade-off 만 설명하고 결정은 팀에게 맡김.
