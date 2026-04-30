@@ -91,6 +91,8 @@ pre-commit install
 
 `-e ".[dev]"` 은 "이 프로젝트(.)를 편집 가능 모드(`-e`)로 설치하고, 개발용 추가 패키지(`[dev]`: pytest, ruff, mypy 등)도 같이" 라는 뜻입니다.
 
+> 패키지 구조 (`src/` 레이아웃) 와 `pip install -e` 동작 원리 자세히: [docs/python-packaging.md](docs/python-packaging.md)
+
 자세한 cross-platform 주의사항은 [docs/cross-platform.md](docs/cross-platform.md) 참고.
 
 ### 6. 동작 확인
