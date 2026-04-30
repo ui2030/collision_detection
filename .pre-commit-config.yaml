@@ -22,3 +22,16 @@ repos:
     rev: 24.4.2
     hooks:
       - id: black
+
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v3.2.0
+    hooks:
+      - id: conventional-pre-commit
+
+  - repo: local
+    hooks:
+      - id: limit-files
+        name: limit changed files
+        entry: python -c "import subprocess; files=subprocess.check_output(['git','diff','--cached','--name-only']).decode().splitlines(); exit(0 if len(files)<=5 else 1)"
+        language: system
+        stages: [pre-commit]

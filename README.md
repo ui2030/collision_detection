@@ -87,6 +87,7 @@ python -c "import torch; print(torch.__version__); print('cuda:', torch.cuda.is_
 pip install --upgrade pip
 pip install -e ".[dev]"
 pre-commit install
+pre-commit install --hook-type commit-msg
 ```
 
 `-e ".[dev]"` 은 "이 프로젝트(.)를 편집 가능 모드(`-e`)로 설치하고, 개발용 추가 패키지(`[dev]`: pytest, ruff, mypy 등)도 같이" 라는 뜻입니다.
