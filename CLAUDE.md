@@ -120,4 +120,4 @@ Python pin: `requires-python = ">=3.11"` (3.10 and below are explicitly unsuppor
 - 리뷰 승인 수
 - 그 외 개인 스타일 영역
 
-→ 본인 (Jun) 또는 팀이 정하기 전엔 임의로 강제하지 말 것. 질문 받으면 trade-off 만 설명하고 결정은 팀에게 맡김.
+→ 본인 (Jun) 또는 팀이 정하기 전엔 임의로 강제하지 말 것. 질문 받으면 trade-off 만 설명하고 결정은 팀, 팀장에게 맡김.
