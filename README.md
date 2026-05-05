@@ -34,34 +34,20 @@ python -m venv .venv
 
 프롬프트에 `(.venv)` 가 보이면 활성화 성공.
 
-### 3. ML/CV 의존성 활성화 (`pyproject.toml` 편집)
+### 3. 내 역할에 맞는 의존성 그룹 확인
 
 > **`pyproject.toml` 이 뭔가요?**
-> Python 프로젝트의 "설정 파일" 입니다. 이 프로젝트가 어떤 라이브러리(=의존성)를 필요로 하는지, 어떤 Python 버전을 써야 하는지, 코드 검사 도구(ruff, black 등)를 어떻게 돌릴지 등을 모아둔 텍스트 파일이에요.
-> `.toml` 은 이 파일이 쓰는 포맷 이름 (TOML = Tom's Obvious Minimal Language). 사람이 읽기 쉬운 key-value 형식이라고만 알면 충분합니다.
-> 우리가 편집할 부분은 **`dependencies = [ ... ]`** 안의 라이브러리 목록뿐입니다.
+> Python 프로젝트의 "설정 파일"입니다. 어떤 라이브러리가 필요한지, Python 버전, 코드 검사 도구(ruff, black 등) 설정을 모아둔 텍스트 파일이에요.
 
-이 프로젝트의 ML/CV 의존성(`torch`, `ultralytics`, `opencv-python` 등)은 **기본 비활성화(주석 처리)** 상태입니다. 본인이 작업할 부분에 필요한 것만 직접 주석 해제하세요.
+`pyproject.toml` 을 직접 편집할 필요 없습니다. 라이브러리는 역할별 그룹으로 미리 나눠져 있습니다:
 
-`pyproject.toml` 을 열고 `dependencies = [ ... ]` 안에서 `#` 을 지우면 활성화됩니다:
+| 그룹 | 포함 라이브러리 | 누가 쓰나 |
+|---|---|---|
+| `inference` | torch, ultralytics (YOLO), opencv, deep-sort-realtime | 추론 담당 |
+| `app` | fastapi, uvicorn, streamlit, redis, pandas | 백엔드 / 프론트 담당 |
+| `dev` | pytest, ruff, black, mypy, pre-commit | 모든 개발자 |
 
-```toml
-dependencies = [
-    "loguru>=0.7",
-    "pydantic-settings>=2.0",
-    "typer>=0.12",
-    # 필요한 것만 주석(#) 해제 ↓
-    # "torch>=2.2",                 # ← 4번에서 별도 설치 권장
-    # "ultralytics>=8.2",           # YOLO 사용 시
-    # "opencv-python>=4.9",         # 이미지/비디오 처리 시
-    # "deep-sort-realtime>=1.3",    # 객체 추적 시
-    # "numpy>=1.26",
-    # "pandas>=2.2",
-    # "streamlit>=1.32",            # UI 만들 때
-]
-```
-
-> 한 번에 다 풀지 마세요 — 안 쓰는 거까지 깔리면 설치 시간 길어지고 오류 가능성↑. **본인이 당장 쓸 것만**.
+→ 5번 설치 단계에서 내 역할에 맞는 그룹을 골라 설치합니다.
 
 ### 4. PyTorch 설치 (OS별)
 
@@ -83,14 +69,25 @@ python -c "import torch; print(torch.__version__); print('cuda:', torch.cuda.is_
 
 ### 5. 의존성 설치
 
+내 역할에 맞는 명령어 한 줄 실행:
+
 ```bash
 pip install --upgrade pip
-pip install -e ".[dev]"
+
+# 추론 담당 (YOLO, DeepSORT, OpenCV 작업)
+pip install -e ".[dev,inference]"
+
+# 백엔드 / 프론트엔드 담당 (FastAPI, Streamlit 작업)
+pip install -e ".[dev,app]"
+
+# 전부 로컬에서 만져볼 때 (코드 다 보고 싶을 때)
+pip install -e ".[dev,app,inference]"
+
 pre-commit install
 pre-commit install --hook-type commit-msg
 ```
 
-`-e ".[dev]"` 은 "이 프로젝트(.)를 편집 가능 모드(`-e`)로 설치하고, 개발용 추가 패키지(`[dev]`: pytest, ruff, mypy 등)도 같이" 라는 뜻입니다.
+> `-e ".[dev,app]"` 풀어쓰면: "이 프로젝트(.)를 편집 가능 모드(`-e`)로 설치하되, `dev` + `app` 그룹 라이브러리도 같이 설치해라." `-e` 덕분에 `src/` 코드를 수정하면 Python 재시작 없이 바로 반영됩니다.
 
 > 패키지 구조 (`src/` 레이아웃) 와 `pip install -e` 동작 원리 자세히: [docs/python-packaging.md](docs/python-packaging.md)
 
@@ -121,6 +118,74 @@ pre-commit 은 커밋 시 자동 실행됩니다. 수동 검사:
 ```bash
 pre-commit run --all-files
 ```
+
+## Project Structure (폴더 구조 설명)
+
+```
+collision_detection/
+├── src/collision_detection/   ← 공유 라이브러리 (세 서비스 모두 import 가능)
+│   ├── config.py              설정값 (환경변수 읽기)
+│   └── cli.py                 커맨드라인 도구
+│
+├── services/                  ← 각 컨테이너의 진입점 (서비스별 코드)
+│   ├── backend/               FastAPI 백엔드 (API, WebSocket)
+│   │   ├── main.py            서버 진입점
+│   │   ├── schemas.py         요청/응답 Pydantic 모델
+│   │   └── Dockerfile         pip install -e ".[app]"
+│   ├── inference/             추론 서버 (YOLO + DeepSORT)
+│   │   ├── server.py          서버 진입점
+│   │   └── Dockerfile         pip install -e ".[inference]"
+│   └── frontend/              Streamlit 대시보드
+│       ├── app.py             UI 진입점
+│       └── Dockerfile         pip install -e ".[app]"
+│
+├── docker-compose.yml         3개 컨테이너 정의 (운영)
+├── docker-compose.override.yml dev 전용 — bind mount + hot-reload 자동 적용
+└── pyproject.toml             deps 그룹 정의 (inference / app / dev)
+```
+
+### src/ 와 services/ 가 나뉜 이유
+
+`src/collision_detection/` 은 **세 서비스가 함께 쓰는 공통 코드**입니다. 예를 들어 `config.py` 에 환경변수 읽는 로직을 한 번만 쓰면, backend / inference / frontend 모두 `from collision_detection.config import Settings` 로 가져다 씁니다.
+
+`services/*/` 는 **각 컨테이너만의 코드**입니다. backend 의 API 라우터, inference 의 YOLO 추론 루프, frontend 의 Streamlit UI가 여기 있습니다.
+
+각 Dockerfile은 두 단계로 설치합니다:
+1. `pip install -e ".[그룹]"` → `src/collision_detection/` (공통 코드) + 그룹별 라이브러리
+2. `COPY services/서비스명/` → 서비스 전용 코드 복사
+
+### Docker로 전체 띄우기
+
+```bash
+# 처음 빌드 + 실행
+docker compose up --build
+
+# 코드 바꾼 뒤 재시작 (override.yml 덕분에 rebuild 불필요, 파일 저장하면 자동 반영)
+docker compose up
+
+# 특정 서비스만 재빌드
+docker compose up --build inference
+```
+
+dev 환경에서는 `docker-compose.override.yml` 이 자동 적용되어 `src/` 와 `services/*/` 를 컨테이너 안으로 bind-mount합니다. 파일 저장 → 서버 자동 재시작.
+
+### 로컬(Docker 없이) 개발 시
+
+```bash
+# 백엔드 서버만 띄울 때
+cd services/backend
+uvicorn main:app --reload --port 8080
+
+# 프론트엔드만 띄울 때
+cd services/frontend
+streamlit run app.py
+
+# 추론 서버만 띄울 때
+cd services/inference
+uvicorn server:app --reload --port 8000
+```
+
+---
 
 ## Cross-platform notes (코드 작성 전 필독)
 
