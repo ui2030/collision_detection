@@ -54,3 +54,12 @@ mlruns/
 .claude/settings.local.json     # 개인 권한/로컬 설정 (커밋 X)
 # 주의: .claude/ 폴더 전체를 ignore하면 안 됨!
 # 팀 공용 settings.json, commands/도 같이 무시되어 버림
+/CiCD Demo
+
+# Portfolio workspace (별도 레포, 이 프로젝트 폴더 안에 넣을 때 ignore)
+jun_portfolio/
+
+
+data/image/
+data/video/
+pyproject_want_to_change_like_this.toml
