@@ -65,6 +65,8 @@ Full reference: [docs/cross-platform.md](docs/cross-platform.md).
 `.pre-commit-config.yaml` enforces:
 
 - **Conventional Commits** (via `conventional-pre-commit`) — commit messages must follow `type(scope): subject` (e.g. `feat:`, `fix:`, `docs:`, `chore:`). Non-conforming messages are rejected.
+  - Common types: `feat` (new feature), `fix` (bug fix), `docs` (docs only), `chore` (build/config/deps), `refactor` (no behavior change), `test` (tests only)
+- **Branch naming** — `type/brief-description` (same types as above, e.g. `feat/phase1-rtsp-loop`, `fix/uvicorn-reload`). Lowercase, hyphens only.
 - **5-file limit per commit** (custom local hook `limit-files`) — staging more than 5 files in one commit fails the hook. Split commits accordingly; do not work around this.
 - ruff (lint + format), black, trailing whitespace, EOF fixer, large-file guard (10 MB), merge-conflict marker check.
 
@@ -114,8 +116,8 @@ Python pin: `requires-python = ">=3.11"` (3.10 and below are explicitly unsuppor
 
 ## 의도적으로 적지 않은 것
 다음은 **팀 합의 전이라 미정**:
-- Commit message 포맷
-- Branch 명명 패턴
+- Commit message 포맷 (type 종류는 위 "Commit & pre-commit conventions" 참고)
+- ~~Branch 명명 패턴~~ → `type/brief-description` 으로 결정 (위 참고)
 - PR merge 전략 (squash / merge / rebase)
 - 리뷰 승인 수
 - 그 외 개인 스타일 영역
