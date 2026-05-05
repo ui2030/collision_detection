@@ -13,12 +13,5 @@ rtspAddress: :8554
 paths:
   test-cam:
     # 컨테이너 시작 시 ffmpeg 으로 mp4 → RTSP 스트림 생성
-    runOnInit: >
-      ffmpeg
-      -re
-      -stream_loop -1
-      -i /video/test.mp4
-      -c copy
-      -f rtsp
-      rtsp://localhost:8554/test-cam
+    runOnInit: "ffmpeg -re -stream_loop -1 -i /video/test.mp4 -c copy -f rtsp rtsp://localhost:8554/test-cam"
     runOnInitRestart: yes
