@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Inference 컨테이너 Dockerfile
 # 역할: YOLO + DeepSORT 추론 서버 (FastAPI)
-# 설치 그룹: [inference] — torch, ultralytics, opencv-python, deep-sort-realtime
+# 설치 그룹: [inference] — torch, ultralytics, opencv-python-headless, deep-sort-realtime
 #            fastapi/redis 등 API 계층 패키지는 [app] 그룹에 있어서 여기선 미포함.
 #            추론에만 집중하는 환경을 격리해서 이미지 크기 / 보안 표면을 최소화.
 #
@@ -33,9 +33,18 @@ COPY src/ ./src/
 #   -e        editable install. src/ 를 복사하지 않고 포인터 파일(egg-link)만 생성.
 #             dev 환경의 bind mount 와 결합 → 파일 저장만 해도 컨테이너에 즉시 반영.
 #   [inference] pyproject.toml 의 [project.optional-dependencies] 중 inference 그룹만 설치.
-#             (torch, ultralytics, opencv-python, deep-sort-realtime, numpy)
+#             (torch, ultralytics, opencv-python-headless, deep-sort-realtime, numpy)
 #             torch 는 용량이 크므로 (CPU 빌드 ~700MB) 레이어 캐시가 특히 중요.
-RUN pip install --upgrade pip && pip install -e ".[inference]"
+#
+# ⚠ opencv-python-headless 강제 교체 이유 (ADR 0002 참고):
+#   ultralytics 가 자체 의존성으로 opencv-python(GUI 빌드)을 자동 설치한다.
+#   GUI 빌드는 libxcb 등 X11 라이브러리를 요구하는데, Docker slim 이미지에는 없어
+#   ImportError: libxcb.so.1 으로 서버가 아예 뜨지 않는다.
+#   pip install 후 opencv-python 을 제거하고 headless 버전으로 교체하면 해결된다.
+RUN pip install --upgrade pip \
+    && pip install -e ".[inference]" \
+    && pip uninstall -y opencv-python || true \
+    && pip install --force-reinstall "opencv-python-headless>=4.9"
 
 # ── Step 2: 서비스 코드 복사 ─────────────────────────────────────────────────
 # pyproject.toml 은 그대로고 서비스 코드(server.py)만 바뀐 경우 이 레이어만 무효화.

@@ -64,13 +64,63 @@ Full reference: [docs/cross-platform.md](docs/cross-platform.md).
 
 `.pre-commit-config.yaml` enforces:
 
-- **Conventional Commits** (via `conventional-pre-commit`) — commit messages must follow `type(scope): subject` (e.g. `feat:`, `fix:`, `docs:`, `chore:`). Non-conforming messages are rejected.
-  - Common types: `feat` (new feature), `fix` (bug fix), `docs` (docs only), `chore` (build/config/deps), `refactor` (no behavior change), `test` (tests only)
-- **Branch naming** — `type/brief-description` (same types as above, e.g. `feat/phase1-rtsp-loop`, `fix/uvicorn-reload`). Lowercase, hyphens only.
-- **5-file limit per commit** (custom local hook `limit-files`) — staging more than 5 files in one commit fails the hook. Split commits accordingly; do not work around this.
-- ruff (lint + format), black, trailing whitespace, EOF fixer, large-file guard (10 MB), merge-conflict marker check.
+- **Conventional Commits** (via `conventional-pre-commit`) — `type(scope): subject` 형식. scope는 생략 가능 (`feat: ...` OK).
+  - Types: `feat` · `fix` · `docs` · `chore` · `refactor` · `test` · `exp`(실험/탐색)
+- **Branch naming** — `type/brief-description` (e.g. `feat/phase1-rtsp-loop`, `fix/uvicorn-reload`). 소문자 + 하이픈만.
+- **5-file limit per commit** — 한 커밋에 5개 초과 스테이징 시 훅이 거부. 커밋을 쪼개서 해결; `--no-verify` 금지.
+- ruff · black · trailing whitespace · EOF · large-file(10 MB) · merge-conflict marker.
 
-If a hook fails, fix the underlying issue and create a **new** commit — do not `--amend` (the pre-commit failure means the commit didn't land, so amend would rewrite the previous one). Do not pass `--no-verify` to skip hooks.
+**커밋 단위 기준** (작게 쪼개기):
+- UI 컴포넌트 / API 호출 코드 / 에러 처리 / validation / loading 상태 → 각각 별도 커밋
+
+**커밋 메시지 본문**: 길고 상세하게 써도 됨. `What/Why/구현 상세` 순으로 작성.
+
+훅 실패 시 원인을 고쳐서 **새 커밋** 생성 — `--amend` 금지 (실패한 커밋은 미착지).
+
+## Git 협업 전략
+
+**Trunk-based + Squash Merge** — CI/CD 친화적, 선형 히스토리 유지.
+
+| 레이어 | 전략 |
+|--------|------|
+| Branching | `main` + 단명 feature 브랜치 |
+| Merge | **Squash and Merge** (PR 1개 = main 커밋 1개) |
+| 로컬 최신화 | `git rebase origin/main` (머지 전) |
+| PR 크기 | 1 목적, 500줄·파일 20개 이내, 1~3일 내 머지 가능 |
+| 리뷰 | 1명 이상 승인 + CI 통과 필수 |
+
+**워크플로우**
+
+```bash
+git checkout -b feat/some-feature   # main 에서 브랜치
+# ... 작업 + 커밋 ...
+git fetch origin
+git rebase origin/main              # 머지 전 최신 main 따라잡기
+git push origin feat/some-feature
+# → GitHub 에서 PR → Squash and Merge
+git branch -d feat/some-feature     # 로컬 정리 (원격은 GitHub 자동 삭제 설정)
+```
+
+> ⚠ 머지된 브랜치 재사용 금지 — squash 특성상 충돌 발생.
+
+**PR 본문 템플릿**
+
+```markdown
+## What
+- 무엇을 바꿨는가
+
+## Why
+- 왜 바꿨는가 (배경/문제)
+
+## How to test
+- 검증 방법 / 재현 절차
+
+## Related
+- Closes #이슈번호
+```
+
+> PR 제목 = squash 후 main 커밋 메시지 → PR 제목도 Conventional Commits 형식 준수.
+> PR 본문도 길고 상세하게 써도 됨.
 
 ## Tooling config (where to look)
 
@@ -116,10 +166,12 @@ Python pin: `requires-python = ">=3.11"` (3.10 and below are explicitly unsuppor
 
 ## 의도적으로 적지 않은 것
 다음은 **팀 합의 전이라 미정**:
-- Commit message 포맷 (type 종류는 위 "Commit & pre-commit conventions" 참고)
-- ~~Branch 명명 패턴~~ → `type/brief-description` 으로 결정 (위 참고)
-- PR merge 전략 (squash / merge / rebase)
-- 리뷰 승인 수
 - 그 외 개인 스타일 영역
 
-→ 본인 (Jun) 또는 팀이 정하기 전엔 임의로 강제하지 말 것. 질문 받으면 trade-off 만 설명하고 결정은 팀, 팀장에게 맡김.
+결정 완료 (위 섹션 참고):
+- ~~Commit message 포맷~~ → Conventional Commits, scope 선택사항
+- ~~Branch 명명 패턴~~ → `type/brief-description`
+- ~~PR merge 전략~~ → Squash and Merge
+- ~~리뷰 승인 수~~ → 1명 이상
+
+→ 미결 사항은 본인(Jun) 또는 팀이 정하기 전엔 임의로 강제하지 말 것.
