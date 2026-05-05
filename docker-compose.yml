@@ -1,0 +1,53 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: services/frontend/Dockerfile
+    container_name: cd-frontend
+    ports:
+      - "${FRONTEND_PORT:-8501}:8501"
+    environment:
+      - BACKEND_URL=http://backend:8080
+    depends_on:
+      - backend
+    networks:
+      - cd-net
+
+  backend:
+    build:
+      context: .
+      dockerfile: services/backend/Dockerfile
+    container_name: cd-backend
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    environment:
+      - INFERENCE_URL=http://inference:8000
+      - DATA_DIR=/app/data
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - inference
+    networks:
+      - cd-net
+
+  inference:
+    build:
+      context: .
+      dockerfile: services/inference/Dockerfile
+    container_name: cd-inference
+    ports:
+      - "${INFERENCE_PORT:-8000}:8000"
+    environment:
+      - DATA_DIR=/app/data
+      - MODEL_DIR=/app/models
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+    networks:
+      - cd-net
+
+networks:
+  cd-net:
+    driver: bridge

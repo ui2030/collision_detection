@@ -1,0 +1,64 @@
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+build/
+dist/
+.coverage
+htmlcov/
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.ipynb_checkpoints/
+
+# Git
+.git/
+.github/
+.gitattributes
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Project runtime data (mounted at runtime, not baked in)
+data/
+logs/
+notebooks/
+models/
+wandb/
+mlruns/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.pt
+*.pkl
+*.onnx
+
+# Env (loaded via compose env_file or environment)
+.env
+.env.local
+.env.*.local
+
+# Docs (not needed inside containers; README kept for setuptools readme=)
+HANDOFF.md
+CHANGELOG.md
+docs/
+.claude/
+
+# Tests (uncomment if you want a slimmer prod image)
+# tests/
