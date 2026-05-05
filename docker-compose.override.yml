@@ -6,7 +6,8 @@ services:
   # 가짜 RTSP 카메라 — dev 전용. data/video/test.mp4 를 무한 반복 스트리밍.
   # 접속 주소: rtsp://mock-camera:8554/test-cam
   mock-camera:
-    image: bluenviron/mediamtx:latest
+    build:
+      context: infra/mediamtx   # ffmpeg 포함한 커스텀 이미지 (기본 이미지엔 ffmpeg 없음)
     container_name: cd-mock-camera
     ports:
       - "8554:8554"   # RTSP 포트 (호스트에서도 확인하려면 필요)
@@ -29,7 +30,7 @@ services:
     volumes:
       - ./src:/app/src
       - ./services/backend:/app/svc
-    command: uvicorn main:app --reload --host 0.0.0.0 --port 8080
+    command: python -m uvicorn main:app --reload --host 0.0.0.0 --port 8080
     environment:
       - WATCHFILES_FORCE_POLLING=true  # Windows/WSL2 호환
 
@@ -37,6 +38,6 @@ services:
     volumes:
       - ./src:/app/src
       - ./services/inference:/app/svc
-    command: uvicorn server:app --reload --host 0.0.0.0 --port 8000
+    command: python -m uvicorn server:app --reload --host 0.0.0.0 --port 8000
     environment:
       - WATCHFILES_FORCE_POLLING=true
