@@ -1,0 +1,24 @@
+# mediamtx 설정 — dev/test 전용 가짜 RTSP 서버
+# 실제 IP 카메라 없이 mp4 파일을 RTSP 스트림으로 흘려보냄.
+#
+# 접속 주소 (컨테이너 내부 네트워크):
+#   rtsp://mock-camera:8554/test-cam
+#
+# 접속 주소 (호스트 브라우저에서 확인용):
+#   rtsp://localhost:8554/test-cam
+
+# RTSP 서버 기본 포트
+rtspAddress: :8554
+
+paths:
+  test-cam:
+    # 컨테이너 시작 시 ffmpeg 으로 mp4 → RTSP 스트림 생성
+    runOnInit: >
+      ffmpeg
+      -re
+      -stream_loop -1
+      -i /video/test.mp4
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/test-cam
+    runOnInitRestart: yes

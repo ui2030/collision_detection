@@ -1,0 +1,42 @@
+# Auto-loaded by `docker compose up` in dev.
+# Bind-mounts source so code changes are picked up live (no rebuild needed).
+# Production uses only docker-compose.yml (without this file).
+
+services:
+  # 가짜 RTSP 카메라 — dev 전용. data/video/test.mp4 를 무한 반복 스트리밍.
+  # 접속 주소: rtsp://mock-camera:8554/test-cam
+  mock-camera:
+    image: bluenviron/mediamtx:latest
+    container_name: cd-mock-camera
+    ports:
+      - "8554:8554"   # RTSP 포트 (호스트에서도 확인하려면 필요)
+    volumes:
+      - ./data/video:/video:ro                          # mp4 파일 마운트 (읽기 전용)
+      - ./infra/mediamtx/mediamtx.yml:/mediamtx.yml:ro # 설정 파일
+    networks:
+      - cd-net
+    restart: unless-stopped
+
+  frontend:
+    volumes:
+      - ./src:/app/src
+      - ./services/frontend:/app/svc
+    # Streamlit auto-reruns on file change — no extra flag needed.
+    environment:
+      - STREAMLIT_SERVER_FILE_WATCHER_TYPE=poll  # Windows/WSL2 호환
+
+  backend:
+    volumes:
+      - ./src:/app/src
+      - ./services/backend:/app/svc
+    command: uvicorn main:app --reload --host 0.0.0.0 --port 8080
+    environment:
+      - WATCHFILES_FORCE_POLLING=true  # Windows/WSL2 호환
+
+  inference:
+    volumes:
+      - ./src:/app/src
+      - ./services/inference:/app/svc
+    command: uvicorn server:app --reload --host 0.0.0.0 --port 8000
+    environment:
+      - WATCHFILES_FORCE_POLLING=true
