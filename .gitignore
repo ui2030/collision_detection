@@ -94,3 +94,5 @@ local/
 # Jenkins CI temporary Dockerfiles
 .ci-smoke.Dockerfile
 .ci-python-lint.Dockerfile
+
+notebooks/seungbo/my
