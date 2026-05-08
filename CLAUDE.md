@@ -2,6 +2,32 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## 세션 시작 시 읽는 순서
+
+세션 시작 직후 아래 순서로 읽어라:
+
+1. `docs/STATUS.md` — 현재 Phase, 동작 확인 URL, 미결 항목
+2. `HANDOFF.md` — 개인 인수인계 메모 (gitignore됨, Jun 개인용)
+3. `git log --oneline -10` — 현재 브랜치 최근 커밋 확인
+
+## 작업별 읽는 순서
+
+| 작업 | 먼저 읽어야 할 파일 |
+|------|-------------------|
+| Python 코드 작성 | README "Cross-platform notes" (인라인) → 필요 시 `docs/cross-platform.md` |
+| Docker / 인프라 | `docs/first-run.md` |
+| 설계 제안 / ADR | `docs/proposals/` , `docs/adr/` |
+| CI/CD 작업 | `docs/proposals/02-cicd-setup.md` |
+| 커밋 / PR | 이 파일 `## Commit & pre-commit conventions` 섹션 |
+
+## Auto-read 금지
+
+다음 파일은 **필요할 때만** 열어라 — 매 세션 자동 로드 시 컨텍스트 낭비:
+
+- `docs/cross-platform.md` — 크고 상세함. 크로스플랫폼 버그 디버깅 때만.
+- `docs/python-packaging.md` — 패키징 구조 질문 때만.
+- `docs/adr/` — 관련 ADR 번호가 특정됐을 때만.
+
 ## Project
 
 `collision_detection` — YOLO + DeepSORT based collision-risk detection (CV team project). Currently a scaffolded Python 3.11+ package; the actual detection/tracking/risk-scoring/Streamlit UI code is not yet implemented (see [HANDOFF.md](HANDOFF.md) for current status and next steps).
@@ -49,16 +75,6 @@ Current modules (intentionally minimal — placeholders for the real pipeline):
 ML/CV deps (`torch`, `ultralytics`, `opencv-python`, `deep-sort-realtime`, `numpy`, `pandas`, `streamlit`) are **commented out** in `pyproject.toml` `dependencies = [...]` by design. Uncomment only what you actually need, then re-run `pip install -e ".[dev]"`. Do not uncomment everything at once — slows install and surfaces unused conflicts.
 
 `torch` is the exception: install it **separately** with the OS/GPU-specific index URL (Mac MPS / Windows-Linux CUDA / CPU-only) — see README §4. Uncommenting `torch` in `pyproject.toml` after a manual install is fine; pip will see it's already satisfied.
-
-## Cross-platform rules (mandatory)
-
-The team mixes macOS and Windows. These three rules are non-negotiable — violating them produces code that runs on only one OS:
-
-1. **Paths use `pathlib.Path`, not strings.** Combine with `/`, never with `+` or f-strings. Convert to `str()` only at the boundary to libraries that require it (e.g. `cv2.VideoCapture(str(path))`). Anchor absolute paths from `Path(__file__).resolve().parent...`.
-2. **Torch device is auto-detected, not hardcoded.** Implement / reuse a `get_device()` helper that returns `cuda` → `mps` → `cpu` in that order. Never hardcode `torch.device("cuda")` or `.to("mps")`.
-3. **Line endings are LF.** Handled automatically by `.gitattributes` + the `mixed-line-ending` pre-commit hook. If a diff shows every line changed, it's a CRLF/LF mix — fix with `git add --renormalize .`.
-
-Full reference: [docs/cross-platform.md](docs/cross-platform.md).
 
 ## Commit & pre-commit conventions
 
@@ -159,13 +175,13 @@ Python pin: `requires-python = ">=3.11"` (3.10 and below are explicitly unsuppor
 - pre-commit + ruff + black + mypy 사용 (셋업: `pre-commit install`)
 
 ## Documentation map
-- **셋업 가이드**: [README.md](README.md)
-- **Cross-platform 코드 룰** (코드 작성 전 필독): [README.md "Cross-platform notes"](README.md) (인라인) + [docs/cross-platform.md](docs/cross-platform.md) (deep dive)
-- **Python packaging primer** (`pip install -e`, src layout, egg-info): [docs/python-packaging.md](docs/python-packaging.md)
-- **Architecture / ADRs**: `docs/architecture.md`, `docs/adr/`
-- **AI 톤 제거 룰** (한국어 외부 공개 문서 작성 시 적용): [docs/00_humanize_rules.md](docs/00_humanize_rules.md)
-  - 적용 대상: README 소개·배경 섹션, 노션 공유 페이지, 포트폴리오·자기소개서
-  - 적용 제외: 코드 주석, 기술 사양 docs, 내부 분석 메모
+- **현재 Phase / URL / 미결 항목**: [docs/STATUS.md](docs/STATUS.md)
+- **Docker 첫 실행 가이드**: [docs/first-run.md](docs/first-run.md)
+- **Python 환경 셋업**: [README.md](README.md)
+- **Cross-platform 코드 룰**: README "Cross-platform notes" (인라인) + [docs/cross-platform.md](docs/cross-platform.md) (deep dive)
+- **Python packaging primer** (`pip install -e`, src layout): [docs/python-packaging.md](docs/python-packaging.md)
+- **Architecture / ADRs / 설계 제안**: [docs/architecture.md](docs/architecture.md), [docs/adr/](docs/adr/), [docs/proposals/](docs/proposals/)
+- **AI 톤 제거 룰** (한국어 외부 공개 문서 작성 시): [docs/00_humanize_rules.md](docs/00_humanize_rules.md)
 
 ## 의도적으로 적지 않은 것
 다음은 **팀 합의 전이라 미정**:

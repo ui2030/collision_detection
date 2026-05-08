@@ -2,6 +2,9 @@
 
 > YOLO + DeepSORT 기반 충돌 위험 감지 (CV 팀 프로젝트).
 
+**현재 상태 / Phase / 미결 항목**: [docs/STATUS.md](docs/STATUS.md)
+**Docker 한 줄로 바로 띄우기**: [docs/first-run.md](docs/first-run.md)
+
 ## Requirements
 
 - **Python 3.11 이상 필수** (3.10 이하 불가)
