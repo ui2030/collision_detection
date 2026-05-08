@@ -1,11 +1,14 @@
-"""trained_v1 + DeepSORT + Red Zone — foot-point 기반, 조절 가능 config."""
+"""trained_v1 + ByteTrack + Red Zone — foot-point 기반, 조절 가능 config.
+
+ByteTrack은 ultralytics 내장 — model.track()으로 검출+추적 한 번에.
+DeepSORT보다 ID 일관성 ↑ (사람처럼 모양 변화 큰 객체 강함).
+"""
 
 import math
 import sys
 from pathlib import Path
 
 import cv2
-from deep_sort_realtime.deepsort_tracker import DeepSort
 from ultralytics import YOLO
 
 # ── 조절 가능 파라미터 ────────────────────────────────────────────
@@ -14,7 +17,7 @@ ZONE_CONFIG = {
     "footprint_width_ratio": 1.0,  # bbox 가로의 100%
     "footprint_depth_ratio": 0.6,  # bbox 가로의 60% (앞뒤 길이)
     # 전방향 buffer
-    "buffer_min_px": 40,
+    "buffer_min_px": 0,  # 정지 시 추가 buffer 없음 (footprint = 최소 zone)
     "buffer_speed_factor": 0.3,  # 속도 px/frame × 0.3 추가
     # 진행 방향 가중 (속도 비례)
     "forward_extension_factor": 2.0,  # 속도 × 2 = 앞쪽 추가 길이
@@ -25,9 +28,8 @@ ZONE_CONFIG = {
 }
 
 DETECTOR_CONF = 0.25
-DETECT_EVERY_N = 1  # 30fps 검출 (매 프레임) — 매칭 자주 → phantom 트랙 ↓
-NMS_IOU = 0.5  # 같은 프레임 다중 박스 적극 합침 (값 ↓ = 적극적)
-MAX_IOU_DISTANCE = 0.85  # 트랙 매칭 관대 (산업 PoC 표준 — phantom·ID swap 균형)
+NMS_IOU = 0.4  # 같은 프레임 다중 박스 적극 합침 (값 ↓ = 적극적)
+DRIVER_CONTAINMENT_THRESHOLD = 0.8  # person이 forklift 안에 80%+ 포함 → 운전자로 판단해 제거
 
 # ── 경로 ────────────────────────────────────────────
 ROOT = Path(__file__).resolve().parents[4]
@@ -66,6 +68,55 @@ def compute_zone_axes(bbox: tuple[int, int, int, int], speed: float, cfg: dict) 
     return forward, lateral
 
 
+def bbox_iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    """두 박스 IoU."""
+    ax1, ay1, ax2, ay2 = a
+    bx1, by1, bx2, by2 = b
+    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
+    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+    iw, ih = max(0, ix2 - ix1), max(0, iy2 - iy1)
+    inter = iw * ih
+    a_area = max(0, ax2 - ax1) * max(0, ay2 - ay1)
+    b_area = max(0, bx2 - bx1) * max(0, by2 - by1)
+    union = a_area + b_area - inter
+    return inter / union if union > 0 else 0.0
+
+
+def dedup_same_class(entries: list, iou_threshold: float = 0.4) -> list:
+    """같은 클래스 트랙끼리 IoU 높으면 첫 번째만 남김 (phantom 제거)."""
+    keep: list = []
+    for e in entries:
+        is_dup = False
+        for k in keep:
+            if k["label"] == e["label"] and bbox_iou(e["bbox"], k["bbox"]) > iou_threshold:
+                is_dup = True
+                break
+        if not is_dup:
+            keep.append(e)
+    return keep
+
+
+def is_driver(
+    person_bbox: tuple[int, int, int, int],
+    forklifts: list,
+    threshold: float = DRIVER_CONTAINMENT_THRESHOLD,
+) -> bool:
+    """person bbox가 어떤 forklift bbox 안에 threshold 이상 포함되면 운전자로 판단."""
+    px1, py1, px2, py2 = person_bbox
+    person_area = max(0, px2 - px1) * max(0, py2 - py1)
+    if person_area == 0:
+        return False
+    for f in forklifts:
+        fx1, fy1, fx2, fy2 = f["bbox"]
+        ix1, iy1 = max(px1, fx1), max(py1, fy1)
+        ix2, iy2 = min(px2, fx2), min(py2, fy2)
+        iw, ih = max(0, ix2 - ix1), max(0, iy2 - iy1)
+        intersection = iw * ih
+        if intersection / person_area >= threshold:
+            return True
+    return False
+
+
 def in_ellipse(
     point: tuple[int, int],
     center: tuple[int, int],
@@ -89,12 +140,6 @@ def process(video_name: str) -> None:
     output_path = OUT_DIR / f"redzone_v1_{video_name}.mp4"
 
     model = YOLO(str(WEIGHTS))
-    tracker = DeepSort(
-        max_age=30,
-        n_init=2,
-        max_iou_distance=MAX_IOU_DISTANCE,
-        embedder="mobilenet",
-    )
 
     cap = cv2.VideoCapture(str(input_path))
     fps = cap.get(cv2.CAP_PROP_FPS)
@@ -115,34 +160,31 @@ def process(video_name: str) -> None:
         if not ret:
             break
 
-        # 1) 검출 — N프레임마다 1번만 (10fps), iou 적극 합침
-        if idx % DETECT_EVERY_N == 0:
-            r = model.predict(
-                frame, conf=DETECTOR_CONF, agnostic_nms=True, iou=NMS_IOU, verbose=False
-            )[0]
-            detections = []
-            if r.boxes is not None and len(r.boxes) > 0:
-                for box in r.boxes:
-                    cls_id = int(box.cls[0].item())
-                    label = model.names[cls_id]
-                    conf = float(box.conf[0].item())
-                    x1, y1, x2, y2 = (int(v) for v in box.xyxy[0].tolist())
-                    detections.append(([x1, y1, x2 - x1, y2 - y1], conf, label))
-        else:
-            detections = []  # 검출 안 함 → 추적기 motion model로 보간
+        # 1) 검출+추적 한 번에 (ultralytics 내장 ByteTrack)
+        r = model.track(
+            frame,
+            conf=DETECTOR_CONF,
+            iou=NMS_IOU,
+            agnostic_nms=True,
+            persist=True,
+            tracker="bytetrack.yaml",
+            verbose=False,
+        )[0]
 
-        # 2) 추적 (매 프레임 호출 — 빈 detections이어도 motion model 동작)
-        tracks = tracker.update_tracks(detections, frame=frame)
-
-        # 3) 트랙 분리: forklift vs person
+        # 2) 트랙 분리: forklift vs person
         forklifts = []
         people_feet = []
-        for trk in tracks:
-            if not trk.is_confirmed():
-                continue
-            tid = int(trk.track_id)
-            label = trk.get_det_class() or ""
-            raw_bbox = tuple(int(v) for v in trk.to_ltrb())
+        if r.boxes is None or r.boxes.id is None:
+            writer.write(frame)
+            if idx % 30 == 0:
+                print(f"frame {idx}/{total}")
+            continue
+
+        for i in range(len(r.boxes)):
+            cls_id = int(r.boxes.cls[i].item())
+            label = model.names[cls_id]
+            tid = int(r.boxes.id[i].item())
+            raw_bbox = tuple(int(v) for v in r.boxes.xyxy[i].tolist())
 
             # bbox smoothing (지터 완화: 최근 N 프레임 평균)
             bhist = bbox_history.setdefault(tid, [])
@@ -182,12 +224,22 @@ def process(video_name: str) -> None:
             elif label == "person":
                 people_feet.append(entry)
 
-            # 박스 + ID
+        # 3.4) 같은 클래스 phantom 트랙 제거 (IoU > 0.4면 중복으로 판단)
+        forklifts = dedup_same_class(forklifts)
+        people_feet = dedup_same_class(people_feet)
+
+        # 3.5) 운전자 필터 — person이 forklift 안에 80%+ 포함되면 제거
+        people_feet = [p for p in people_feet if not is_driver(p["bbox"], forklifts)]
+
+        # 3.6) 박스 + ID 그리기 (필터 후)
+        for entry in forklifts + people_feet:
+            x1, y1, x2, y2 = entry["bbox"]
+            label = entry["label"]
             color = CLASS_COLORS.get(label, (200, 200, 200))
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
             cv2.putText(
                 frame,
-                f"{label} #{tid}",
+                f"{label} #{entry['id']}",
                 (x1, max(0, y1 - 8)),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.6,
