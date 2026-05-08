@@ -163,6 +163,9 @@ Python pin: `requires-python = ">=3.11"` (3.10 and below are explicitly unsuppor
 - **Cross-platform 코드 룰** (코드 작성 전 필독): [README.md "Cross-platform notes"](README.md) (인라인) + [docs/cross-platform.md](docs/cross-platform.md) (deep dive)
 - **Python packaging primer** (`pip install -e`, src layout, egg-info): [docs/python-packaging.md](docs/python-packaging.md)
 - **Architecture / ADRs**: `docs/architecture.md`, `docs/adr/`
+- **AI 톤 제거 룰** (한국어 외부 공개 문서 작성 시 적용): [docs/00_humanize_rules.md](docs/00_humanize_rules.md)
+  - 적용 대상: README 소개·배경 섹션, 노션 공유 페이지, 포트폴리오·자기소개서
+  - 적용 제외: 코드 주석, 기술 사양 docs, 내부 분석 메모
 
 ## 의도적으로 적지 않은 것
 다음은 **팀 합의 전이라 미정**:
