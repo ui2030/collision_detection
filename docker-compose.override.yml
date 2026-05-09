@@ -19,12 +19,22 @@ services:
     restart: unless-stopped
 
   frontend:
+    # multi-stage Dockerfile 의 첫 단계 (Node + node_modules) 까지만 빌드.
+    # 두 번째 단계 (Nginx) 는 dev 에선 안 씀.
+    build:
+      target: builder
+    # prod ports (8501:80) 를 완전히 교체 — !override 태그 없으면 양쪽이 누적됨.
+    # Vite dev server 는 컨테이너 5173 에서 listen, host 5173 로 노출.
+    ports: !override
+      - "5173:5173"
     volumes:
-      - ./src:/app/src
-      - ./services/frontend:/app/svc
-    # Streamlit auto-reruns on file change — no extra flag needed.
-    environment:
-      - STREAMLIT_SERVER_FILE_WATCHER_TYPE=poll  # Windows/WSL2 호환
+      # 소스 bind mount — 파일 저장 시 Vite HMR 이 즉시 반영.
+      - ./services/frontend:/app
+      # node_modules 만 anonymous volume 으로 보존 (위 bind mount 가 덮어쓰지 않게).
+      # 이미지에 npm install 결과가 있어야 dev 시작 빠름.
+      - /app/node_modules
+    # Vite dev server 실행. --host 0.0.0.0 으로 컨테이너 외부 접근 허용 (기본 127.0.0.1).
+    command: npm run dev -- --host 0.0.0.0 --port 5173
 
   backend:
     volumes:

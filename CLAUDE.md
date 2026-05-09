@@ -30,7 +30,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`collision_detection` — YOLO + DeepSORT based collision-risk detection (CV team project). Currently a scaffolded Python 3.11+ package; the actual detection/tracking/risk-scoring/Streamlit UI code is not yet implemented (see [HANDOFF.md](HANDOFF.md) for current status and next steps).
+`collision_detection` — YOLO + DeepSORT based collision-risk detection (CV team project). Python 백엔드 (FastAPI) + **React 프론트엔드** 구조. Currently a scaffolded Python 3.11+ package; detection/tracking/risk-scoring 파이프라인 및 React UI 모두 미구현 (see [HANDOFF.md](HANDOFF.md) for current status and next steps).
 
 ## Common commands
 
@@ -72,7 +72,9 @@ Current modules (intentionally minimal — placeholders for the real pipeline):
 
 ### Dependency activation pattern
 
-ML/CV deps (`torch`, `ultralytics`, `opencv-python`, `deep-sort-realtime`, `numpy`, `pandas`, `streamlit`) are **commented out** in `pyproject.toml` `dependencies = [...]` by design. Uncomment only what you actually need, then re-run `pip install -e ".[dev]"`. Do not uncomment everything at once — slows install and surfaces unused conflicts.
+ML/CV deps (`torch`, `ultralytics`, `opencv-python`, `deep-sort-realtime`, `numpy`, `pandas`) are **commented out** in `pyproject.toml` `dependencies = [...]` by design. Uncomment only what you actually need, then re-run `pip install -e ".[dev]"`. Do not uncomment everything at once — slows install and surfaces unused conflicts.
+
+> 참고: 프론트엔드는 **React** (별도 디렉토리, Node 기반) — Python deps와 무관. `pyproject.toml` 에 남아있는 `streamlit` 항목은 초기 scaffold 잔재이며 제거 예정 (별도 PR).
 
 `torch` is the exception: install it **separately** with the OS/GPU-specific index URL (Mac MPS / Windows-Linux CUDA / CPU-only) — see README §4. Uncommenting `torch` in `pyproject.toml` after a manual install is fine; pip will see it's already satisfied.
 
@@ -153,7 +155,7 @@ Python pin: `requires-python = ">=3.11"` (3.10 and below are explicitly unsuppor
 ## Project
 - **Name**: collision_detection
 - **What**: YOLO + DeepSORT 기반 충돌 위험 감지 (CV team project)
-- **Stack**: Python 3.11+, ultralytics, deep-sort-realtime, opencv-python, Streamlit
+- **Stack**: Python 3.11+ (FastAPI backend) + **React** (frontend) / ultralytics, deep-sort-realtime, opencv-python
 - **Repo**: https://github.com/leon4study/collision_detection
 
 ## Team

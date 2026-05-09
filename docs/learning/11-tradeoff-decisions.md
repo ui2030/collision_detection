@@ -117,7 +117,8 @@
 | 백엔드 연동 | Python 직접 | API 호출 | API + SSR |
 | 빌드 / 배포 | docker compose | Vite 빌드 → static | Next 서버 |
 
-→ **MVP Streamlit → Phase 4 React 전환** 권장. 대시보드 quality 중요하면.
+→ **최종 결정: React (Vite + TypeScript) 처음부터** (2026-05-09 확정).
+> 검토 당시엔 "MVP Streamlit → Phase 4 React 전환" 도 후보였으나, 실시간 WebSocket 알림·멀티 패널 대시보드·디자인 자유도가 모두 필요해서 처음부터 React 로 갑니다. Streamlit MVP 단계를 거치면 어차피 Phase 4 에 다 버리고 다시 짜야 함 → 중복 비용.
 
 ---
 
@@ -209,7 +210,7 @@
 | 큐 | Redis Stream (Phase 4+) | Kafka (오버킬), SQS (락인) |
 | 영상 클립 | ffmpeg segment (Phase 4+) | Memory ring (MVP) |
 | Reverse proxy | nginx | Traefik (k8s 시) |
-| Frontend | Streamlit (MVP) → React (Phase 4) | Next.js |
+| Frontend | React (Vite + TS) — 처음부터 | Streamlit (간단함), Next.js (SSR 필요 시) |
 | CI/CD | Jenkins + GitHub Actions | CodePipeline (락인) |
 | Container orch | docker compose → k3s (Phase 4) | k8s 풀 (오버킬) |
 | Monitoring | Prometheus + Grafana | CloudWatch (락인) |

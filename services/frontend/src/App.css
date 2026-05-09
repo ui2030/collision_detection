@@ -1,0 +1,30 @@
+/* App 컴포넌트 전용 스타일 — App.tsx 에서 import. */
+
+.App {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 2rem;
+  text-align: left;
+}
+
+.subtitle {
+  color: #555;
+  margin-top: 0;
+}
+
+section {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #eee;
+}
+
+/* 백엔드 health check 결과 표시 */
+.ok {
+  color: #2e7d32;
+  font-weight: 500;
+}
+
+.err {
+  color: #c62828;
+  font-weight: 500;
+}

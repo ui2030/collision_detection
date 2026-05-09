@@ -47,8 +47,10 @@ python -m venv .venv
 | 그룹 | 포함 라이브러리 | 누가 쓰나 |
 |---|---|---|
 | `inference` | torch, ultralytics (YOLO), opencv, deep-sort-realtime | 추론 담당 |
-| `app` | fastapi, uvicorn, streamlit, redis, pandas | 백엔드 / 프론트 담당 |
-| `dev` | pytest, ruff, black, mypy, pre-commit | 모든 개발자 |
+| `app` | fastapi, uvicorn, redis, pandas | 백엔드 (FastAPI) 담당 |
+| `dev` | pytest, ruff, black, mypy, pre-commit | 모든 Python 개발자 |
+
+> 프론트엔드(React)는 Python 의존성이 아니라 **Node 기반**입니다. `services/frontend/` 안에서 `npm install` 로 따로 셋업합니다 — README "로컬 개발 시" 섹션 참고.
 
 → 5번 설치 단계에서 내 역할에 맞는 그룹을 골라 설치합니다.
 
@@ -80,7 +82,7 @@ pip install --upgrade pip
 # 추론 담당 (YOLO, DeepSORT, OpenCV 작업)
 pip install -e ".[dev,inference]"
 
-# 백엔드 / 프론트엔드 담당 (FastAPI, Streamlit 작업)
+# 백엔드 담당 (FastAPI 작업) — React 프론트엔드는 Python deps 아님
 pip install -e ".[dev,app]"
 
 # 전부 로컬에서 만져볼 때 (코드 다 보고 싶을 때)
@@ -138,9 +140,13 @@ collision_detection/
 │   ├── inference/             추론 서버 (YOLO + DeepSORT)
 │   │   ├── server.py          서버 진입점
 │   │   └── Dockerfile         pip install -e ".[inference]"
-│   └── frontend/              Streamlit 대시보드
-│       ├── app.py             UI 진입점
-│       └── Dockerfile         pip install -e ".[app]"
+│   └── frontend/              React 대시보드 (Vite + TypeScript)
+│       ├── package.json       npm 의존성 + 스크립트 (dev / build / preview)
+│       ├── vite.config.ts     Vite 빌드 설정
+│       ├── src/               React 소스
+│       │   ├── main.tsx       진입점
+│       │   └── App.tsx        최상위 컴포넌트
+│       └── Dockerfile         Vite 빌드 → Nginx static serve (multi-stage)
 │
 ├── docker-compose.yml         3개 컨테이너 정의 (운영)
 ├── docker-compose.override.yml dev 전용 — bind mount + hot-reload 자동 적용
@@ -151,11 +157,12 @@ collision_detection/
 
 `src/collision_detection/` 은 **세 서비스가 함께 쓰는 공통 코드**입니다. 예를 들어 `config.py` 에 환경변수 읽는 로직을 한 번만 쓰면, backend / inference / frontend 모두 `from collision_detection.config import Settings` 로 가져다 씁니다.
 
-`services/*/` 는 **각 컨테이너만의 코드**입니다. backend 의 API 라우터, inference 의 YOLO 추론 루프, frontend 의 Streamlit UI가 여기 있습니다.
+`services/*/` 는 **각 컨테이너만의 코드**입니다. backend 의 API 라우터, inference 의 YOLO 추론 루프, frontend 의 React UI가 여기 있습니다.
 
-각 Dockerfile은 두 단계로 설치합니다:
-1. `pip install -e ".[그룹]"` → `src/collision_detection/` (공통 코드) + 그룹별 라이브러리
-2. `COPY services/서비스명/` → 서비스 전용 코드 복사
+**Dockerfile 패턴** (서비스별로 다름):
+
+- **backend / inference** (Python): `pip install -e ".[그룹]"` 로 공통 코드 + 그룹별 라이브러리 설치 후 `COPY services/서비스명/` 으로 서비스 코드 복사.
+- **frontend** (React): Node 기반이므로 Python deps 와 무관. multi-stage Dockerfile 로 `npm run build` → 결과물(`dist/`)을 Nginx 이미지로 복사해서 static serve.
 
 ### Docker로 전체 띄우기
 
@@ -179,9 +186,10 @@ dev 환경에서는 `docker-compose.override.yml` 이 자동 적용되어 `src/`
 cd services/backend
 uvicorn main:app --reload --port 8080
 
-# 프론트엔드만 띄울 때
+# 프론트엔드만 띄울 때 (React + Vite dev server)
 cd services/frontend
-streamlit run app.py
+npm install        # 처음 한 번만
+npm run dev        # http://localhost:5173 (기본 Vite 포트)
 
 # 추론 서버만 띄울 때
 cd services/inference

@@ -5,6 +5,11 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        # --unsafe: PyYAML 기본 로더가 모르는 사용자 정의 태그 허용.
+        # 필요한 이유: docker-compose.override.yml 에서 Compose Spec v2.24+ 의
+        # !override 태그를 쓰는데, 이 태그는 일반 YAML 파서에 등록 안 돼있어 그냥 검사하면 fail.
+        # --unsafe 는 *문법* 검사만 하고 *값 해석* 은 skip → 사용자 태그 통과.
+        args: [ "--unsafe" ]
       - id: check-added-large-files
         args: [ "--maxkb=10240" ]
       - id: check-merge-conflict

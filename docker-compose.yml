@@ -4,10 +4,12 @@ services:
       context: .
       dockerfile: services/frontend/Dockerfile
     container_name: cd-frontend
+    # prod: Nginx (컨테이너 80) → host ${FRONTEND_PORT:-8501}.
+    # dev override 가 이 매핑을 5173:5173 (Vite dev) 로 교체함.
     ports:
-      - "${FRONTEND_PORT:-8501}:8501"
-    environment:
-      - BACKEND_URL=http://backend:8080
+      - "${FRONTEND_PORT:-8501}:80"
+    # BACKEND_URL env 제거 — Nginx (nginx.conf) 가 'http://backend:8080' 으로 hardcoded.
+    # React 코드는 /api, /ws 상대경로로만 호출하므로 frontend 컨테이너에 backend URL 주입 불필요.
     depends_on:
       - backend
     networks:

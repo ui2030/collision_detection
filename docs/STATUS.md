@@ -10,7 +10,7 @@
 | Phase 2 Step 1 | MJPEG 스트림 endpoint (`GET /stream.mjpg`) | ✅ 완료 |
 | Phase 2 Step 2 | WebSocket 충돌 감지 broadcast (`WS /ws/detect`) | 🔲 대기 |
 | Phase 3 | YOLO + DeepSORT 추론 연결 | 🔲 대기 |
-| Phase 4 | Streamlit 대시보드 | 🔲 대기 |
+| Phase 4 | React 대시보드 (Vite + TS) | 🔲 대기 |
 | Phase 5 | CI/CD 파이프라인 (GitHub Actions + Jenkins) | 🔲 대기 |
 
 ## 동작 확인된 기능
@@ -28,7 +28,7 @@
 | mock-camera (mediamtx) | 8554 | `rtsp://localhost:8554/test-cam` | RTSP only |
 | inference (FastAPI) | 8000 | `/health`, `/stream.mjpg`, `/infer` | MJPEG 스트림 포함 |
 | backend (FastAPI) | 8080 | `/health` | Phase 2 Step 2 에서 WS 추가 예정 |
-| frontend (Streamlit) | 8501 | `/` | Phase 4 에서 구현 예정 |
+| frontend (React + Vite) | 5173 (dev) / 8501 (prod nginx) | `/` | Phase 4 에서 구현 예정 |
 
 ## 미결 항목
 
@@ -47,6 +47,7 @@
 | 2026-05-07 | `FrameSlot` 단일 슬롯 패턴 | RTSP 루프 ↔ HTTP handler asyncio 공유 |
 | 2026-05-08 | `docs/design/` → `docs/proposals/` | 윤석 UI/레이아웃 "디자인"과 혼동 방지 |
 | 2026-05-08 | Jenkins CI/CD 담당: 오윤석 | 팀 역할 분배 |
+| 2026-05-09 | Frontend = **React (Vite + TS)** 확정 | 처음부터 React 결정이었으나 초기 scaffold 에 Streamlit 잔재 있어 정리 PR 로 명시화 |
 
 ## 문서 지도
 
