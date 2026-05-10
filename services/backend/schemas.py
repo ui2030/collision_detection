@@ -1,51 +1,314 @@
 """
-API 요청/응답 스키마 정의 (Pydantic).
+File: services/backend/schemas.py
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+무엇인가 (What)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+backend 가 주고받는 모든 데이터의 형태(schema) 정의 모음. Pydantic 모델 사용.
+
+왜 있는가 (Why)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. 타입 안전성 — 잘못된 JSON 들어오면 Pydantic 이 자동으로 422 응답.
+   (예: track_id 에 문자열이 들어오면 거부)
+2. 자동 문서화 — FastAPI 가 이 모델들 읽어서 http://localhost:8080/docs 에
+   Swagger UI 자동 생성. 프론트 담당자가 별도 문서 없이 API 모양 파악 가능.
+3. 단일 진실 원천 — frontend (TypeScript) / inference (예정) 가 모두 이
+   모양과 정합돼야 함. 한쪽 바뀌면 양쪽 같이 업데이트.
+
+어디에 쓰이는가 (Where)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- services/backend/main.py     — REST 엔드포인트 응답 모델 (`response_model=...`)
+- services/backend/streaming.py — WebSocket 메시지 직렬화 (frame.model_dump_json())
+- services/frontend/src/types/detection.ts — TypeScript 미러. **수동 동기화 필요**.
+
+어떤 상황 / 두 가지 다른 흐름 (When — 가장 헷갈리는 부분, 주의!)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+이 파일은 **두 가지 데이터 흐름** 의 schema 를 함께 담고 있다. 섞지 말 것.
+
+  ┌─ Batch (REST API) ──────────────────────────────────────────────────┐
+  │ 시나리오: 사용자가 mp4 업로드 → 백그라운드 분석 → 결과 폴링        │
+  │ 흐름:    POST /videos → GET /videos/{id} (status="done" 될 때까지)  │
+  │ 스키마:  VideoUploadResponse / VideoResultResponse / CollisionEvent │
+  │ 시간:    timestamp_sec (영상 내 발생 시점, 초 단위)                  │
+  └──────────────────────────────────────────────────────────────────────┘
+
+  ┌─ Streaming (WebSocket) ─────────────────────────────────────────────┐
+  │ 시나리오: 실시간 CCTV 스트림 → 매 프레임 즉시 표시                  │
+  │ 흐름:    /ws/detect 구독 → 매 프레임 DetectionFrame 수신            │
+  │ 스키마:  DetectionFrame / Track / CollisionAlert / BBox / Direction │
+  │          / PredictedPoint                                            │
+  │ 시간:    timestamp (unix epoch ms, 절대 시각)                         │
+  └──────────────────────────────────────────────────────────────────────┘
+
+두 흐름의 차이가 schema 차이를 만든다:
+- Batch 는 영상 파일을 통째로 분석하므로 "영상 시작 후 N 초" 형태 시간이 자연스럽다.
+- Streaming 은 실시간 카메라라 영상의 "시작" 개념이 약함 → 절대 시각 (epoch ms) 사용.
+
+사용법 (How — 사용 예시)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WebSocket 메시지 송신 (streaming.py 등에서):
+
+    from schemas import DetectionFrame, Track, BBox, Direction
+    frame = DetectionFrame(
+        frame_id=42,
+        timestamp=1747800000000,
+        tracks=[
+            Track(
+                track_id=5,
+                class_name="forklift",
+                bbox=BBox(x=120.0, y=80.0, width=60.0, height=90.0),
+                direction=Direction(vx=2.0, vy=-1.0),
+                confidence=0.92,
+                risk=0.0,
+                predicted_path=[],
+            ),
+        ],
+        alerts=[],
+    )
+    await websocket.send_text(frame.model_dump_json())
+
+REST 응답 (main.py 등에서):
+
+    @app.post("/videos", response_model=VideoUploadResponse)
+    def upload(): ...
 
 설계 원칙: "이벤트 1건 = 위험 쌍 1쌍"
-  지게차 A(id=5), B(id=12), C(id=7) 세 대가 동시에 가까워지면 이벤트를 3건 생성:
-    CollisionEvent(track_ids=(5, 12), risk_score=0.9)   ← A-B 쌍
-    CollisionEvent(track_ids=(5,  7), risk_score=0.7)   ← A-C 쌍
-    CollisionEvent(track_ids=(12, 7), risk_score=0.5)   ← B-C 쌍
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+지게차 A(id=5), B(id=12), C(id=7) 세 대가 동시에 가까워지면 이벤트를 3건 생성:
+    (5, 12, risk=0.9)   ← A-B 쌍
+    (5,  7, risk=0.7)   ← A-C 쌍
+    (12, 7, risk=0.5)   ← B-C 쌍
 
-  track_ids 가 항상 2개인 이유:
-    risk_score 는 "이 두 객체 사이의 위험도"이므로 쌍으로 관리해야 점수가 의미 있음.
-    3개를 한 이벤트에 묶으면 risk_score 를 무엇으로 정의할지 모호해짐.
+track_ids 가 항상 2개인 이유:
+    risk 는 "이 두 객체 사이의 위험도" 라 쌍으로 관리해야 점수가 의미 있음.
+    3개를 한 이벤트에 묶으면 risk 를 무엇으로 정의할지 모호해짐 (3 개 중 가장
+    위험한 쌍? 평균? 최소?). 쌍 단위로 쪼개면 명확.
 
-전체 흐름:
-  [프론트] POST /videos
-      → [백엔드] VideoUploadResponse(video_id="abc-123", status="queued") 반환
-      → [백엔드→추론] 추론 서버에 영상 경로 전달 (TODO)
-      → [추론] 영상 분석 후 events 목록 완성
-      → [프론트] GET /videos/abc-123 폴링
-      → [백엔드] VideoResultResponse(status="done", events=[...]) 반환
+이 원칙은 batch 의 CollisionEvent / streaming 의 CollisionAlert 둘 다 동일 적용.
+
+관련 파일 (Related)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- services/frontend/src/types/detection.ts ← TS 미러. 이 파일과 1:1 동기화.
+- services/backend/main.py                 ← REST 엔드포인트 (Batch 사용)
+- services/backend/streaming.py            ← WebSocket 핸들러 (Streaming 사용)
+- services/backend/dummy_data.py           ← 더미 DetectionFrame 생성 (개발/테스트)
+- (예정) services/inference/schemas.py     ← inference 가 정의할 streaming schema.
+                                              현재는 backend 에 임시로 둠.
 """
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-# 영상 처리 상태. 이 4가지 이외의 값은 Pydantic 이 요청/응답 단계에서 자동 거부.
+# ════════════════════════════════════════════════════════════════════════════
+# Streaming schemas (실시간 WebSocket — /ws/detect)
+# ════════════════════════════════════════════════════════════════════════════
+# 데이터 흐름:
+#   inference (YOLO + DeepSORT + 위험도 계산)
+#       → DetectionFrame (한 메시지 = 한 프레임 전체 상태)
+#       → backend broadcast → /ws/detect → frontend
+#
+# frontend 의 services/frontend/src/types/detection.ts 와 정합돼야 함.
+# 한쪽 바꾸면 양쪽 반드시 같이 업데이트.
+
+
+class BBox(BaseModel):
+    """객체의 bounding box. 영상 원본 해상도 기준 픽셀 좌표.
+
+    좌표계 주의:
+        - 원점 (0, 0) = 영상 좌상단
+        - x 양수 = 오른쪽, y 양수 = 아래쪽
+        - DOM/SVG 와 동일 (수학 좌표계와 y 가 반대)
+
+    예시 (1920x1080 영상에서):
+        BBox(x=120.0, y=80.0, width=60.0, height=90.0)
+        → 좌상단 (120, 80) 에서 60x90 크기 박스
+
+    float 인 이유:
+        YOLO 출력이 보통 float (subpixel 정밀도). int 로 변환하면 정보 손실.
+    """
+
+    x: float  # 좌상단 x 좌표 (px)
+    y: float  # 좌상단 y 좌표 (px)
+    width: float  # 박스 너비 (px)
+    height: float  # 박스 높이 (px)
+
+
+class Direction(BaseModel):
+    """객체 진행방향 — DeepSORT 가 추정한 속도 벡터 (px/frame).
+
+    사용처:
+        - frontend DetectionOverlay 에서 화살표로 시각화 (atan2(vy, vx) 로 각도)
+        - 충돌 예측 알고리즘 입력 (두 객체의 direction 으로 TTC 계산)
+
+    예시:
+        Direction(vx=2.5, vy=-1.0)
+        → 매 프레임 오른쪽으로 2.5px, 위쪽으로 1.0px 이동 중
+
+    초당 속도가 아닌 프레임당 속도인 이유:
+        영상 fps 가 환경마다 다름 (15/30/60). 프레임 단위로 다루면 fps 무관.
+        "초당 몇 m" 같은 물리량 계산은 별도 calibration (px/m, fps) 필요.
+    """
+
+    vx: float  # x 방향 속도 (px/frame, 양수 = 오른쪽)
+    vy: float  # y 방향 속도 (px/frame, 양수 = 아래쪽)
+
+
+class PredictedPoint(BaseModel):
+    """미래 시점의 예측 좌표 — Track.predicted_path 와 CollisionAlert.predicted_point 에 사용.
+
+    frame_offset 의미:
+        현재 프레임 (DetectionFrame.frame_id) 으로부터 +N 프레임 뒤.
+        즉 frame_offset=10 이면 "10 프레임 후 위치 예상".
+        실제 시간으로 환산하려면 영상 fps 곱하기 (예: 30fps → 333ms 후).
+
+    예시 (Track 의 0.5초 후, 1초 후 위치 — 30fps 가정):
+        Track.predicted_path = [
+            PredictedPoint(x=200, y=150, frame_offset=15),  # 0.5초 후
+            PredictedPoint(x=240, y=160, frame_offset=30),  # 1.0초 후
+        ]
+    """
+
+    x: float
+    y: float
+    frame_offset: int = Field(
+        ...,
+        ge=1,
+        description="현재 frame 으로부터 +N 프레임 뒤. 1 이상 정수.",
+    )
+
+
+class Track(BaseModel):
+    """DeepSORT 트래킹 결과 — 같은 객체에 시간이 흘러도 같은 track_id 유지.
+
+    YOLO 검출 (Detection) 과의 차이:
+        Detection 은 단일 프레임의 "지금 보이는 것". track_id 없음.
+        Track 는 시간 누적 정보 — 어제 지나간 그 차가 오늘도 같은 차임을 안다.
+        → DeepSORT 가 Detection 을 받아서 track_id 를 붙이고 direction 을 계산.
+
+    risk 가 Optional 인 이유:
+        - inference 가 위험도 계산 안 한 단계에선 None
+        - 임계값 미만이라 굳이 보낼 필요 없을 때 None 으로 절약 가능
+
+    predicted_path 가 빈 리스트 가능한 이유:
+        - 첫 프레임은 direction 추정 불가 → 예측도 불가 → []
+        - 정지 객체 (vx, vy ≈ 0) 는 예측 의미 없음 → []
+        - 단순 알고리즘 (직선 외삽) 은 1-2 점만 채워도 OK
+    """
+
+    track_id: int  # DeepSORT 가 할당한 고유 ID
+    class_name: str  # YOLO 클래스명 ("person", "car", "forklift" 등)
+    bbox: BBox  # 현재 프레임의 위치/크기
+    direction: Direction | None = None  # 진행방향. 첫 프레임은 None.
+    confidence: float  # YOLO 검출 신뢰도 (0.0 ~ 1.0)
+    risk: float | None = None  # 충돌 위험도 (0.0 ~ 1.0). 없으면 None.
+    predicted_path: list[PredictedPoint] = Field(
+        default_factory=list,
+        description="미래 N 프레임의 예측 좌표 리스트. frontend 가 점선으로 시각화.",
+    )
+
+
+class CollisionAlert(BaseModel):
+    """두 객체 간 충돌 위험 알림 — 임계값 (예: risk >= 0.5) 초과 시 발생.
+
+    track_ids 가 tuple[int, int] 인 이유 (모듈 헤더의 "1쌍 1이벤트" 원칙 참고):
+        충돌 위험은 항상 "쌍 사이의 관계" — 한 객체 단독으로는 위험도 정의 불가.
+        세 객체 동시 위험은 3 개의 CollisionAlert 로 쪼개서 표현.
+
+    예측 필드들 (ttc / predicted_point / prediction_confidence):
+        - 단순 거리 기반 위험도 만 있으면 셋 다 None
+        - 진행방향 외삽으로 계산하면 ttc 와 predicted_point 채울 수 있음
+        - ML 기반 trajectory prediction 도입 시 prediction_confidence 도 의미 있음
+
+    실시간 표시:
+        frontend 가 alerts 받아서:
+        - risk > 0.8 → 빨간 배너 + 사운드
+        - predicted_point 있으면 영상 위에 ⚠ 마커
+        - ttc < 2초 → 카운트다운 표시
+    """
+
+    track_ids: tuple[int, int] = Field(
+        ...,
+        description="충돌 위험 객체 쌍의 track_id (항상 2개).",
+    )
+    risk: float = Field(..., ge=0.0, le=1.0)
+    reason: str | None = None
+    """위험 판단 사유. 'fast_approach' | 'collision_path' | 'sudden_stop' 등.
+    None 이면 기본 임계값 초과만으로 발생한 알림."""
+
+    ttc_seconds: float | None = None
+    """Time-to-Collision (초). 현재 속도/방향 유지 시 충돌까지 남은 시간.
+    None 이면 미계산 또는 평행/멀어지는 궤적 (충돌 없음)."""
+
+    predicted_point: PredictedPoint | None = None
+    """예상 충돌 지점 (영상 픽셀 좌표). None 이면 미계산.
+    frontend 에서 ⚠ 아이콘 위치 결정에 사용."""
+
+    prediction_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    """예측 자체의 신뢰도. 관측 프레임 수가 적거나 궤적이 불규칙하면 낮음.
+    risk 와 다른 개념: risk = '얼마나 위험한가', prediction_confidence = '예측 자체가 얼마나 정확한가'."""
+
+
+class DetectionFrame(BaseModel):
+    """한 프레임의 모든 검출/추적/예측 결과 — WebSocket 한 메시지 = 이 객체 1개.
+
+    snapshot 패턴 (delta 가 아님):
+        매 프레임마다 모든 tracks 를 통째로 보냄. 변화분만 보내는 delta 패턴
+        보다 조금 더 무겁지만, 클라이언트 재연결 시 마지막 메시지 한 건만 받으면
+        정확한 상태 복원 가능 → 단순함이 큰 장점.
+
+    frame_id vs timestamp 둘 다 필요한 이유:
+        - frame_id: 영상 내 순서 (드롭 감지, predicted_path frame_offset 기준)
+        - timestamp: 절대 시각 (UI 시간 표시, 다중 카메라 동기화)
+
+    alerts 가 tracks 안이 아닌 별도 리스트인 이유:
+        - tracks 는 객체 단위, alerts 는 쌍 단위 — 단위가 다름
+        - alert 가 없는 프레임이 대부분 → tracks 안에 None 으로 넣으면 낭비
+        - frontend 가 alerts 만 따로 모아 배너 표시 시 효율적
+    """
+
+    frame_id: int = Field(..., ge=0)
+    timestamp: int = Field(..., description="unix epoch milliseconds (절대 시각)")
+    tracks: list[Track] = Field(default_factory=list)
+    alerts: list[CollisionAlert] = Field(default_factory=list)
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Batch schemas (REST API — /videos 엔드포인트)
+# ════════════════════════════════════════════════════════════════════════════
+# 데이터 흐름:
+#   사용자 mp4 업로드 → backend 가 inference 에 분석 요청 → 결과 누적
+#       → 사용자가 GET /videos/{id} 폴링 → 분석 완료 시 events 목록 반환
+#
+# 위 streaming 과 별개의 데이터 모델 — 시간 표현 (timestamp_sec) 부터 다름.
+
+# 영상 처리 상태. 4가지 외 값은 Pydantic 이 요청/응답 단계에서 자동 거부.
 VideoStatus = Literal["queued", "processing", "done", "failed"]
 
 
 class CollisionEvent(BaseModel):
-    """추론 서버가 감지한 충돌 위험 이벤트 1건 (항상 객체 2개 쌍).
+    """Batch 분석에서 감지된 충돌 위험 이벤트 1건 (항상 객체 2개 쌍).
 
-    예시 — 영상 3.2초 지점에서 지게차 5번과 12번이 충돌 위험:
+    streaming 의 CollisionAlert 와 비슷하지만:
+        - timestamp 가 'sec' (영상 내 시점) — streaming 은 epoch ms
+        - bbox 가 tuple[int, int, int, int] — streaming 은 BBox 객체
+        - 충돌 예측 필드 없음 (batch 분석은 사후 결과만 봄)
+
+    예시 — 영상 3.2 초 지점에서 지게차 5번과 12번 위험:
         CollisionEvent(
             timestamp_sec=3.2,
             track_ids=(5, 12),
-            bbox_a=(120, 80, 60, 90),   # 지게차 5번: 좌상단(120,80), 너비60, 높이90
-            bbox_b=(170, 85, 55, 88),   # 지게차 12번
-            risk_score=0.87,            # 임계값(예: 0.7) 이상이면 경보 발령
+            bbox_a=(120, 80, 60, 90),
+            bbox_b=(170, 85, 55, 88),
+            risk_score=0.87,
         )
     """
 
-    timestamp_sec: float  # 영상 내 발생 시점 (초 단위, 소수점 포함)
-    track_ids: tuple[int, int]  # 충돌 위험 객체 쌍의 DeepSORT track ID (항상 2개)
-    bbox_a: tuple[int, int, int, int]  # 첫 번째 객체 bounding box (x, y, w, h) 픽셀
-    bbox_b: tuple[int, int, int, int]  # 두 번째 객체 bounding box
-    risk_score: float  # 충돌 위험도 (0.0 ~ 1.0). 임계값 이상만 이벤트로 기록
+    timestamp_sec: float  # 영상 내 발생 시점 (초, 소수점 포함)
+    track_ids: tuple[int, int]  # 충돌 위험 쌍의 DeepSORT track ID
+    bbox_a: tuple[int, int, int, int]  # 첫 번째 객체 bbox (x, y, w, h) 픽셀
+    bbox_b: tuple[int, int, int, int]  # 두 번째 객체 bbox
+    risk_score: float  # 위험도 (0.0 ~ 1.0). 임계값 이상만 기록.
 
 
 class VideoUploadResponse(BaseModel):
@@ -54,11 +317,11 @@ class VideoUploadResponse(BaseModel):
     예시:
         {"video_id": "550e8400-e29b-41d4-a716", "status": "queued"}
 
-    클라이언트는 video_id 를 저장해두고 GET /videos/{video_id} 로 결과를 폴링.
+    클라이언트는 video_id 저장 후 GET /videos/{video_id} 로 결과 폴링.
     """
 
-    video_id: str  # UUID v4. 이후 GET /videos/{video_id} 에 사용
-    status: VideoStatus  # 업로드 직후는 항상 "queued"
+    video_id: str  # UUID v4. 이후 GET /videos/{video_id} 에 사용.
+    status: VideoStatus  # 업로드 직후는 항상 "queued".
 
 
 class VideoResultResponse(BaseModel):
@@ -77,11 +340,12 @@ class VideoResultResponse(BaseModel):
         }
 
     처리 중 예시:
-        {"video_id": "...", "status": "processing", "events": [], "total_frames": 0, "fps": 0.0}
+        {"video_id": "...", "status": "processing", "events": [],
+         "total_frames": 0, "fps": 0.0}
     """
 
     video_id: str
     status: VideoStatus
-    events: list[CollisionEvent]  # 처리 중이면 빈 리스트, 완료 시 감지된 이벤트 목록
-    total_frames: int  # 영상 전체 프레임 수 (추론 완료 후 채워짐)
-    fps: float  # 영상 원본 fps (추론 완료 후 채워짐)
+    events: list[CollisionEvent]  # 처리 중이면 [], 완료 시 감지된 이벤트 목록.
+    total_frames: int  # 영상 전체 프레임 수 (추론 완료 후 채워짐).
+    fps: float  # 영상 원본 fps (추론 완료 후 채워짐).

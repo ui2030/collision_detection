@@ -1,17 +1,47 @@
-// inference / backend → frontend 데이터 타입 정의.
+// ────────────────────────────────────────────────────────────────────────────
+// File: services/frontend/src/types/detection.ts
 //
-// 이 파일의 인터페이스는 inference 의 출력 schema (Pydantic, services/inference/schemas.py 예정)
-// 와 정합돼야 함. backend 는 이 schema 그대로 패스스루 broadcast.
-// 한쪽 바뀌면 inference / frontend 양쪽 같이 업데이트 (backend 는 자동 동기화).
+// 무엇인가 (What)
+// ────────────────────────────────────────────────────────────────────────────
+// 백엔드와 주고받는 실시간 검출/추적/예측 데이터 타입 정의 (TypeScript).
 //
-// 데이터 흐름 (책임 분담):
-//   inference: YOLO 검출 → DeepSORT 트래킹 → 위험도 계산 → DetectionFrame 생성
-//   backend:   /ws/detect 로 다중 클라이언트에 fan-out + DB 영구 저장 + 인증
-//   frontend:  useDetectionStream 훅이 수신 → DetectionOverlay 가 SVG 로 렌더
+// 왜 있는가 (Why)
+// ────────────────────────────────────────────────────────────────────────────
+// 1. 타입 안전성 — 잘못된 필드명/타입 사용 시 컴파일 시점에 잡힘
+// 2. 자동완성 — 에디터가 필드 목록 보여줌 → 백엔드 schema 외워둘 필요 없음
+// 3. 단일 진실 원천 — backend Pydantic / 이 파일 / inference 가 모두 같은 모양
 //
-// (위험도가 ML 기반 충돌 예측으로 발전 시 분리 가능 — README 참고.)
+// 어디에 쓰이는가 (Where)
+// ────────────────────────────────────────────────────────────────────────────
+// - hooks/useDetectionStream.ts : WebSocket 메시지 파싱 결과 타입
+// - components/VideoView.tsx    : tracks props 타입
+// - components/DetectionOverlay.tsx : SVG 박스/화살표/예측점선/충돌점 렌더 데이터
+// - App.tsx                     : useDetectionStream 반환값 사용
+//
+// 어떤 상황 (When)
+// ────────────────────────────────────────────────────────────────────────────
+// inference 가 한 프레임 처리할 때마다 DetectionFrame 1개를 backend 가 broadcast.
+// 보통 1-30 fps 사이 (구현마다 다름). 한 메시지 = 한 프레임의 모든 객체 상태 (snapshot).
+//
+// 사용법 (How)
+// ────────────────────────────────────────────────────────────────────────────
+//   import type { DetectionFrame, Track } from './types/detection'
+//   const frame: DetectionFrame = JSON.parse(event.data)
+//   for (const track of frame.tracks) { /* SVG 렌더 */ }
+//
+// 백엔드 매핑 (Related)
+// ────────────────────────────────────────────────────────────────────────────
+// - services/backend/schemas.py 의 streaming 섹션과 1:1 매핑.
+//   한쪽 바꾸면 양쪽 같이 업데이트 — 자동 sync 없음 (수동 관리).
+// - 책임 분담:
+//     inference: YOLO 검출 → DeepSORT 트래킹 → 위험도 계산 → DetectionFrame 생성
+//     backend:   /ws/detect 로 fan-out + DB 영구 저장 + 인증
+//     frontend:  useDetectionStream 수신 → DetectionOverlay SVG 렌더
+//   (위험도가 ML 기반 충돌 예측으로 발전 시 분리 검토 — README 참고)
+// ────────────────────────────────────────────────────────────────────────────
 
 // 픽셀 좌표계 — 영상 원본 해상도 기준 (예: 1920x1080).
+// 좌상단 (0, 0), x 양수 = 오른쪽, y 양수 = 아래쪽 (DOM/SVG 와 동일).
 // 화면 표시 시 VideoView 가 SVG viewBox 로 좌표 자동 정규화.
 export interface BBox {
   x: number       // top-left x (px, 영상 원본 좌표)
@@ -21,10 +51,23 @@ export interface BBox {
 }
 
 // DeepSORT 가 추정한 진행방향 — 픽셀/프레임 단위 속도 벡터.
-// 화살표 각도 = atan2(vy, vx). 길이는 magnitude 에 비례 (DetectionOverlay 에서 ARROW_SCALE 적용).
+// 화살표 각도 = atan2(vy, vx). 길이는 magnitude 에 비례 (DetectionOverlay ARROW_SCALE).
+// 초당 속도가 아닌 이유: fps 환경마다 달라서 frame 단위가 환경 무관함.
 export interface Direction {
   vx: number   // x 속도 (px/frame, 양수 = 오른쪽)
   vy: number   // y 속도 (px/frame, 양수 = 아래쪽)
+}
+
+// 미래 시점의 예측 좌표 — Track.predicted_path 와 CollisionAlert.predicted_point 에 사용.
+//
+// frame_offset 의미:
+//   현재 프레임 (DetectionFrame.frame_id) 으로부터 +N 프레임 뒤.
+//   예: frame_offset=10 → "10 프레임 후 위치 예상".
+//   실제 시간 환산: frame_offset / fps (예: 30fps → 333ms 후).
+export interface PredictedPoint {
+  x: number
+  y: number
+  frame_offset: number   // 현재로부터 +N 프레임 뒤. 1 이상 정수.
 }
 
 // YOLO 단일 검출 결과 (트래킹 ID 없음).
@@ -37,30 +80,66 @@ export interface Detection {
 }
 
 // DeepSORT 트래킹 결과. 같은 객체에 시간이 지나도 동일한 track_id 유지.
-// 충돌 위험도(risk) 는 inference 가 두 트랙의 거리·속도·궤적으로 계산해서 채워줌
-// (TTC/거리 기반, 추후 ML trajectory prediction 도입 시 별도 분리 검토 — README 참고).
+//
+// risk 가 optional 인 이유:
+//   - inference 가 위험도 계산 안 한 단계엔 미존재
+//   - 임계값 미만이면 backend 가 필드 자체를 안 보내서 절약 가능
+//
+// predicted_path 가 빈 배열 가능한 이유:
+//   - 첫 프레임은 direction 추정 불가 → 예측도 불가
+//   - 정지 객체 (vx ≈ 0) 는 예측 의미 없음
+//   - 단순 알고리즘 (직선 외삽) 은 1-2 점만 채워도 OK
 export interface Track {
   track_id: number
   class_name: string
   bbox: BBox
   // 첫 프레임은 방향 추정 불가 → null. 두 번째 프레임부터 값 들어옴.
   direction: Direction | null
-  confidence: number
-  // 0.0 ~ 1.0. 임계값 미만 (예: < 0.5) 인 트랙은 backend 가 risk 필드 자체를 보내지 않을 수 있음.
+  confidence: number  // YOLO 검출 신뢰도 (0-1)
+  // 0.0 ~ 1.0. 임계값 미만이면 inference 가 risk 필드 자체를 안 보낼 수 있음.
   risk?: number
+  // 미래 N 프레임의 예측 좌표 리스트 (시간순). frontend 가 점선으로 시각화.
+  // 백엔드 default_factory=list 라 항상 배열 (빈 배열 가능).
+  predicted_path: PredictedPoint[]
 }
 
 // 두 객체 간 충돌 위험 알림 — 임계값 초과 시 inference 가 채워서 내보냄.
-// 한 프레임에 여러 쌍 발생 가능 (예: 교차로에서 차 3대 동시 위험).
+// 한 프레임에 여러 쌍 발생 가능 (예: 교차로에서 차 3대 동시 위험 → 3 alerts).
+//
+// 예측 필드들 (ttc / predicted_point / prediction_confidence):
+//   - 단순 거리 기반 위험도 만 있으면 셋 다 undefined
+//   - 진행방향 외삽으로 계산하면 ttc 와 predicted_point 채울 수 있음
+//   - ML 기반 trajectory prediction 도입 시 prediction_confidence 도 의미 있음
+//
+// risk 와 prediction_confidence 의 차이:
+//   - risk = "얼마나 위험한가"
+//   - prediction_confidence = "예측 자체가 얼마나 정확한가"
+//   둘은 별개 — 위험은 명백하지만 예측은 불확실할 수 있음 (그 반대도 가능).
 export interface CollisionAlert {
-  track_ids: [number, number]   // 두 객체의 track_id (튜플 — 항상 2개)
-  risk: number                   // 0.0 ~ 1.0
-  reason?: string                // 'fast_approach' | 'collision_path' | 'sudden_stop' 등
+  track_ids: [number, number]      // 두 객체의 track_id (튜플 — 항상 2개)
+  risk: number                      // 0.0 ~ 1.0
+  reason?: string                   // 'fast_approach' | 'collision_path' | 'proximity' 등
+  // Time-to-Collision (초). 현재 속도/방향 유지 시 충돌까지 남은 시간.
+  // undefined: 미계산 또는 평행/멀어지는 궤적 (충돌 없음).
+  ttc_seconds?: number
+  // 예상 충돌 지점 (영상 픽셀 좌표). frontend 가 ⚠ 아이콘 위치 결정에 사용.
+  predicted_point?: PredictedPoint
+  // 예측 자체의 신뢰도 (0.0 ~ 1.0). 관측 프레임 적거나 궤적 불규칙하면 낮음.
+  prediction_confidence?: number
 }
 
 // WebSocket 한 메시지 = 한 프레임 전체 상태.
 // 매 프레임마다 backend 가 통째로 broadcast (delta 가 아닌 snapshot 패턴).
 // 이유: 클라이언트 재연결 시 마지막 메시지만 받아도 정확한 상태 복원 가능.
+//
+// frame_id vs timestamp 둘 다 있는 이유:
+//   - frame_id: 영상 내 순서 (드롭 감지, predicted_path frame_offset 기준)
+//   - timestamp: 절대 시각 (UI 시간 표시, 다중 카메라 동기화)
+//
+// alerts 가 tracks 안이 아닌 별도 리스트인 이유:
+//   - tracks 는 객체 단위, alerts 는 쌍 단위 — 단위가 다름
+//   - alert 가 없는 프레임이 대부분 → tracks 안에 null 필드로 두면 낭비
+//   - frontend 가 alerts 만 따로 모아 배너 표시 시 효율적
 export interface DetectionFrame {
   frame_id: number
   timestamp: number             // unix epoch ms
