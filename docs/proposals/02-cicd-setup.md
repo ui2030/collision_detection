@@ -252,21 +252,37 @@ YOLO `.pt` 모델 파일은 Git에 올리지 않는다 (용량 크고 `.gitignor
 
 ## 로컬에서 CI 동일하게 재현하기
 
-GitHub Actions 돌기 전에 로컬에서 미리 검사:
+> **`make lint` / `make test` 는 CI 도구가 아닙니다** — 그냥 셸 명령 (Makefile target).
+> GitHub Actions / Jenkins 가 활성화돼있든 아니든, 누구나 본인 노트북에서 직접
+> 실행할 수 있는 **검증 도구**. CI 는 같은 명령을 자동으로 돌려주는 환경일 뿐이고,
+> 같은 `make lint` 가 로컬 / GitHub / Jenkins 어디서든 동일하게 동작합니다.
+>
+> 즉:
+> - **CI 비활성화 상태에서도** `make lint` 는 100% 동작 → 푸시 전 본인이 직접 점검 가능.
+> - **CI 활성화되면** PR 생성 시 같은 명령을 자동으로 돌려줘서 리뷰어/제출자가 결과만 확인.
+>
+> 두 경로는 배타적이지 않음 — 보통 **로컬 수동 점검 + CI 자동 점검** 둘 다 사용 (다중 안전망).
+
+GitHub Actions 돌기 전에 (또는 CI 비활성화 상태라면) 로컬에서 미리 검사:
 
 ```bash
 # 1단계: pre-commit (커밋 전 자동 실행됨, 수동 전체 검사도 가능)
 pre-commit run --all-files
 
-# 2단계: GitHub Actions와 동일한 순서
-make lint      # ruff check src tests
+# 2단계: lint + test (CI 가 돌리는 것과 동일한 명령 — 어디서든 동작)
+make lint      # ruff check src tests + mypy src
 make test      # pytest
 
 # 3단계: Docker build 확인 (추가 예정 스테이지)
 docker compose build
 ```
 
-이 세 단계가 로컬에서 다 통과하면 CI도 거의 통과한다.
+이 세 단계가 로컬에서 다 통과하면 CI 가 있든 없든 PR 자체는 안전하게 머지 가능.
+
+**CI 와 로컬의 차이점**:
+- 로컬: 본인 OS / Python 버전에서만 검증
+- CI: 여러 OS (ubuntu / macos / windows) × 여러 Python 버전 매트릭스 — 크로스 플랫폼 호환성까지 자동 체크
+→ 로컬 통과 ≠ CI 100% 통과 보장. 하지만 90% 이상 잡힘.
 
 ---
 

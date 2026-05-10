@@ -119,6 +119,12 @@ make lint       # ruff + mypy
 make format     # black + ruff --fix
 ```
 
+> **이 세 명령은 모두 로컬 셸 명령**입니다. GitHub Actions / Jenkins 같은 CI 와 무관하게
+> 언제든 본인 노트북에서 직접 실행할 수 있어요. CI 가 설정돼있으면 같은 명령을 PR 마다
+> 자동으로 돌리는 것뿐 — `make lint` 자체는 그냥 `ruff check + mypy` 의 별명입니다.
+> 개발 중 "지금 코드 ruff/mypy 통과하나?" 빠르게 확인하고 싶을 때 수동 실행 추천 (pre-commit 훅이
+> 잡아주는 범위보다 더 넓음 — 전체 코드 + mypy 포함).
+
 pre-commit 은 커밋 시 자동 실행됩니다. 수동 검사:
 ```bash
 pre-commit run --all-files
