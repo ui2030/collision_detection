@@ -1,10 +1,43 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Inference 컨테이너 Dockerfile
-# 역할: YOLO + DeepSORT 추론 서버 (FastAPI)
-# 설치 그룹: [inference] — torch, ultralytics, opencv-python-headless, deep-sort-realtime
-#            fastapi/redis 등 API 계층 패키지는 [app] 그룹에 있어서 여기선 미포함.
-#            추론에만 집중하는 환경을 격리해서 이미지 크기 / 보안 표면을 최소화.
+# File: services/inference/Dockerfile
 #
+# 무엇인가 (What)
+# ─────────────────────────────────────────────────────────────────────────────
+# inference 컨테이너 빌드 정의 — Python 3.11 + ML 의존성 + FastAPI 서버.
+# YOLO + DeepSORT 추론을 담당하는 컨테이너 이미지를 생성한다.
+#
+# 왜 있는가 (Why)
+# ─────────────────────────────────────────────────────────────────────────────
+# - backend 와 분리된 별개 이미지 — torch / ultralytics 같은 ~700MB 무거운 ML
+#   deps 를 backend 에는 포함시키지 않기 위해.
+# - 추론 컨테이너만 따로 GPU 노드로 이동/스케일 가능 (Phase 8 다중 카메라 단계).
+# - 보안 표면 최소화 — 모델 추론에 필요한 deps 만 설치 (fastapi/redis 등 API
+#   계층 패키지는 [app] 그룹이라 여기선 제외).
+#
+# 어디에 쓰이는가 (Where)
+# ─────────────────────────────────────────────────────────────────────────────
+# - docker-compose.yml 의 inference 서비스가 이 Dockerfile 빌드 → 컨테이너 실행.
+# - CI 파이프라인이 PR 마다 빌드 검증.
+#
+# 어떤 상황 (When)
+# ─────────────────────────────────────────────────────────────────────────────
+# - dev: docker-compose.override.yml 이 bind-mount + --reload 로 hot-reload.
+# - prod: 이 파일만으로 빌드된 이미지 그대로 배포.
+# - GPU 운영 시: 아래 ⚠ 블록 참고하여 베이스 이미지 교체 필요.
+#
+# 사용법 (How)
+# ─────────────────────────────────────────────────────────────────────────────
+#   docker compose build inference                # 빌드만
+#   docker compose up inference                   # 빌드 + 실행
+#   docker exec -it cd-inference sh               # 컨테이너 안 진입 (디버깅)
+#
+# 관련 파일 (Related)
+# ─────────────────────────────────────────────────────────────────────────────
+# - services/inference/server.py    ← 컨테이너 안에서 실행되는 FastAPI 앱
+# - pyproject.toml                  ← [inference] optional-dependencies 정의
+# - docs/adr/0002-opencv-headless-in-docker.md ← opencv-headless 강제 교체 배경
+#
+# ─────────────────────────────────────────────────────────────────────────────
 # ⚠ GPU 사용 시 베이스 이미지 교체 필요:
 #   FROM nvidia/cuda:12.1-cudnn8-runtime-ubuntu22.04
 #   + RUN apt-get install -y python3.11 python3-pip ...
