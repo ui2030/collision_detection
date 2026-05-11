@@ -3,7 +3,9 @@ services:
     build:
       context: .
       dockerfile: services/frontend/Dockerfile
-    container_name: cd-frontend
+    # container_name 고정 안 함 — Compose 가 `{프로젝트명}-frontend-N` 자동 명명.
+    # CI 멀티브랜치 빌드가 같은 호스트에 동시 실행되어도 이름 충돌 안 남.
+    # 서비스간 통신은 docker network 의 service name (frontend/backend/inference) DNS 사용.
     # prod: Nginx (컨테이너 80) → host ${FRONTEND_PORT:-8501}.
     # dev override 가 이 매핑을 5173:5173 (Vite dev) 로 교체함.
     ports:
@@ -19,7 +21,6 @@ services:
     build:
       context: .
       dockerfile: services/backend/Dockerfile
-    container_name: cd-backend
     ports:
       - "${BACKEND_PORT:-8080}:8080"
     environment:
@@ -37,7 +38,6 @@ services:
     build:
       context: .
       dockerfile: services/inference/Dockerfile
-    container_name: cd-inference
     ports:
       - "${INFERENCE_PORT:-8000}:8000"
     environment:
