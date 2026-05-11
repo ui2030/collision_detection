@@ -54,6 +54,8 @@ cd services/backend && uvicorn main:app --reload --port 8080
 - docker-compose.yml             ← 포트 매핑 8080
 """
 
+import asyncio
+import logging
 import os
 import uuid
 from collections.abc import AsyncIterator
@@ -64,12 +66,20 @@ from schemas import VideoResultResponse, VideoUploadResponse
 from streaming import router as streaming_router
 from streaming import start_broadcast_loop, stop_broadcast_loop
 
+logger = logging.getLogger(__name__)
+
 # ── 설정 ──────────────────────────────────────────────────────────────────
 
 # 추론 서버 주소. docker-compose 에서 INFERENCE_URL 환경변수로 주입.
 # 컨테이너 내부 네트워크에서는 서비스명(inference) 으로 DNS 해석.
 # 예: docker-compose.yml → environment: INFERENCE_URL=http://inference:8000
 INFERENCE_URL = os.getenv("INFERENCE_URL", "http://localhost:8000")
+
+# 더미 broadcast loop 활성화 여부.
+#   false (default): inference 가 /internal/ingest 로 push 하는 것만 fan-out (정상 운영).
+#   true           : backend 가 자체 더미 DetectionFrame 을 1초 주기로 broadcast (inference 없이 frontend 만 검증).
+# 환경변수 값 비교는 lower() 후 "true" 만 인정 — 1/yes/on 등은 의도적으로 미지원 (단순화).
+USE_DUMMY_BROADCAST = os.getenv("USE_DUMMY_BROADCAST", "false").strip().lower() == "true"
 
 # MVP 단계: DB 없이 메모리 dict 로 영상 상태 관리.
 # 컨테이너 재시작 시 데이터 소멸 — Phase 6 (PostgreSQL) 에서 교체 예정.
@@ -82,22 +92,28 @@ _videos: dict[str, dict] = {}
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """앱 lifecycle 훅.
 
-    startup:  더미 broadcast 백그라운드 task 시작 (1초 주기 더미 DetectionFrame 송출).
-    shutdown: task cancel + 모든 WS 연결 정리.
-
-    실제 inference 통합 시:
-        - dummy broadcast 제거
-        - inference 컨테이너로부터 메시지 받는 consumer task 시작
-        - streaming.py 의 broadcast_loop 만 교체하면 됨 (이 lifespan 구조는 그대로).
+    startup:
+        - USE_DUMMY_BROADCAST=true: 더미 broadcast task 시작 (inference 없이 UI 검증용).
+        - USE_DUMMY_BROADCAST=false (default): 더미 task 안 띄움.
+          inference 가 /internal/ingest 로 push 하는 것만 frontend 로 fan-out.
+    shutdown:
+        - 더미 task 띄웠다면 cancel + 정리. ConnectionManager 의 WS 연결은
+          uvicorn graceful shutdown 이 자체 정리.
     """
-    task = await start_broadcast_loop()
+    task: asyncio.Task | None = None
+    if USE_DUMMY_BROADCAST:
+        task = await start_broadcast_loop()
+        logger.info("USE_DUMMY_BROADCAST=true → dummy broadcast loop started (fallback mode)")
+    else:
+        logger.info("USE_DUMMY_BROADCAST=false → waiting for inference push at /internal/ingest")
     try:
         yield
     finally:
-        await stop_broadcast_loop(task)
+        if task is not None:
+            await stop_broadcast_loop(task)
 
 
 # ── FastAPI 앱 ───────────────────────────────────────────────────────────

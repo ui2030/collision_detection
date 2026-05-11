@@ -44,6 +44,10 @@ services:
       - DATA_DIR=/app/data
       - MODEL_DIR=/app/models
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      # inference 가 backend 로 DetectionFrame push 하는 WS endpoint.
+      # 컨테이너 내부 DNS 로 'backend' 서비스명 해석. backend 가 늦게 뜨면
+      # backend_pusher 가 자체 재연결 루프로 처리 → depends_on 불필요 (cycle 회피).
+      - BACKEND_WS_URL=ws://backend:8080/internal/ingest
     volumes:
       - ./data:/app/data
       - ./models:/app/models

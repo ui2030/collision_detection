@@ -4,19 +4,27 @@ File: services/backend/streaming.py
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 무엇인가 (What)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-실시간 검출 결과 broadcast — WebSocket 연결 관리 + 1초 주기 더미 데이터 송출.
+실시간 검출 결과 broadcast — WebSocket 연결 관리 + inference push ingest + 더미 송출 (fallback).
 
-세 가지 책임:
-1. ConnectionManager  — 연결된 모든 WebSocket 클라이언트를 set 으로 관리
-2. /ws/detect 핸들러   — 신규 연결 accept, 끊김 처리, ConnectionManager 등록
-3. broadcast_loop      — 백그라운드 asyncio task. 1초 주기로 더미 frame 생성/송출
+네 가지 책임:
+1. ConnectionManager     — 연결된 모든 frontend WebSocket 클라이언트를 set 으로 관리
+2. /ws/detect 핸들러      — frontend 신규 연결 accept, 끊김 처리, ConnectionManager 등록
+3. /internal/ingest 핸들러 — inference 가 push 한 DetectionFrame JSON 을 받아서 그대로 fan-out
+4. broadcast_loop         — 백그라운드 asyncio task. 더미 frame 생성/송출 (USE_DUMMY_BROADCAST=true 일 때만)
 
 왜 있는가 (Why)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 - frontend (useDetectionStream 훅) 와 inference 사이의 fan-out 지점.
   inference 가 한 메시지 만들면 backend 가 모든 frontend 클라이언트에게 복사 송출.
-- inference 미구현 동안 dummy_data 로 연결/통신 검증 가능.
+- inference 미구동 시 더미 모드 (USE_DUMMY_BROADCAST=true) 로 연결/통신 검증 가능.
 - 인증/필터링/권한별 broadcast 같은 backend 책임을 한 모듈에 응집.
+
+ingest vs broadcast 흐름 (정상 운영)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  inference  ──[ws push]──▶  /internal/ingest  ──▶  ConnectionManager  ──▶  /ws/detect (N 명)
+
+inference 만 producer. backend 는 라우터/팬아웃만. dummy broadcast_loop 는
+inference 가 죽었을 때만 (USE_DUMMY_BROADCAST=true) 켜는 fallback.
 
 어디에 쓰이는가 (Where)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -171,7 +179,7 @@ async def detect_stream(ws: WebSocket) -> None:
 
     동작:
         1. accept + ConnectionManager 에 등록
-        2. broadcast_loop 가 알아서 메시지 송출 — 이 핸들러는 클라이언트 끊길 때까지 대기
+        2. broadcast_loop 또는 /internal/ingest 가 알아서 메시지 송출 — 이 핸들러는 끊길 때까지 대기
         3. 클라이언트가 끊으면 WebSocketDisconnect 예외 → finally 에서 정리
 
     클라이언트 → 서버 메시지는 현재 무시 — 미래에 ack/필터링/구독옵션 등에 사용 가능.
@@ -189,15 +197,52 @@ async def detect_stream(ws: WebSocket) -> None:
         manager.disconnect(ws)
 
 
+# ── /internal/ingest — inference 가 detection 을 push 하는 endpoint ────────
+
+
+@router.websocket("/internal/ingest")
+async def ingest_stream(ws: WebSocket) -> None:
+    """inference 컨테이너 가 detection 결과를 push 하는 endpoint.
+
+    backend 는 받은 텍스트(DetectionFrame JSON)를 검증 없이 그대로 모든 frontend
+    클라이언트(/ws/detect 구독자) 에게 fan-out. 검증을 안 하는 이유:
+      - 매 프레임 (5-30Hz) Pydantic 파싱하면 CPU 낭비.
+      - 스키마는 inference (producer) 가 책임 — 잘못된 메시지가 frontend 에서 visible 하면
+        버그 추적이 빠르다 (silent drop 보다 fail-fast).
+
+    "internal" 이라는 prefix:
+      - 미래에 IP allowlist / mTLS / shared secret 같은 인증 적용 후보군 표시.
+      - 현재는 docker network 내부에서만 접근 가능 (compose 가 외부 expose 안 함).
+
+    단일 producer 가정:
+      - inference 컨테이너 1개만 연결한다고 가정. 다중 inference (다중 카메라) 단계
+        (Phase 8) 에서는 multiplexing/필터링 추가 필요.
+      - 두 개 동시 연결되면 둘 다 broadcast 됨 → frame_id 중복 가능.
+    """
+    await ws.accept()
+    logger.info("Ingest WS connected (inference producer)")
+    try:
+        while True:
+            # inference 가 보낸 DetectionFrame JSON. 그대로 fan-out.
+            msg = await ws.receive_text()
+            await manager.broadcast(msg)
+    except WebSocketDisconnect:
+        logger.info("Ingest WS disconnected (inference producer)")
+    except Exception as e:  # noqa: BLE001
+        # producer 예외 격리 — 한 inference 의 예외가 backend 서버를 죽이면 안 됨.
+        logger.exception("Ingest WS error: %s", e)
+
+
 # ── broadcast_loop — 백그라운드 더미 송출 task ────────────────────────────
 
 
 async def _broadcast_loop() -> None:
-    """1초 주기로 더미 DetectionFrame 을 모든 연결에 broadcast.
+    """1초 주기로 더미 DetectionFrame 을 모든 연결에 broadcast (fallback 전용).
 
-    실제 inference 통합 시 이 함수를 inference 큐 consumer 로 교체:
-        async for frame in inference_queue:
-            await manager.broadcast(frame.model_dump_json())
+    inference 가 정상 동작하면 /internal/ingest 가 진짜 메시지를 fan-out 하므로
+    이 task 는 안 띄움 (USE_DUMMY_BROADCAST=false, default). inference 가 죽었거나
+    아직 안 띄운 상태에서 frontend 만 띄워서 UI 검증할 때 USE_DUMMY_BROADCAST=true
+    로 켜면 이 task 가 더미 frame 을 만들어 broadcast.
     """
     generator = DummyFrameGenerator(
         num_tracks=4,
