@@ -42,8 +42,8 @@ docker run -p 9000:8080 my-image
 services:
   backend:
     ports:
-      - "8080:8080"           # 호스트:컨테이너
-      - "${BACKEND_PORT:-8080}:8080"   # 환경변수로 호스트 포트 변경 가능
+      - "8080:8080" # 호스트:컨테이너
+      - "${BACKEND_PORT:-8080}:8080" # 환경변수로 호스트 포트 변경 가능
 ```
 
 우리 프로젝트의 [docker-compose.yml](../../docker-compose.yml) 가 이 패턴.
@@ -53,10 +53,10 @@ services:
 `localhost` 는 항상 "**자기 자신**" 을 가리키는 별명. 문제는 "자기 자신" 의 기준이
 **누가 말하느냐에 따라 다르다**는 것.
 
-| 어디서 `localhost` 라고 했나 | 가리키는 곳 |
-|---|---|
-| 호스트 (당신의 Mac) 의 터미널/브라우저 | 호스트 자기 자신 |
-| 컨테이너 안의 프로세스 | 그 컨테이너 자기 자신 |
+| 어디서 `localhost` 라고 했나           | 가리키는 곳           |
+| -------------------------------------- | --------------------- |
+| 호스트 (당신의 Mac) 의 터미널/브라우저 | 호스트 자기 자신      |
+| 컨테이너 안의 프로세스                 | 그 컨테이너 자기 자신 |
 
 이 차이가 가장 자주 막히는 함정. 컨테이너 안에서 `localhost:8080` 호출하면
 **호스트의 8080 이 아니라 그 컨테이너의 8080** 을 가리킨다.
@@ -81,6 +81,7 @@ services:
 ```
 
 **왜 되는가**:
+
 - Vite 가 호스트에서 돌아가니까 Vite 의 `localhost:8080` = 호스트 8080
 - 호스트 8080 은 docker-compose ports 매핑으로 backend 컨테이너 8080 과 연결
 - 결과: Vite proxy → 호스트:8080 → backend 컨테이너 ✓
@@ -109,6 +110,7 @@ services:
 ```
 
 **왜 안 되는가**:
+
 - frontend 컨테이너 안에서 `localhost:8080` 은 frontend 컨테이너 자기 자신
 - backend 컨테이너로 가려면 다른 방법 필요
 
@@ -131,6 +133,7 @@ networks:
 ```
 
 이 설정에서 frontend 컨테이너가:
+
 - `http://backend:8080/health` → backend 컨테이너의 8080 으로 닿음 ✓
 - `http://localhost:8080/health` → frontend 컨테이너 자기 자신 (실패)
 
@@ -142,28 +145,28 @@ location /api/ {
 }
 ```
 
-prod 모드 (Nginx) 에선 이게 동작. dev 모드 (Vite) 에선 vite.config.ts 가
-`localhost:8080` 하드코딩이라 시나리오 C 가 깨짐 — 별도 PR 에서 환경변수로 교체 예정.
+prod 모드 (Nginx) 에선 이게 동작. dev 모드 (Vite) 에서도 `vite.config.ts` 의
+proxy target 을 `http://backend:8080` (서비스명) 으로 설정해두면 컨테이너 안에서도 동작한다.
 
 ## 6. 자주 막히는 케이스 체크리스트
 
-| 증상 | 원인 | 해결 |
-|---|---|---|
-| 호스트 브라우저에서 `localhost:8080` 안 닿음 | docker-compose 의 `ports` 매핑 누락 | `ports: ["8080:8080"]` 추가 |
-| 매핑은 있는데 안 닿음 | 컨테이너 안 서버가 `127.0.0.1` 에만 listen | `0.0.0.0` 으로 listen — `uvicorn --host 0.0.0.0`, Vite `--host 0.0.0.0` |
-| 컨테이너 → 컨테이너 통신 실패 | `localhost` 사용 (자기 자신 가리킴) | 서비스명 사용 (`http://backend:8080`) |
-| 같은 호스트 포트에 여러 서비스 | 두 컨테이너가 같은 호스트 포트 매핑 | 한쪽 호스트 포트 변경 (`9000:8080`) |
-| Mac 에서 가끔 5000 포트 안 됨 | macOS 의 AirPlay Receiver 가 5000 점유 | 시스템 설정에서 끄거나 다른 포트 사용 |
+| 증상                                         | 원인                                       | 해결                                                                    |
+| -------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------- |
+| 호스트 브라우저에서 `localhost:8080` 안 닿음 | docker-compose 의 `ports` 매핑 누락        | `ports: ["8080:8080"]` 추가                                             |
+| 매핑은 있는데 안 닿음                        | 컨테이너 안 서버가 `127.0.0.1` 에만 listen | `0.0.0.0` 으로 listen — `uvicorn --host 0.0.0.0`, Vite `--host 0.0.0.0` |
+| 컨테이너 → 컨테이너 통신 실패                | `localhost` 사용 (자기 자신 가리킴)        | 서비스명 사용 (`http://backend:8080`)                                   |
+| 같은 호스트 포트에 여러 서비스               | 두 컨테이너가 같은 호스트 포트 매핑        | 한쪽 호스트 포트 변경 (`9000:8080`)                                     |
+| Mac 에서 가끔 5000 포트 안 됨                | macOS 의 AirPlay Receiver 가 5000 점유     | 시스템 설정에서 끄거나 다른 포트 사용                                   |
 
 ## 7. 우리 프로젝트의 포트 정리
 
-| 서비스 | 컨테이너 포트 | 호스트 매핑 (default) | 비고 |
-|---|---|---|---|
-| frontend (prod, Nginx) | 80 | `${FRONTEND_PORT:-8501}` | docker-compose.yml |
-| frontend (dev, Vite) | 5173 | 5173 | docker-compose.override.yml `!override` |
-| backend (FastAPI) | 8080 | `${BACKEND_PORT:-8080}` | |
-| inference (FastAPI) | 8000 | `${INFERENCE_PORT:-8000}` | MJPEG + WS |
-| mock-camera (mediamtx) | 8554 | 8554 | RTSP |
+| 서비스                 | 컨테이너 포트 | 호스트 매핑 (default)     | 비고                                    |
+| ---------------------- | ------------- | ------------------------- | --------------------------------------- |
+| frontend (prod, Nginx) | 80            | `${FRONTEND_PORT:-8501}`  | docker-compose.yml                      |
+| frontend (dev, Vite)   | 5173          | 5173                      | docker-compose.override.yml `!override` |
+| backend (FastAPI)      | 8080          | `${BACKEND_PORT:-8080}`   |                                         |
+| inference (FastAPI)    | 8000          | `${INFERENCE_PORT:-8000}` | MJPEG + WS                              |
+| mock-camera (mediamtx) | 8554          | 8554                      | RTSP                                    |
 
 호스트 포트는 환경변수로 override 가능 — 다른 서비스와 충돌 시 변경.
 
@@ -203,5 +206,36 @@ docker exec -it cd-frontend sh -c "wget -qO- http://backend:8080/health"
 
 - [`docker-compose.yml`](../../docker-compose.yml) — prod/공통 ports
 - [`docker-compose.override.yml`](../../docker-compose.override.yml) — dev 전용 매핑
-- [`services/frontend/vite.config.ts`](../../services/frontend/vite.config.ts) — dev proxy (localhost 하드코딩)
+- [`services/frontend/vite.config.ts`](../../services/frontend/vite.config.ts) — dev proxy (`backend:8080` 서비스명 사용)
 - [`services/frontend/nginx.conf`](../../services/frontend/nginx.conf) — prod proxy (서비스명 사용)
+
+---
+
+## 보너스: DBeaver 로 PostgreSQL 접속하기
+
+컨테이너 안 PostgreSQL 에 GUI 클라이언트로 접속할 때도 같은 포트 매핑 원리가 적용된다.
+
+`docker-compose.yml` 의 postgres 서비스:
+
+```yaml
+ports:
+  - "${POSTGRES_PORT:-5432}:5432"
+```
+
+DBeaver (호스트에서 실행) 에서 접속 정보:
+
+| 항목     | 값          | 이유                                     |
+| -------- | ----------- | ---------------------------------------- |
+| Host     | `localhost` | DBeaver 는 호스트에서 실행 → 호스트 5432 |
+| Port     | `5432`      | 호스트 포트 매핑                         |
+| Database | `collision` | 초기 DB 이름                             |
+| User     | `collision` | 초기 superuser                           |
+| Password | `collision` | 초기 password                            |
+
+> `postgres` 라고 입력하면 안 된다 — `postgres` 는 Docker 네트워크 안 서비스명이므로
+> 호스트의 DBeaver 에선 해석 불가.
+
+### `No database selected` 에러 발생 시
+
+DBeaver 에서 연결 후 SQL 편집창에서 쿼리를 날리면 이 에러가 날 수 있다.
+왼쪽 트리 → `Databases` → `collision` 우클릭 → **Set Active** 로 활성 DB 를 고정하면 해결된다.

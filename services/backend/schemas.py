@@ -93,7 +93,7 @@ track_ids 가 항상 2개인 이유:
 - services/backend/streaming.py            ← WebSocket 핸들러 (Streaming 사용)
 - services/backend/dummy_data.py           ← 더미 DetectionFrame 생성 (개발/테스트)
 - (예정) services/inference/schemas.py     ← inference 가 정의할 streaming schema.
-                                              현재는 backend 에 임시로 둠.
+                                            현재는 backend 에 임시로 둠.
 """
 
 from typing import Literal

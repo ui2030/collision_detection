@@ -5,12 +5,12 @@
 
 ## 사전 준비
 
-| 항목 | 확인 방법 | 최소 버전 |
-|------|----------|----------|
-| Docker Desktop | `docker --version` | 24.0 이상 |
-| docker compose v2 | `docker compose version` | 2.20 이상 |
-| 여유 디스크 | — | 3 GB 이상 (이미지 빌드) |
-| 포트 여유 | 아래 포트 표 참고 | — |
+| 항목              | 확인 방법                | 최소 버전               |
+| ----------------- | ------------------------ | ----------------------- |
+| Docker Desktop    | `docker --version`       | 24.0 이상               |
+| docker compose v2 | `docker compose version` | 2.20 이상               |
+| 여유 디스크       | —                        | 3 GB 이상 (이미지 빌드) |
+| 포트 여유         | 아래 포트 표 참고        | —                       |
 
 > **Windows 팁**: Docker Desktop이 실행 중인지 확인 (트레이 아이콘). WSL2 백엔드 권장.
 
@@ -30,12 +30,12 @@ docker compose up
 
 다음 메시지가 보이면 각 서비스가 제대로 올라온 것:
 
-| 메시지 | 의미 |
-|--------|------|
+| 메시지                                                   | 의미                                           |
+| -------------------------------------------------------- | ---------------------------------------------- |
 | `[cam] RTSP 연결 성공: rtsp://mock-camera:8554/test-cam` | mock 카메라가 스트림 열었고 inference가 연결됨 |
-| `[cam] frame=1 risk=...` (숫자 계속 올라감) | 프레임 읽기 루프 정상 동작 |
-| `Uvicorn running on http://0.0.0.0:8000` | inference FastAPI 서버 기동 |
-| `Uvicorn running on http://0.0.0.0:8080` | backend FastAPI 서버 기동 |
+| `[cam] frame=1 risk=...` (숫자 계속 올라감)              | 프레임 읽기 루프 정상 동작                     |
+| `Uvicorn running on http://0.0.0.0:8000`                 | inference FastAPI 서버 기동                    |
+| `Uvicorn running on http://0.0.0.0:8080`                 | backend FastAPI 서버 기동                      |
 
 > `[cam] 연결 실패 — 3초 후 재시도` 가 처음에 1~2회 나오는 건 정상. mock-camera가 먼저 올라오는 데 시간이 걸려서 그럼. 잠시 기다리면 자동 재연결.
 
@@ -43,11 +43,11 @@ docker compose up
 
 브라우저 또는 `curl` 로 확인:
 
-| 서비스 | URL | 기대 결과 |
-|--------|-----|----------|
-| inference 헬스 | `http://localhost:8000/health` | `{"status":"ok","service":"inference"}` |
-| MJPEG 스트림 | `http://localhost:8000/stream.mjpg` | 브라우저에서 영상 자동재생 |
-| backend 헬스 | `http://localhost:8080/health` | `{"status":"ok","service":"backend"}` |
+| 서비스         | URL                                 | 기대 결과                               |
+| -------------- | ----------------------------------- | --------------------------------------- |
+| inference 헬스 | `http://localhost:8000/health`      | `{"status":"ok","service":"inference"}` |
+| MJPEG 스트림   | `http://localhost:8000/stream.mjpg` | 브라우저에서 영상 자동재생              |
+| backend 헬스   | `http://localhost:8080/health`      | `{"status":"ok","service":"backend"}`   |
 
 ```bash
 # curl 로 빠르게 확인 (브라우저 없이)
@@ -105,6 +105,7 @@ docker compose logs mock-camera   # mock-camera 로그만 보기
 ```
 
 mock-camera 컨테이너가 `Exited` 면:
+
 ```bash
 docker compose logs mock-camera   # 오류 메시지 확인
 ```
@@ -137,3 +138,33 @@ docker compose logs inference # 해당 서비스 에러 로그 확인
 ```
 
 로그에서 `ImportError` 나 `ModuleNotFoundError` 가 보이면 → Dockerfile 이나 `pyproject.toml` deps 문제. 팀 리드(Jun)에게 공유.
+
+---
+
+## inference 없이 프론트엔드 + DB만 테스트하기
+
+YOLO 추론 파이프라인이 아직 연결 안 된 상황에서 프론트엔드 UI와 PostgreSQL 적재 흐름만
+검증하고 싶을 때 사용하는 더미 모드.
+
+`docker-compose.override.yml` 의 backend 섹션에 아래 환경변수를 추가하거나:
+
+```yaml
+environment:
+  - USE_DUMMY_BROADCAST=true
+```
+
+또는 실행 시 직접 주입:
+
+```bash
+USE_DUMMY_BROADCAST=true docker compose up -d backend
+```
+
+켜진 상태에서 백엔드만 재기동:
+
+```bash
+docker compose up -d --force-recreate backend
+```
+
+이 모드가 켜지면 backend 가 1초 간격으로 가짜 충돌 알림 JSON 을 WebSocket 으로 보내고,
+alert 데이터는 PostgreSQL `collision_events` 테이블에 자동 적재된다.
+inference 가 없어도 프론트엔드 박스 오버레이와 DB row 삽입을 동시에 확인할 수 있다.
