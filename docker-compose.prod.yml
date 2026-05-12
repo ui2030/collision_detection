@@ -1,0 +1,19 @@
+# EC2 운영 배포 시 애플리케이션 실행 설정을 덮어쓰는 Compose 파일
+services:
+  frontend:
+    # 서버 재부팅 또는 Docker 재시작 후 컨테이너 자동 재시작.
+    restart: unless-stopped
+
+  backend:
+    # 서버 재부팅 또는 Docker 재시작 후 컨테이너 자동 재시작.
+    restart: unless-stopped
+    environment:
+      # 운영 환경 로그 레벨.
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+  inference:
+    # 서버 재부팅 또는 Docker 재시작 후 컨테이너 자동 재시작.
+    restart: unless-stopped
+    environment:
+      # 운영 환경 로그 레벨.
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
