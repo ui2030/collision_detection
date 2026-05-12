@@ -51,8 +51,7 @@ mlruns/
 
 # Env (loaded via compose env_file or environment)
 .env
-.env.local
-.env.*.local
+.env.*
 
 # Docs (not needed inside containers; README kept for setuptools readme=)
 HANDOFF.md

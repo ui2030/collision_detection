@@ -1,0 +1,19 @@
+# Jenkins CI 실행 시 애플리케이션 포트 설정만 덮어쓰는 Compose 파일
+services:
+  frontend:
+    # 기본 docker-compose.yml의 frontend host 포트를 CI 전용 포트로 교체.
+    # 환경변수 값은 Jenkinsfile에서 주입하고, 없으면 18501을 사용.
+    ports: !override
+      - "${FRONTEND_PORT:-18501}:80"
+
+  backend:
+    # 기본 docker-compose.yml의 backend host 포트를 CI 전용 포트로 교체.
+    # INFERENCE_URL, DATA_DIR, LOG_LEVEL은 docker-compose.yml에서 상속.
+    ports: !override
+      - "${BACKEND_PORT:-18081}:8080"
+
+  inference:
+    # 기본 docker-compose.yml의 inference host 포트를 CI 전용 포트로 교체.
+    # DATA_DIR, MODEL_DIR, LOG_LEVEL, BACKEND_WS_URL은 docker-compose.yml에서 상속.
+    ports: !override
+      - "${INFERENCE_PORT:-18000}:8000"

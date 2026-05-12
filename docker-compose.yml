@@ -1,11 +1,9 @@
+# 지게차 충돌방지 애플리케이션 실행 환경을 정의하는 Compose 파일
 services:
   frontend:
     build:
       context: .
       dockerfile: services/frontend/Dockerfile
-    # container_name 고정 안 함 — Compose 가 `{프로젝트명}-frontend-N` 자동 명명.
-    # CI 멀티브랜치 빌드가 같은 호스트에 동시 실행되어도 이름 충돌 안 남.
-    # 서비스간 통신은 docker network 의 service name (frontend/backend/inference) DNS 사용.
     # prod: Nginx (컨테이너 80) → host ${FRONTEND_PORT:-8501}.
     # dev override 가 이 매핑을 5173:5173 (Vite dev) 로 교체함.
     ports:
@@ -13,6 +11,7 @@ services:
     # BACKEND_URL env 제거 — Nginx (nginx.conf) 가 'http://backend:8080' 으로 hardcoded.
     # React 코드는 /api, /ws 상대경로로만 호출하므로 frontend 컨테이너에 backend URL 주입 불필요.
     depends_on:
+      # 프론트는 백엔드 API를 호출하므로 backend 기동 이후 실행.
       - backend
     networks:
       - cd-net
@@ -22,12 +21,20 @@ services:
       context: .
       dockerfile: services/backend/Dockerfile
     ports:
+      # 기본 로컬 백엔드 포트.
+      # CI에서는 18081 등 별도 포트로 덮어씀.
       - "${BACKEND_PORT:-8080}:8080"
     environment:
-      - INFERENCE_URL=http://inference:8000
-      - DATA_DIR=/app/data
+      # Docker 네트워크 내부에서 inference 서비스 접근.
+      - INFERENCE_URL=${INFERENCE_URL:-http://inference:8000}
+      # 데이터 파일 위치.
+      # 민감정보가 아니므로 compose에 둘 수 있음.
+      - DATA_DIR=${DATA_DIR:-/app/data}
+      # 로그 레벨은 환경변수로 바꿀 수 있게 유지.
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     volumes:
+      # 로컬 data 폴더를 컨테이너에 연결.
+      # 추후 EC2 CI에서 경로 문제가 생기면 CI override에서 제거 검토.
       - ./data:/app/data
     depends_on:
       - inference
@@ -39,21 +46,29 @@ services:
       context: .
       dockerfile: services/inference/Dockerfile
     ports:
+      # 기본 로컬 inference 포트.
+      # CI에서는 18000 등 별도 포트로 덮어씀.
       - "${INFERENCE_PORT:-8000}:8000"
     environment:
-      - DATA_DIR=/app/data
-      - MODEL_DIR=/app/models
+      # 추론 서버가 사용할 데이터 경로.
+      - DATA_DIR=${DATA_DIR:-/app/data}
+      # 모델 파일 경로.
+      - MODEL_DIR=${MODEL_DIR:-/app/models}
+      # 로그 레벨.
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       # inference 가 backend 로 DetectionFrame push 하는 WS endpoint.
       # 컨테이너 내부 DNS 로 'backend' 서비스명 해석. backend 가 늦게 뜨면
       # backend_pusher 가 자체 재연결 루프로 처리 → depends_on 불필요 (cycle 회피).
-      - BACKEND_WS_URL=ws://backend:8080/internal/ingest
+      - BACKEND_WS_URL=${BACKEND_WS_URL:-ws://backend:8080/internal/ingest}
     volumes:
+      # 테스트 데이터 또는 샘플 영상 저장 위치.
       - ./data:/app/data
+      # 모델 파일 저장 위치.
       - ./models:/app/models
     networks:
       - cd-net
 
 networks:
+  # 앱 컨테이너끼리 통신하는 전용 네트워크.
   cd-net:
     driver: bridge

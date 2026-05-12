@@ -1,0 +1,36 @@
+# Jenkins 로컬 실행 환경을 정의하는 Compose 파일
+services:
+  jenkins:
+    container_name: collision-jenkins
+
+    # 로컬 학습 환경에서는 Docker socket 접근을 단순화하기 위해 root로 실행.
+    # EC2 운영형 구성에서는 Jenkins agent 분리 또는 권한 제한을 검토.
+    user: root
+
+    # jenkins/Dockerfile을 보고 Jenkins 이미지 만들기
+    build:
+      context: .
+      dockerfile: ./jenkins/Dockerfile
+
+    ports:
+      # Jenkins 웹 UI 접속 포트.
+      # 브라우저 접속 주소는 http://localhost:18080.
+      - "${JENKINS_PORT:-18080}:8080"
+
+      # Jenkins agent 연결용 포트.
+      # 지금은 주로 단일 Jenkins 컨테이너 학습용으로 유지.
+      - "${JENKINS_AGENT_PORT:-50000}:50000"
+
+    volumes:
+      # Jenkins job, plugin, credential, 설정값을 유지하는 볼륨.
+      - jenkins_home:/var/jenkins_home
+
+      # Jenkins 컨테이너가 Docker 명령을 실행할 수 있도록 host Docker socket 연결.
+      # 강한 권한을 주는 방식이므로 로컬 학습 단계에서만 사용하고, EC2 운영형에서는 agent 분리 검토.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    restart: unless-stopped
+
+volumes:
+  # Jenkins 설정을 컨테이너 재생성 후에도 유지.
+  jenkins_home:
