@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Float, Integer, String, func
+from sqlalchemy import BigInteger, DateTime, Float, Index, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -52,6 +52,13 @@ class CollisionEvent(Base):
     """
 
     __tablename__ = "collision_events"
+    __table_args__ = (
+        # GET /events 쿼리 패턴: ORDER BY created_at DESC + risk 범위 필터.
+        # 두 단일 인덱스로 분리 — PostgreSQL optimizer 가 조합해서 사용.
+        # 주의: create_all 은 테이블 없을 때만 생성. 기존 DB 에 인덱스 추가하려면 Alembic 필요.
+        Index("ix_collision_events_created_at", "created_at"),
+        Index("ix_collision_events_risk", "risk"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     created_at: Mapped[datetime] = mapped_column(

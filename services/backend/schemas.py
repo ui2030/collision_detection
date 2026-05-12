@@ -96,6 +96,7 @@ track_ids 가 항상 2개인 이유:
                                             현재는 backend 에 임시로 둠.
 """
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -349,3 +350,65 @@ class VideoResultResponse(BaseModel):
     events: list[CollisionEvent]  # 처리 중이면 [], 완료 시 감지된 이벤트 목록.
     total_frames: int  # 영상 전체 프레임 수 (추론 완료 후 채워짐).
     fps: float  # 영상 원본 fps (추론 완료 후 채워짐).
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Dashboard REST schemas (GET /events, GET /stats/summary)
+# ════════════════════════════════════════════════════════════════════════════
+# 위험도(risk) 를 3단계 레이블로 변환하는 기준:
+#   주의 (caution)   : 0.3 이상 0.6 미만
+#   위험 (danger)    : 0.6 이상 0.8 미만
+#   치명 (critical)  : 0.8 이상
+#
+# 이 기준은 main.py 의 RISK_THRESHOLDS 상수와 동기화돼야 한다.
+# 바꿀 일 생기면 두 곳 함께 수정.
+
+RiskLevel = Literal["주의", "위험", "치명"]
+
+
+class EventItem(BaseModel):
+    """GET /events 응답의 이벤트 1건.
+
+    DB 의 CollisionEvent ORM row 에서 파생.
+    level 은 DB 에 저장하지 않고 risk 값에서 런타임에 계산 — 기준값 바꿔도 과거 데이터 자동 반영.
+    """
+
+    id: int
+    created_at: datetime
+    frame_id: int
+    track_ids: list[int]  # 위험 쌍 [track_id_a, track_id_b]
+    risk: float
+    level: RiskLevel  # risk 에서 파생된 위험 단계
+    reason: str | None  # 위험 판단 사유. 없으면 None.
+    ttc_seconds: float | None  # 예상 충돌까지 남은 초. 없으면 None.
+    image_url: str | None  # 이벤트 캡처 이미지 URL (MinIO 연결 후 채워짐).
+
+
+class EventsResponse(BaseModel):
+    """GET /events 페이지네이션 응답."""
+
+    items: list[EventItem]
+    total: int  # 필터 조건 포함 전체 건수 (페이지네이션 UI 에서 총 페이지 수 계산용)
+    limit: int
+    offset: int
+
+
+class LevelCounts(BaseModel):
+    """위험 단계별 건수."""
+
+    주의: int
+    위험: int
+    치명: int
+
+
+class StatsSummaryResponse(BaseModel):
+    """GET /stats/summary 응답 — 대시보드 KPI 카드.
+
+    today_total: 오늘 자정 UTC 이후 발생한 전체 이벤트 수.
+    by_level: 오늘 단계별 분류.
+    latest_risk: 가장 최근 이벤트의 risk 값. DB 가 비어있으면 None.
+    """
+
+    today_total: int
+    by_level: LevelCounts
+    latest_risk: float | None

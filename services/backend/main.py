@@ -20,6 +20,10 @@ backend 컨테이너의 FastAPI 진입점. 모든 라우트 등록 + 앱 lifespa
 
 엔드포인트 목록
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+REST (대시보드):
+  GET  /events             충돌 이벤트 목록 — 페이지네이션 + 위험 단계 필터
+  GET  /stats/summary      오늘 KPI 카드 (총 건수, 단계별 건수, 최신 risk)
+
 REST (영상 batch 분석):
   GET  /health             컨테이너 헬스체크
   POST /videos             영상 업로드 (현재 stub, ID 만 발급)
@@ -60,12 +64,28 @@ import os
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from typing import Annotated
 
-from db import init_db
-from fastapi import FastAPI
-from schemas import VideoResultResponse, VideoUploadResponse
+from db import CollisionEvent, get_session, init_db
+from fastapi import Depends, FastAPI, Query
+from schemas import (
+    EventItem,
+    EventsResponse,
+    LevelCounts,
+    StatsSummaryResponse,
+    VideoResultResponse,
+    VideoUploadResponse,
+)
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from streaming import router as streaming_router
 from streaming import start_broadcast_loop, stop_broadcast_loop
+
+# FastAPI Depends 를 Annotated 로 감싸면 B008 lint 에러 없이 DI 가능.
+# argument default 에 Depends() 직접 쓰면 ruff B008 위반.
+# 상세: docs/learning/18-fastapi-annotated-depends.md
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +101,23 @@ INFERENCE_URL = os.getenv("INFERENCE_URL", "http://localhost:8000")
 #   true           : backend 가 자체 더미 DetectionFrame 을 1초 주기로 broadcast (inference 없이 frontend 만 검증).
 # 환경변수 값 비교는 lower() 후 "true" 만 인정 — 1/yes/on 등은 의도적으로 미지원 (단순화).
 USE_DUMMY_BROADCAST = os.getenv("USE_DUMMY_BROADCAST", "true").strip().lower() == "true"
+
+# ── 위험 단계 기준 ────────────────────────────────────────────────────────
+# schemas.py 의 RiskLevel Literal 과 동기화. 바꿀 때 두 곳 함께 수정.
+RISK_THRESHOLDS: dict[str, tuple[float, float]] = {
+    "주의": (0.3, 0.6),
+    "위험": (0.6, 0.8),
+    "치명": (0.8, 1.01),  # 1.01 은 risk=1.0 을 포함하기 위한 상한
+}
+
+
+def _risk_to_level(risk: float) -> str:
+    if risk >= 0.8:
+        return "치명"
+    if risk >= 0.6:
+        return "위험"
+    return "주의"
+
 
 # MVP 단계: batch video 상태는 아직 메모리 dict 로 관리.
 # 실시간 CollisionEvent 는 PostgreSQL skeleton 으로 영구 저장 준비 시작.
@@ -168,4 +205,98 @@ def get_video(video_id: str) -> VideoResultResponse:
         events=info["events"],
         total_frames=0,
         fps=0.0,
+    )
+
+
+# ── 대시보드 REST ─────────────────────────────────────────────────────────
+
+
+@app.get("/events", response_model=EventsResponse)
+async def get_events(
+    session: SessionDep,  # Annotated DI — argument default 에 Depends() 쓰는 것보다 lint-safe
+    limit: int = Query(20, ge=1, le=100, description="페이지당 건수 (최대 100)"),
+    offset: int = Query(0, ge=0, description="건너뛸 건수"),
+    level: str | None = Query(None, description="위험 단계 필터: 주의 | 위험 | 치명"),
+) -> EventsResponse:
+    """충돌 이벤트 목록 — 최신순 정렬, 페이지네이션.
+
+    level 파라미터로 위험 단계 필터링 가능:
+      ?level=주의  → risk 0.3 ~ 0.6 미만
+      ?level=위험  → risk 0.6 ~ 0.8 미만
+      ?level=치명  → risk 0.8 이상
+      (파라미터 없음) → 전체
+
+    응답의 total 은 필터 조건 포함 전체 건수 — 프론트 페이지네이션에서 총 페이지 수 계산용.
+    """
+    stmt = select(CollisionEvent).order_by(CollisionEvent.created_at.desc())
+    count_stmt = select(func.count()).select_from(CollisionEvent)
+
+    if level in RISK_THRESHOLDS:
+        lo, hi = RISK_THRESHOLDS[level]
+        condition = (CollisionEvent.risk >= lo, CollisionEvent.risk < hi)
+        stmt = stmt.where(*condition)
+        count_stmt = count_stmt.where(*condition)
+
+    total: int = (await session.execute(count_stmt)).scalar_one()
+    rows = (await session.execute(stmt.limit(limit).offset(offset))).scalars().all()
+
+    items = [
+        EventItem(
+            id=row.id,
+            created_at=row.created_at,
+            frame_id=row.frame_id,
+            track_ids=row.track_ids,
+            risk=row.risk,
+            level=_risk_to_level(row.risk),  # type: ignore[arg-type]
+            reason=row.reason,
+            ttc_seconds=row.ttc_seconds,
+            image_url=row.image_url,
+        )
+        for row in rows
+    ]
+    return EventsResponse(items=items, total=total, limit=limit, offset=offset)
+
+
+@app.get("/stats/summary", response_model=StatsSummaryResponse)
+async def get_stats_summary(
+    session: SessionDep,
+) -> StatsSummaryResponse:
+    """오늘(UTC 자정 이후) 이벤트 집계 — 대시보드 KPI 카드용.
+
+    today_total : 오늘 발생한 전체 이벤트 수.
+    by_level    : 위험 단계별 건수 (주의 / 위험 / 치명).
+    latest_risk : 가장 최근 이벤트의 risk 값. 이벤트가 없으면 null.
+
+    오늘 기준은 서버 UTC 자정. 타임존 처리:
+      DB 의 created_at 은 timezone=True (timestamptz) — UTC 로 저장됨.
+      여기서 만드는 today_start 도 UTC aware datetime 으로 비교 → 정확.
+    """
+    today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    today_filter = CollisionEvent.created_at >= today_start
+
+    today_total: int = (
+        await session.execute(select(func.count()).select_from(CollisionEvent).where(today_filter))
+    ).scalar_one()
+
+    counts: dict[str, int] = {}
+    for lv, (lo, hi) in RISK_THRESHOLDS.items():
+        counts[lv] = (
+            await session.execute(
+                select(func.count())
+                .select_from(CollisionEvent)
+                .where(today_filter, CollisionEvent.risk >= lo, CollisionEvent.risk < hi)
+            )
+        ).scalar_one()
+
+    latest_risk: float | None = (
+        await session.execute(
+            select(CollisionEvent.risk).order_by(CollisionEvent.created_at.desc()).limit(1)
+        )
+    ).scalar_one_or_none()
+
+    return StatsSummaryResponse(
+        today_total=today_total,
+        by_level=LevelCounts(**counts),
+        latest_risk=latest_risk,
     )
