@@ -7,12 +7,12 @@ services:
   # 접속 주소: rtsp://mock-camera:8554/test-cam
   mock-camera:
     build:
-      context: infra/mediamtx   # ffmpeg 포함한 커스텀 이미지 (기본 이미지엔 ffmpeg 없음)
+      context: infra/mediamtx # ffmpeg 포함한 커스텀 이미지 (기본 이미지엔 ffmpeg 없음)
     container_name: cd-mock-camera
     ports:
-      - "8554:8554"   # RTSP 포트 (호스트에서도 확인하려면 필요)
+      - "8554:8554" # RTSP 포트 (호스트에서도 확인하려면 필요)
     volumes:
-      - ./data/video:/video:ro                          # mp4 파일 마운트 (읽기 전용)
+      - ./data/video:/video:ro # mp4 파일 마운트 (읽기 전용)
       - ./infra/mediamtx/mediamtx.yml:/mediamtx.yml:ro # 설정 파일
     networks:
       - cd-net
@@ -42,7 +42,8 @@ services:
       - ./services/backend:/app/svc
     command: python -m uvicorn main:app --reload --host 0.0.0.0 --port 8080
     environment:
-      - WATCHFILES_FORCE_POLLING=true  # Windows/WSL2 호환
+      - WATCHFILES_FORCE_POLLING=true # Windows/WSL2 호환
+      - USE_DUMMY_BROADCAST=true
 
   inference:
     volumes:
