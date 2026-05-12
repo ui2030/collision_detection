@@ -42,6 +42,11 @@ app = [
     "python-multipart>=0.0.9",
     "redis>=5.0",
     "pandas>=2.2",
+    # PostgreSQL + SQLAlchemy 2.0 async 패턴.
+    # sqlalchemy[asyncio] = asyncio 확장. asyncpg = PG 전용 async 드라이버 (psycopg2 보다 빠름).
+    # Alembic 마이그레이션은 후속 PR — walking skeleton 은 create_all 로 시작.
+    "sqlalchemy[asyncio]>=2.0",
+    "asyncpg>=0.29",
 ]
 
 # 개발 및 테스트 도구 (로컬 개발 시 [dev,app] 또는 [dev,inference] 와 조합)

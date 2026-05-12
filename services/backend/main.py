@@ -61,6 +61,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from db import init_db
 from fastapi import FastAPI
 from schemas import VideoResultResponse, VideoUploadResponse
 from streaming import router as streaming_router
@@ -79,10 +80,10 @@ INFERENCE_URL = os.getenv("INFERENCE_URL", "http://localhost:8000")
 #   false (default): inference 가 /internal/ingest 로 push 하는 것만 fan-out (정상 운영).
 #   true           : backend 가 자체 더미 DetectionFrame 을 1초 주기로 broadcast (inference 없이 frontend 만 검증).
 # 환경변수 값 비교는 lower() 후 "true" 만 인정 — 1/yes/on 등은 의도적으로 미지원 (단순화).
-USE_DUMMY_BROADCAST = os.getenv("USE_DUMMY_BROADCAST", "false").strip().lower() == "true"
+USE_DUMMY_BROADCAST = os.getenv("USE_DUMMY_BROADCAST", "true").strip().lower() == "true"
 
-# MVP 단계: DB 없이 메모리 dict 로 영상 상태 관리.
-# 컨테이너 재시작 시 데이터 소멸 — Phase 6 (PostgreSQL) 에서 교체 예정.
+# MVP 단계: batch video 상태는 아직 메모리 dict 로 관리.
+# 실시간 CollisionEvent 는 PostgreSQL skeleton 으로 영구 저장 준비 시작.
 # 왜 PostgreSQL 인지 → docs/learning/12-why-postgresql.md (예정).
 # key: video_id (UUID str), value: {"status": VideoStatus, "events": list}
 _videos: dict[str, dict] = {}
@@ -96,6 +97,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """앱 lifecycle 훅.
 
     startup:
+        - PostgreSQL 연결 + ORM 테이블 생성 (walking skeleton).
         - USE_DUMMY_BROADCAST=true: 더미 broadcast task 시작 (inference 없이 UI 검증용).
         - USE_DUMMY_BROADCAST=false (default): 더미 task 안 띄움.
           inference 가 /internal/ingest 로 push 하는 것만 frontend 로 fan-out.
@@ -103,6 +105,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         - 더미 task 띄웠다면 cancel + 정리. ConnectionManager 의 WS 연결은
           uvicorn graceful shutdown 이 자체 정리.
     """
+    await init_db()
+
     task: asyncio.Task | None = None
     if USE_DUMMY_BROADCAST:
         task = await start_broadcast_loop()

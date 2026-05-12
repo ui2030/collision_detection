@@ -81,6 +81,7 @@ import asyncio
 import contextlib
 import logging
 
+from db import save_collision_events_from_frame
 from dummy_data import DummyFrameGenerator
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -226,6 +227,13 @@ async def ingest_stream(ws: WebSocket) -> None:
             # inference 가 보낸 DetectionFrame JSON. 그대로 fan-out.
             msg = await ws.receive_text()
             await manager.broadcast(msg)
+            try:
+                saved_count = await save_collision_events_from_frame(msg)
+            except Exception as e:  # noqa: BLE001
+                logger.exception("Failed to persist collision events: %s", e)
+            else:
+                if saved_count:
+                    logger.info("Persisted %d collision event(s)", saved_count)
     except WebSocketDisconnect:
         logger.info("Ingest WS disconnected (inference producer)")
     except Exception as e:  # noqa: BLE001
@@ -253,17 +261,25 @@ async def _broadcast_loop() -> None:
     try:
         while True:
             await asyncio.sleep(BROADCAST_INTERVAL_SEC)
-            # 연결이 0 개일 때도 frame 은 만들어둠 — 다음 연결 시 즉시 첫 메시지 갈 수 있게.
-            # (성능상 부담 없음 — frame 1개 생성 비용 무시할 수준)
+            # 연결이 0 개일 때도 frame 은 만들어둠 — fallback 모드에서 DB 저장만
+            # 검증할 수 있게. (frame 1개 생성 비용은 무시할 수준)
             frame = generator.next_frame()
-            if manager.count == 0:
-                continue  # 보낼 곳 없으면 broadcast 스킵.
             # exclude_none=True: Pydantic 모델에서 값이 None 인 필드는 JSON 에 아예 안 넣음.
             # (기본 동작은 None 을 null 로 넣어버림)
             # 이걸 켜는 이유: frontend 의 'risk?: number' 같은 옵셔널 타입 (undefined 허용)
             # 과 정합 맞추려고. 안 켜면 frontend 가 'null vs undefined' 로 오작동.
             # 자세한 배경 → docs/learning/14-typescript-primer.md (예정).
-            await manager.broadcast(frame.model_dump_json(exclude_none=True))
+            msg = frame.model_dump_json(exclude_none=True)
+            try:
+                saved_count = await save_collision_events_from_frame(msg)
+            except Exception as e:  # noqa: BLE001
+                logger.exception("Failed to persist dummy collision events: %s", e)
+            else:
+                if saved_count:
+                    logger.info("Persisted %d dummy collision event(s)", saved_count)
+            if manager.count == 0:
+                continue  # 보낼 곳 없으면 broadcast 만 스킵.
+            await manager.broadcast(msg)
     except asyncio.CancelledError:
         logger.info("broadcast_loop cancelled")
         raise

@@ -32,12 +32,52 @@ services:
       - DATA_DIR=${DATA_DIR:-/app/data}
       # 로그 레벨은 환경변수로 바꿀 수 있게 유지.
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      # true 로 켜면 inference 없이 backend dummy generator 로 /ws/detect + DB 저장 검증 가능.
+      - USE_DUMMY_BROADCAST=${USE_DUMMY_BROADCAST:-false}
+      # PostgreSQL 접속 URL (SQLAlchemy + asyncpg 드라이버).
+      # 컨테이너 내부 DNS 로 'postgres' 서비스명 해석. 외부 호스트에서 접근 시
+      # ports 매핑 (${POSTGRES_PORT:-5432}:5432) 으로 localhost 사용 가능.
+      # 형식: postgresql+asyncpg://user:password@host:port/dbname
+      - DATABASE_URL=postgresql+asyncpg://collision:collision@postgres:5432/collision
     volumes:
       # 로컬 data 폴더를 컨테이너에 연결.
       # 추후 EC2 CI에서 경로 문제가 생기면 CI override에서 제거 검토.
       - ./data:/app/data
+    # long-form depends_on — service_healthy 조건 사용하려면 long-form 필수.
+    # postgres 가 healthcheck 통과해야 backend 시작 → 첫 INSERT 가 connection refused 안 됨.
+    # inference 는 ready 신호 없어서 그냥 service_started (= 컨테이너 떴음) 까지만 대기.
     depends_on:
-      - inference
+      inference:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    networks:
+      - cd-net
+
+  # PostgreSQL — alert / event 영구 저장소.
+  # walking skeleton 단계 — 단순 단일 인스턴스. 운영 진입 시 RDS / AWS Aurora 로 마이그레이션 예정.
+  # 16-alpine: 작고 (~80MB), 최신 stable, ARM/x86 멀티아키 지원.
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      # 호스트에서 psql 접속해서 데이터 직접 확인용. 운영 단계에선 보통 제거 (보안).
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      # 초기 superuser + DB 생성. 운영 단계에선 secret manager 로 분리.
+      - POSTGRES_USER=collision
+      - POSTGRES_PASSWORD=collision
+      - POSTGRES_DB=collision
+    volumes:
+      # named volume — 컨테이너 재시작/재빌드해도 데이터 보존.
+      # docker compose down -v 로 명시 삭제해야 초기화됨.
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      # backend 가 depends_on 만으로는 PG '내부 ready' 보장 못 받음 → healthcheck 로 보강.
+      # pg_isready: PG 가 connection accept 가능한지 ping. 빠르고 가볍다.
+      test: ["CMD-SHELL", "pg_isready -U collision -d collision"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     networks:
       - cd-net
 
@@ -72,3 +112,7 @@ networks:
   # 앱 컨테이너끼리 통신하는 전용 네트워크.
   cd-net:
     driver: bridge
+
+volumes:
+  # postgres 데이터 영속화. docker compose down 만으론 안 지워짐 (-v 옵션 필요).
+  pg_data:
