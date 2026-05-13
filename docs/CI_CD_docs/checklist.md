@@ -66,3 +66,21 @@
 - [ ] Jenkins home volume은 삭제하지 않는다.
 - [ ] `docker system df`로 정리 전후 용량을 비교한다.
 - [ ] Jenkins 기본 CI를 다시 실행해 cleanup이 정상 동작하는지 확인한다.
+
+
+## Integration CI 구성
+
+- [ ] `docs/CI_CD_docs/integration-test-plan.md`를 작성한다.
+- [ ] `docker-compose.integration.yml`을 추가한다.
+- [ ] `scripts/integration/integration-compose-config.sh`를 추가한다.
+- [ ] `scripts/integration/integration-build.sh`를 추가한다.
+- [ ] `scripts/integration/integration-up.sh`를 추가한다.
+- [ ] `scripts/integration/integration-health-check.sh`를 추가한다.
+- [ ] `scripts/integration/integration-log-check.sh`를 추가한다.
+- [ ] `scripts/integration/integration-cleanup.sh`를 추가한다.
+- [ ] `server.py`에 통합 테스트 로그 검증용 영어 로그를 추가한다.
+- [ ] 실제 inference Dockerfile을 사용해 build되는지 확인한다.
+- [ ] mock RTSP 연결 로그를 확인한다.
+- [ ] backend ingest WebSocket 연결 로그를 확인한다.
+- [ ] cleanup 후 integration 리소스가 남지 않는지 확인한다.
+- [ ] Jenkinsfile에 main 전용 Integration Test stage를 추가한다.

@@ -1,0 +1,126 @@
+# main 브랜치 통합 테스트에서 mock RTSP 기반 inference-backend 연결을 검증하는 Compose override
+services:
+  frontend:
+    # 이번 통합 테스트는 UI 렌더링이 아니라 inference → backend 연결 검증이 목적이다.
+    # frontend까지 띄우면 빌드 시간이 늘고 실패 원인이 넓어지므로 제외한다.
+    profiles:
+      - disabled
+
+  mock-camera:
+    # 기존 dev override의 mock-camera 구조를 통합 테스트에서도 사용한다.
+    # 기본 mediamtx 이미지만 쓰면 ffmpeg 기반 mp4 반복 송출 설정이 빠질 수 있다.
+    build:
+      context: infra/mediamtx
+
+    # Jenkins 병렬 build에서 고정 container_name 충돌을 막기 위해 container_name은 쓰지 않는다.
+
+    # 통합 테스트는 컨테이너 내부 네트워크에서만 RTSP를 사용한다.
+    # host port를 열지 않아도 inference가 rtsp://mock-camera:8554/test-cam 으로 접근할 수 있다.
+    ports: !override []
+
+    volumes:
+      # mock RTSP 입력 영상 파일 위치.
+      # data/video/test.mp4 같은 테스트 영상이 이 경로에 있어야 mock-camera가 송출할 수 있다.
+      - ./data/video:/video:ro
+
+      # mediamtx 설정 파일.
+      # test-cam path와 ffmpeg 반복 송출 설정은 이 파일 기준으로 동작한다.
+      - ./infra/mediamtx/mediamtx.yml:/mediamtx.yml:ro
+
+    networks:
+      - cd-net
+
+  postgres:
+    # 통합 테스트 DB는 외부에서 직접 접속하지 않는다.
+    # backend 컨테이너가 내부 네트워크로만 접근하므로 host port를 제거한다.
+    ports: !override []
+
+    environment:
+      # 통합 테스트 전용 DB 계정.
+      # 운영 secret이 아니며, 테스트 종료 시 volume과 함께 삭제된다.
+      - POSTGRES_USER=collision
+      - POSTGRES_PASSWORD=collision
+      - POSTGRES_DB=collision
+
+    networks:
+      - cd-net
+
+  backend:
+    # 통합 테스트 health check는 컨테이너 내부에서 실행한다.
+    # host port를 열지 않아 포트 충돌을 방지한다.
+    ports: !override []
+
+    environment:
+      # 통합 테스트에서는 backend 자체 dummy broadcast를 끈다.
+      # inference가 /internal/ingest로 실제 push하는 흐름을 검증하기 위해서다.
+      - USE_DUMMY_BROADCAST=false
+
+      # backend가 inference를 호출할 때 사용하는 내부 네트워크 주소.
+      - INFERENCE_URL=http://inference:8000
+
+      # 통합 테스트용 PostgreSQL 연결 주소.
+      - DATABASE_URL=postgresql+asyncpg://collision:collision@postgres:5432/collision
+
+    depends_on:
+      # DB가 준비된 뒤 backend를 시작한다.
+      postgres:
+        condition: service_healthy
+
+      # inference 컨테이너가 시작된 뒤 backend를 시작한다.
+      # backend는 /internal/ingest 연결을 받을 준비가 필요하다.
+      inference:
+        condition: service_started
+
+    networks:
+      - cd-net
+
+  inference:
+    # 기본 CI의 Dockerfile.ci가 아니라 실제 inference Dockerfile을 사용한다.
+    # torch, ultralytics, deep-sort-realtime 설치까지 포함되어 통합 테스트 시간이 길 수 있다.
+    build:
+      context: .
+      dockerfile: services/inference/Dockerfile
+
+    # health check와 로그 검증은 컨테이너 내부에서 수행한다.
+    # host port를 열지 않아 Jenkins 서버 포트 충돌을 방지한다.
+    ports: !override []
+
+    environment:
+      # 통합 테스트에서는 RTSP loop를 켠다.
+      # mock-camera의 rtsp://mock-camera:8554/test-cam 입력을 실제로 읽는지 확인한다.
+      - ENABLE_RTSP_LOOP=true
+
+      # backend /internal/ingest WebSocket push를 켠다.
+      # inference → backend 연결 검증이 이번 테스트의 핵심이다.
+      - ENABLE_BACKEND_PUSH=true
+
+      # 현재 server.py에는 실제 모델 로드 분기가 아직 연결되어 있지 않다.
+      # 나중에 모델 로드가 구현되면 이 값으로 통합 테스트 모델 로드 여부를 제어한다.
+      - ENABLE_MODEL_LOAD=true
+
+      # backend 컨테이너의 WebSocket ingest endpoint.
+      # localhost가 아니라 Docker 내부 서비스명 backend를 사용해야 한다.
+      - BACKEND_WS_URL=ws://backend:8080/internal/ingest
+
+      # 테스트 데이터와 모델 경로.
+      # 현재 1차 통합 테스트는 dummy DetectionFrame 기반이라 모델 파일이 없어도 동작해야 한다.
+      - DATA_DIR=/app/data
+      - MODEL_DIR=/app/models
+      - LOG_LEVEL=INFO
+
+    depends_on:
+      # mock RTSP 송출 컨테이너가 먼저 떠 있어야 rtsp_loop 연결 재시도가 줄어든다.
+      mock-camera:
+        condition: service_started
+
+    networks:
+      - cd-net
+
+networks:
+  cd-net:
+    driver: bridge
+
+volumes:
+  # 통합 테스트 DB 데이터.
+  # integration-cleanup.sh에서 down -v로 삭제된다.
+  pg_data:

@@ -23,3 +23,23 @@ GitHub Actions는 CI 실행 도구로 사용하지 않는다.
 - CI 종료 시 `docker compose down -v --remove-orphans`로 테스트 컨테이너와 볼륨을 정리한다.
 - 기본 CI는 빠른 검증 중심으로 유지한다.
 - YOLO, DeepSORT, RTSP 검증은 기본 CI가 아니라 별도 integration 단계로 분리한다.
+
+
+## 통합 테스트 image 보존 정책
+
+통합 테스트 image는 통합 테스트 성공 여부에 따라 다르게 처리한다.
+
+성공한 경우는 다음과 같이 처리한다.
+
+- 현재 build image를 보존한다.
+- 최근 성공 main 통합 테스트 image 2개만 유지한다.
+- 2개를 초과한 오래된 성공 image는 자동 삭제한다.
+
+실패한 경우는 다음과 같이 처리한다.
+
+- 현재 build image를 삭제한다.
+- 실패 image가 다음 통합 테스트에서 재사용되지 않도록 한다.
+- Docker build cache는 삭제하지 않는다.
+
+이 정책은 Jenkins 서버 로컬 Docker image에만 적용한다.
+Registry image는 추후 ECR Lifecycle Policy로 별도 관리한다.

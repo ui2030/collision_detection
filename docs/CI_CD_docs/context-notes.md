@@ -127,3 +127,93 @@ Docker 용량 확인 결과 CI 이미지가 계속 쌓이고 있었다.
 ```text
 collision-ci-fix-ci-2-inference   8.89GB
 collision-ci-fix-ci-3-inference   8.89GB
+```
+
+
+## 통합 테스트 작업 시작
+
+### 브랜치
+
+- `feat/integration-ci`
+
+### 현재 코드 기준
+
+현재 inference는 실제 YOLO/DeepSORT가 아니라 dummy DetectionFrame 기반이다.
+`server.py`의 `_build_dummy_detection_frame()`이 dummy track을 생성하고, `rtsp_loop()`가 mock RTSP를 읽어 DetectionFrame을 backend로 push한다.
+
+### 1차 통합 테스트 범위
+
+이번 통합 테스트는 다음을 검증한다.
+
+- 실제 inference Dockerfile build.
+- mock RTSP 입력 수신.
+- inference health check.
+- backend health check.
+- backend WebSocket ingest 연결.
+- dummy DetectionFrame push 흐름.
+- cleanup.
+
+### 제외 범위
+
+- 실제 YOLO 탐지 검증.
+- 실제 DeepSORT tracking 검증.
+- 실제 risk_score 알고리즘 검증.
+- 실제 CCTV 장시간 검증.
+
+해당 항목은 코드가 구현된 뒤 확장한다.
+
+### 로그 검증 기준
+
+Windows/Jenkins 환경에서 한글 로그 grep이 불안정할 수 있으므로 `server.py`에 `rtsp_loop connected` 영어 로그를 추가한다.
+이 변경은 동작 변경이 아니라 통합 테스트 검증 안정성을 위한 로그 추가다.
+
+## 통합 테스트 image 보존 정책 확정
+
+### 배경
+
+1차 통합 테스트에서 실제 inference Dockerfile build가 약 20분 걸렸다.
+image build는 성공했지만 이후 health check에서 실패할 수 있으므로, image build 성공과 통합 테스트 성공을 분리해서 봐야 한다.
+
+### 확정 정책
+
+- 통합 테스트 성공 image만 보존한다.
+- 통합 테스트 실패 image는 삭제한다.
+- 성공한 main 통합 테스트 image는 최근 2개 build만 보존한다.
+- 컨테이너, 네트워크, 테스트 DB volume은 항상 삭제한다.
+- Docker build cache는 보존한다.
+- Registry image는 이 스크립트로 관리하지 않는다.
+
+### 이유
+
+실패 image가 다음 검증에 재사용될 위험을 줄이면서, 성공 image와 build cache를 활용해 다음 main 통합 테스트 build 시간을 줄이기 위함이다.
+
+## feat/integration-ci 로컬 통합 테스트 검증 결과
+
+### 실행 환경
+
+- 브랜치: `feat/integration-ci`
+- 실행 방식: PowerShell에서 Git Bash `bash -lc`로 수동 실행
+- Compose project name: `collision-integration-local`
+
+### 검증 결과
+
+- `integration-build.sh` 성공
+- build 소요 시간: 약 224.3초
+- `integration-up.sh` 성공
+- postgres, mock-camera, inference, backend 컨테이너 실행 확인
+- backend `/health` 응답: 200
+- inference `/health` 응답: 200
+- inference 로그에서 mock RTSP 연결 성공 확인
+- backend 로그에서 `/internal/ingest` WebSocket accepted 확인
+- backend 로그에서 `connection open` 확인
+- `integration-log-check.sh` 통과
+- cleanup 후 컨테이너, 네트워크, 테스트 DB volume이 남지 않음
+- 성공 image는 로컬 재검증 속도를 위해 보존됨
+
+### 비고
+
+초기 inference 로그에 `backend_pusher` timeout 및 DNS 관련 경고가 있었으나,
+backend에서 `/internal/ingest` WebSocket accepted 및 connection open이 확인되어
+현재 1차 통합 테스트 기준에서는 통과로 판단했다.
+
+현재 통합 테스트는 실제 YOLO/DeepSORT 검증이 아니라 dummy DetectionFrame 기반 mock RTSP 파이프라인 연결 검증이다.
