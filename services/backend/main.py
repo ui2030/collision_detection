@@ -25,6 +25,9 @@ REST (대시보드):
   GET  /stats/summary      오늘 KPI 카드 (총 건수, 단계별 건수, 최신 risk)
   GET  /stats/hourly       시간대별 이벤트 건수 (바 차트용, 기본 24h)
   GET  /stats/risk-type    위험 유형별 분포 (도넛 차트용, reason 기반)
+  GET  /cameras            카메라 목록 + 연결 상태 (현재 mock-camera 고정값)
+  GET  /system/status      백엔드 업타임 + 카메라 수
+  GET  /heatmap            충돌 예측 좌표 히트맵 데이터
 
 REST (영상 batch 분석):
   GET  /health             컨테이너 헬스체크
@@ -64,6 +67,7 @@ import asyncio
 import logging
 import os
 import uuid
+from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -72,13 +76,18 @@ from typing import Annotated
 from db import CollisionEvent, get_session, init_db
 from fastapi import Depends, FastAPI, Query
 from schemas import (
+    CameraInfo,
+    CamerasResponse,
     EventItem,
     EventsResponse,
+    HeatmapPoint,
+    HeatmapResponse,
     HourlyBucket,
     LevelCounts,
     RiskTypeResponse,
     StatsHourlyResponse,
     StatsSummaryResponse,
+    SystemStatusResponse,
     VideoResultResponse,
     VideoUploadResponse,
 )
@@ -91,6 +100,27 @@ from streaming import start_broadcast_loop, stop_broadcast_loop
 # argument default 에 Depends() 직접 쓰면 ruff B008 위반.
 # 상세: docs/learning/18-fastapi-annotated-depends.md
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+# 앱 시작 시각 — /system/status 업타임 계산에 사용.
+_APP_START_TIME = datetime.now(UTC)
+
+# 카메라 목록 (현재 고정값 — 카메라 관리 API 구현 후 DB 이관 예정).
+# 영상 소스 교체 시: 환경변수 CAMERA_1_URL / CAMERA_2_URL 만 변경하면 됨.
+# 실제 2번 카메라 연결 전까지 cam-02 는 cam-01 과 동일 스트림을 기본으로 사용.
+_CAMERAS: list[CameraInfo] = [
+    CameraInfo(
+        id="cam-01",
+        name="카메라 1 (정문)",
+        stream_url=os.getenv("CAMERA_1_URL", "rtsp://mock-camera:8554/live"),
+        status="online",
+    ),
+    CameraInfo(
+        id="cam-02",
+        name="카메라 2 (창고)",
+        stream_url=os.getenv("CAMERA_2_URL", "rtsp://mock-camera:8554/live"),
+        status="online",
+    ),
+]
 
 logger = logging.getLogger(__name__)
 
@@ -382,3 +412,59 @@ async def get_stats_risk_type(
         counts[label] += row.count
 
     return RiskTypeResponse(**counts, total=sum(counts.values()))
+
+
+@app.get("/cameras", response_model=CamerasResponse)
+def get_cameras() -> CamerasResponse:
+    """카메라 목록 + 연결 상태.
+
+    현재는 docker-compose 의 mock-camera(mediamtx RTSP) 2대를 고정값으로 반환.
+    실제 카메라 등록/삭제 기능은 별도 API 로 구현 후 DB 연동 예정.
+    영상 소스 교체 시: docker-compose.yml 의 CAMERA_1_URL / CAMERA_2_URL 환경변수만 변경.
+    """
+    return CamerasResponse(cameras=_CAMERAS, total=len(_CAMERAS))
+
+
+@app.get("/system/status", response_model=SystemStatusResponse)
+def get_system_status() -> SystemStatusResponse:
+    """백엔드 시스템 상태 — 업타임 + 카메라 수.
+
+    uptime_seconds: 이 프로세스가 시작된 후 경과한 초.
+    psutil 미사용 — CPU/메모리 지표는 향후 추가 예정.
+    """
+    uptime = int((datetime.now(UTC) - _APP_START_TIME).total_seconds())
+    return SystemStatusResponse(
+        uptime_seconds=uptime,
+        camera_count=len(_CAMERAS),
+    )
+
+
+@app.get("/heatmap", response_model=HeatmapResponse)
+async def get_heatmap(
+    session: SessionDep,
+) -> HeatmapResponse:
+    """충돌 예측 좌표 히트맵 데이터.
+
+    collision_events.predicted_point (JSONB) 에서 x, y 좌표를 추출해서
+    20px 격자로 반올림 후 집계한다.
+
+    20px 격자 클러스터링 이유:
+        픽셀 단위 정확값을 그대로 쓰면 같은 위치도 좌표가 달라 히트맵이 분산됨.
+        20px 격자로 묶으면 근접 이벤트들이 하나의 핫스팟으로 표현됨.
+
+    predicted_point 가 없는 이벤트(None)는 집계에서 제외.
+    """
+    stmt = select(CollisionEvent.predicted_point).where(CollisionEvent.predicted_point.isnot(None))
+    rows = (await session.execute(stmt)).scalars().all()
+    total_events = len(rows)
+
+    coord_counts: Counter[tuple[float, float]] = Counter()
+    for pp in rows:
+        if pp and "x" in pp and "y" in pp:
+            # 20px 격자로 반올림해서 근접 이벤트 클러스터링
+            gx = round(pp["x"] / 20) * 20
+            gy = round(pp["y"] / 20) * 20
+            coord_counts[(gx, gy)] += 1
+
+    points = [HeatmapPoint(x=x, y=y, weight=w) for (x, y), w in coord_counts.most_common()]
+    return HeatmapResponse(points=points, total_events=total_events)

@@ -449,3 +449,60 @@ class RiskTypeResponse(BaseModel):
     충돌: int
     기타: int
     total: int
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# System / Camera schemas (GET /cameras, GET /system/status, GET /heatmap)
+# ════════════════════════════════════════════════════════════════════════════
+
+CameraStatus = Literal["online", "offline"]
+
+
+class CameraInfo(BaseModel):
+    """GET /cameras 응답의 카메라 1대 정보.
+
+    현재는 docker-compose 의 mock-camera 1대만 존재.
+    실제 카메라 관리는 카메라 등록 API 구현 후 DB 로 이관 예정.
+    """
+
+    id: str  # 카메라 식별자 (예: "cam-01")
+    name: str
+    stream_url: str  # RTSP 스트림 주소
+    status: CameraStatus
+
+
+class CamerasResponse(BaseModel):
+    """GET /cameras 응답."""
+
+    cameras: list[CameraInfo]
+    total: int
+
+
+class SystemStatusResponse(BaseModel):
+    """GET /system/status 응답 — 대시보드 시스템 상태 카드.
+
+    uptime_seconds: backend 프로세스 시작 후 경과 초.
+    camera_count: 현재 등록된 카메라 수.
+    """
+
+    uptime_seconds: int
+    camera_count: int
+
+
+class HeatmapPoint(BaseModel):
+    """GET /heatmap 응답의 위험 좌표 1점.
+
+    x, y: 영상 원본 픽셀 좌표 (collision_events.predicted_point 에서 집계).
+    weight: 해당 좌표 근방에서 발생한 이벤트 수 — 히트맵 색상 강도에 사용.
+    """
+
+    x: float
+    y: float
+    weight: int
+
+
+class HeatmapResponse(BaseModel):
+    """GET /heatmap 응답 — 충돌 예측 좌표 히트맵 데이터."""
+
+    points: list[HeatmapPoint]
+    total_events: int  # predicted_point 가 있는 이벤트 총 수
