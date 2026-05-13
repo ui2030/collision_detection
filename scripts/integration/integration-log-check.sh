@@ -28,7 +28,7 @@ echo "${BACKEND_LOG}" | tail -n 80
 
 # mock RTSP 수신 확인.
 # server.py의 rtsp_loop가 mock-camera에 연결되면 이 로그가 출력된다.
-# 한글 grep이 불안정하면 server.py에 영어 로그를 추가한 뒤 "rtsp_loop connected"로 바꾼다.
+# 로컬 검증에서 이 로그가 확인되었으므로 현재 1차 통합 테스트 기준으로 사용한다.
 echo "${INFERENCE_LOG}" | grep "RTSP 연결 성공"
 
 # backend ingest endpoint 연결 확인.

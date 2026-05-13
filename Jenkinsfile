@@ -34,22 +34,29 @@ pipeline {
     stage('Prepare CI Context') {
       steps {
         script {
-          // 브랜치명에 포함된 / 같은 문자를 Compose project name에 안전한 문자로 변경.
+          // 브랜치 이름에 포함된 / 같은 문자를 Docker Compose project name에 안전한 문자로 변경.
+          // 예: feat/integration-ci -> feat-integration-ci
           def safeBranch = env.BRANCH_NAME
             .replaceAll('[^a-zA-Z0-9_-]', '-')
             .toLowerCase()
 
-          // Docker Compose project name은 소문자만 허용하므로 소문자로 고정.
+          // 다른 stage와 shell script에서 공통으로 쓰는 안전한 브랜치 이름.
           env.CI_SAFE_BRANCH = safeBranch
 
-          // build별 Compose project 격리.
+          // 기본 CI 전용 Compose project name.
+          // 기본 CI cleanup이 통합 테스트 image를 지우지 않도록 통합 테스트와 이름을 분리한다.
           env.COMPOSE_PROJECT_NAME = "collision-ci-${env.CI_SAFE_BRANCH}-${env.BUILD_NUMBER}"
+
+          // 통합 테스트 전용 Compose project name.
+          // main 통합 테스트 성공 image는 이 이름으로 생성되고, 최신 성공 image 1개만 보존한다.
+          env.INTEGRATION_PROJECT_NAME = "collision-integration-${env.CI_SAFE_BRANCH}-${env.BUILD_NUMBER}"
         }
 
         echo "BRANCH_NAME = ${env.BRANCH_NAME}"
         echo "CHANGE_ID = ${env.CHANGE_ID}"
         echo "GIT_COMMIT = ${env.GIT_COMMIT}"
         echo "COMPOSE_PROJECT_NAME = ${env.COMPOSE_PROJECT_NAME}"
+        echo "INTEGRATION_PROJECT_NAME = ${env.INTEGRATION_PROJECT_NAME}"
       }
     }
 
@@ -93,27 +100,37 @@ pipeline {
         branch 'main'
       }
       steps {
-        // main 브랜치에서만 mock RTSP 기반 inference-backend 통합 흐름 검증.
-        sh 'sh scripts/integration/integration-compose-config.sh'
-        sh 'sh scripts/integration/integration-build.sh'
-        sh 'sh scripts/integration/integration-up.sh'
-        sh 'sh scripts/integration/integration-health-check.sh'
-        sh 'sh scripts/integration/integration-log-check.sh'
+        // main 브랜치에서만 mock RTSP 기반 inference-backend 통합 흐름을 검증한다.
+        // 기본 CI와 통합 테스트 project name을 분리해 cleanup 충돌을 막는다.
+        sh 'COMPOSE_PROJECT_NAME="${INTEGRATION_PROJECT_NAME}" sh scripts/integration/integration-compose-config.sh'
+
+        // 실제 inference Dockerfile을 사용해 통합 테스트 image를 빌드한다.
+        // 기본 CI의 lightweight inference와 달리 이 단계는 무겁기 때문에 main에서만 실행한다.
+        sh 'COMPOSE_PROJECT_NAME="${INTEGRATION_PROJECT_NAME}" sh scripts/integration/integration-build.sh'
+
+        // postgres, mock-camera, inference, backend를 통합 테스트 project로 실행한다.
+        sh 'COMPOSE_PROJECT_NAME="${INTEGRATION_PROJECT_NAME}" sh scripts/integration/integration-up.sh'
+
+        // backend와 inference가 실제로 기동됐는지 health endpoint로 확인한다.
+        sh 'COMPOSE_PROJECT_NAME="${INTEGRATION_PROJECT_NAME}" sh scripts/integration/integration-health-check.sh'
+
+        // mock RTSP 수신과 backend /internal/ingest WebSocket 연결 로그를 확인한다.
+        sh 'COMPOSE_PROJECT_NAME="${INTEGRATION_PROJECT_NAME}" sh scripts/integration/integration-log-check.sh'
       }
       post {
         success {
           // 통합 테스트 성공 image만 보존한다.
-          // 최근 성공 image 2개를 남기고 오래된 main 통합 테스트 image는 자동 정리한다.
-          sh 'KEEP_RECENT=2 REMOVE_CURRENT_IMAGES=false sh scripts/integration/integration-cleanup.sh'
+          // 현재 정책은 최신 성공 main 통합 테스트 image 1개만 유지한다.
+          sh 'COMPOSE_PROJECT_NAME="${INTEGRATION_PROJECT_NAME}" KEEP_RECENT=1 REMOVE_CURRENT_IMAGES=false sh scripts/integration/integration-cleanup.sh'
         }
         failure {
           // 통합 테스트 실패 image는 다음 검증에 재사용되지 않도록 삭제한다.
-          // 컨테이너, 네트워크, 테스트 volume도 함께 정리한다.
-          sh 'REMOVE_CURRENT_IMAGES=true sh scripts/integration/integration-cleanup.sh'
+          // 컨테이너, 네트워크, 테스트 DB volume도 함께 정리한다.
+          sh 'COMPOSE_PROJECT_NAME="${INTEGRATION_PROJECT_NAME}" REMOVE_CURRENT_IMAGES=true sh scripts/integration/integration-cleanup.sh'
         }
         aborted {
           // 중단된 build image도 신뢰하기 어렵기 때문에 실패와 동일하게 삭제한다.
-          sh 'REMOVE_CURRENT_IMAGES=true sh scripts/integration/integration-cleanup.sh'
+          sh 'COMPOSE_PROJECT_NAME="${INTEGRATION_PROJECT_NAME}" REMOVE_CURRENT_IMAGES=true sh scripts/integration/integration-cleanup.sh'
         }
       }
     }

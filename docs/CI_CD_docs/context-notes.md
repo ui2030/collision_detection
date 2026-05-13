@@ -164,7 +164,8 @@ collision-ci-fix-ci-3-inference   8.89GB
 
 ### 로그 검증 기준
 
-Windows/Jenkins 환경에서 한글 로그 grep이 불안정할 수 있으므로 `server.py`에 `rtsp_loop connected` 영어 로그를 추가한다.
+현재 1차 로컬 검증에서는 `RTSP 연결 성공`, `WebSocket /internal/ingest`, `connection open` 로그 기준으로 통합 테스트를 확인했다.
+Jenkins에서 한글 로그 grep 문제가 실제로 발생하면, 그때 실제 로그를 확인한 뒤 영어 로그 추가 여부를 판단한다.
 이 변경은 동작 변경이 아니라 통합 테스트 검증 안정성을 위한 로그 추가다.
 
 ## 통합 테스트 image 보존 정책 확정
@@ -178,7 +179,7 @@ image build는 성공했지만 이후 health check에서 실패할 수 있으므
 
 - 통합 테스트 성공 image만 보존한다.
 - 통합 테스트 실패 image는 삭제한다.
-- 성공한 main 통합 테스트 image는 최근 2개 build만 보존한다.
+- 성공한 main 통합 테스트 image는 최신 1개 build만 보존한다.
 - 컨테이너, 네트워크, 테스트 DB volume은 항상 삭제한다.
 - Docker build cache는 보존한다.
 - Registry image는 이 스크립트로 관리하지 않는다.

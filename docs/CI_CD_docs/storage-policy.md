@@ -21,20 +21,21 @@ Docker 정리 명령이 운영 컨테이너나 운영 volume에 영향을 주지
 통합 테스트는 실제 inference Dockerfile을 사용한다.
 이 Dockerfile은 torch, ultralytics, opencv-python-headless, deep-sort-realtime 같은 무거운 의존성을 설치한다.
 
-따라서 통합 테스트 종료 시 모든 image를 매번 삭제하지 않는다.
+따라서 통합 테스트 종료 시 image를 매번 삭제하지 않는다.
 매번 삭제하면 다음 main 통합 테스트에서 inference image를 다시 빌드해야 하므로 시간이 크게 늘어난다.
 
 현재 정책은 다음과 같다.
 
 - 통합 테스트 성공 시 현재 build image를 보존한다.
 - 통합 테스트 실패 시 현재 build image를 삭제한다.
-- 성공한 main 통합 테스트 image는 최근 2개 build만 보존한다.
-- 2개를 초과한 오래된 성공 image는 자동 삭제한다.
+- 성공한 main 통합 테스트 image는 최신 1개 build만 보존한다.
+- 1개를 초과한 오래된 성공 image는 자동 삭제한다.
+- 자동 비교 검증은 현재 범위에 포함하지 않는다.
 
 자동 삭제 대상 패턴은 다음과 같다.
 
 ```text
-collision-ci-main-<BUILD_NUMBER>-backend:latest
-collision-ci-main-<BUILD_NUMBER>-inference:latest
-collision-ci-main-<BUILD_NUMBER>-mock-camera:latest
+collision-integration-main-<BUILD_NUMBER>-backend:latest
+collision-integration-main-<BUILD_NUMBER>-inference:latest
+collision-integration-main-<BUILD_NUMBER>-mock-camera:latest
 ```

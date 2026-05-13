@@ -78,7 +78,7 @@
 - [ ] `scripts/integration/integration-health-check.sh`를 추가한다.
 - [ ] `scripts/integration/integration-log-check.sh`를 추가한다.
 - [ ] `scripts/integration/integration-cleanup.sh`를 추가한다.
-- [ ] `server.py`에 통합 테스트 로그 검증용 영어 로그를 추가한다.
+- [ ] `integration-log-check.sh`에서 mock RTSP 연결 로그를 확인한다.
 - [ ] 실제 inference Dockerfile을 사용해 build되는지 확인한다.
 - [ ] mock RTSP 연결 로그를 확인한다.
 - [ ] backend ingest WebSocket 연결 로그를 확인한다.
