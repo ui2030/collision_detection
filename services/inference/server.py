@@ -107,7 +107,11 @@ logger = logging.getLogger(__name__)
 
 # RTSP 입력 소스. mock-camera 컨테이너의 mediamtx 가 노출하는 가짜 스트림.
 # 실제 운영에선 환경변수로 받아서 다중 카메라 / IP 카메라 URL 지원 예정.
-RTSP_URL = "rtsp://mock-camera:8554/test-cam"
+RTSP_URL = os.getenv("RTSP_URL", "rtsp://mock-camera:8554/test-cam")
+
+# 두 번째 RTSP 소스 (test3.mp4 기반). 다중 카메라 루프 구현 시 사용.
+# Phase 3 TODO: rtsp_loop 를 카메라별로 병렬 실행 → 다중 스트림 동시 처리.
+RTSP_URL_2 = os.getenv("RTSP_URL_2", "rtsp://mock-camera:8554/test-cam2")
 
 # 연결 실패 시 재시도 간격 (초). 너무 짧으면 reconnect 폭주, 너무 길면 복구 지연.
 RECONNECT_DELAY = 3
@@ -120,6 +124,7 @@ STREAM_POLL_HZ = 30
 # 컨테이너 내부 DNS 로 서비스명(backend) 해석. 호스트에서 직접 실행 시
 # ws://localhost:8080/internal/ingest 로 변경 필요 (default 가 그것).
 BACKEND_WS_URL = os.getenv("BACKEND_WS_URL", "ws://localhost:8080/internal/ingest")
+
 
 def _env_bool(name: str, default: bool) -> bool:
     """환경변수 boolean 값 변환."""
@@ -311,16 +316,16 @@ async def rtsp_loop() -> None:
     while True:
         cap = cv2.VideoCapture(RTSP_URL)
         if not cap.isOpened():
-            print(f"[cam] 연결 실패 — {RECONNECT_DELAY}초 후 재시도")
+            logger.warning("[cam] connect failed — retry in %ds: %s", RECONNECT_DELAY, RTSP_URL)
             await asyncio.sleep(RECONNECT_DELAY)
             continue
 
-        print(f"[cam] RTSP 연결 성공: {RTSP_URL}")
+        logger.info("rtsp_loop connected: %s", RTSP_URL)
         try:
             while True:
                 ret, frame = cap.read()
                 if not ret:
-                    print("[cam] 프레임 읽기 실패 — 재연결")
+                    logger.warning("[cam] frame read failed — reconnecting: %s", RTSP_URL)
                     break
                 frame_count += 1
 
