@@ -28,6 +28,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `docs/python-packaging.md` — 패키징 구조 질문 때만.
 - `docs/adr/` — 관련 ADR 번호가 특정됐을 때만.
 
+## 개인 프롬프트 도구 (`local/prompts/` — gitignore됨)
+
+Jun 개인 워크플로우용 Claude 프롬프트 템플릿. 필요할 때 직접 붙여넣어 사용.
+
+| 파일 | 용도 | 사용 시점 |
+|------|------|-----------|
+| `컨텍스트_사용량_표기.txt` | 응답 끝마다 `[Context: ~X%]` 표시 + 5% 단위 마일스톤 알림 | 긴 세션에서 컨텍스트 소모 추적 |
+| `PDF_PPT_Markdown_추출_프롬프트.txt` | PDF/PPT를 Markdown으로 정확하게 추출 (누락·변형 없이 원문 그대로) | PDF/PPT 문서를 텍스트로 변환할 때. poppler(`pdftotext`/`pdftoppm`) 설치 필요 |
+| `인용_기반_학습_리포트_생성용_분석_프롬프트.txt` | 소스 문서 기반 7섹션 학습 리포트 생성 (인용 근거 의무화) | 논문·문서 공부 후 분석 리포트 작성 |
+| `NotebookLM_세션종료_리추얼.txt` | 세션 종료 시 `SESSION_LOG.md`에 진행 상황·교훈·다음 작업 자동 기록 | 세션 마무리 시 "close out" / "wrap up" 신호로 실행 |
+
 ## Project
 
 `collision_detection` — YOLO + DeepSORT based collision-risk detection (CV team project). Python 백엔드 (FastAPI) + **React 프론트엔드** 구조. Currently a scaffolded Python 3.11+ package; detection/tracking/risk-scoring 파이프라인 및 React UI 모두 미구현 (see [HANDOFF.md](HANDOFF.md) for current status and next steps).
