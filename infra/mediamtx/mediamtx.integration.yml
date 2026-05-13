@@ -1,0 +1,14 @@
+# 통합 테스트에서 파일 의존성 없이 mock RTSP 스트림을 생성하는 mediamtx 설정
+# 실제 mp4 파일 없이 ffmpeg testsrc2 입력을 RTSP 스트림으로 송출한다.
+#
+# 접속 주소:
+#   rtsp://mock-camera:8554/test-cam
+
+rtspAddress: :8554
+
+paths:
+  test-cam:
+    # Jenkins workspace에는 data/video/test.mp4가 없을 수 있다.
+    # 통합 테스트에서는 ffmpeg가 자체 테스트 영상을 생성해 RTSP로 송출한다.
+    runOnInit: "ffmpeg -re -f lavfi -i testsrc2=size=640x360:rate=15 -an -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -f rtsp rtsp://localhost:8554/test-cam"
+    runOnInitRestart: yes
