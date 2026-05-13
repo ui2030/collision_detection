@@ -529,3 +529,40 @@ class RiskHistoryResponse(BaseModel):
 
     points: list[RiskHistoryPoint]  # 오래된 것 → 최신 순 정렬
     minutes: int  # 조회 범위 (과거 몇 분)
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Zone schemas (GET /zones)
+# ════════════════════════════════════════════════════════════════════════════
+
+ZoneRiskLevel = Literal["정상", "주의", "위험", "긴급"]
+
+
+class ZoneStatus(BaseModel):
+    """GET /zones 응답의 구역 1개 상태.
+
+    level 기준 (해당 구역 최근 N분 이벤트의 최대 risk 기반):
+        max_risk < 0.3  → 정상
+        0.3 ~ 0.6      → 주의
+        0.6 ~ 0.8      → 위험
+        0.8 이상        → 긴급
+
+    event_count: 최근 N분 이내 해당 구역에서 발생한 이벤트 수.
+
+    구현 메모:
+        현재 CollisionEvent 에 zone_id 컬럼이 없어서 predicted_point.x 좌표로
+        구역을 분류한다. 영상 폭 ~640px 기준 4등분 (160px 단위).
+        zone_id 컬럼 추가 후 DB GROUP BY 로 전환 예정.
+    """
+
+    id: str  # 구역 식별자 (예: "zone-01")
+    name: str
+    level: ZoneRiskLevel
+    event_count: int
+
+
+class ZonesResponse(BaseModel):
+    """GET /zones 응답 — 전체 구역 목록 + 상태."""
+
+    zones: list[ZoneStatus]
+    total: int  # 전체 구역 수

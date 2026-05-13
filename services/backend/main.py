@@ -29,6 +29,7 @@ REST (대시보드):
   GET  /system/status      백엔드 업타임 + 카메라 수
   GET  /heatmap            충돌 예측 좌표 히트맵 데이터
   GET  /stats/risk-history 위험도 점수 시계열 (라인 차트용, 최근 N분)
+  GET  /zones              구역별 위험 현황 (predicted_point x좌표 기반 4구역 분류)
 
 REST (영상 batch 분석):
   GET  /health             컨테이너 헬스체크
@@ -93,6 +94,9 @@ from schemas import (
     SystemStatusResponse,
     VideoResultResponse,
     VideoUploadResponse,
+    ZoneRiskLevel,
+    ZonesResponse,
+    ZoneStatus,
 )
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -110,6 +114,28 @@ _APP_START_TIME = datetime.now(UTC)
 # 카메라 목록 (현재 고정값 — 카메라 관리 API 구현 후 DB 이관 예정).
 # 영상 소스 교체 시: 환경변수 CAMERA_1_URL / CAMERA_2_URL 만 변경하면 됨.
 # 실제 2번 카메라 연결 전까지 cam-02 는 cam-01 과 동일 스트림을 기본으로 사용.
+# 구역 설정 (config 기반 mock — zone_id 컬럼 추가 후 DB 이관 예정).
+# 영상 폭 ~640px 기준으로 x좌표를 4등분해서 구역 분류.
+# 실제 카메라 해상도가 다르면 x_max 값을 조정.
+_ZONE_CONFIGS: list[dict] = [
+    {"id": "zone-01", "name": "정문 통로", "x_min": 0.0, "x_max": 160.0},
+    {"id": "zone-02", "name": "창고 입구", "x_min": 160.0, "x_max": 320.0},
+    {"id": "zone-03", "name": "작업장 A", "x_min": 320.0, "x_max": 480.0},
+    {"id": "zone-04", "name": "작업장 B", "x_min": 480.0, "x_max": 9999.0},
+]
+
+
+def _max_risk_to_zone_level(max_risk: float, event_count: int) -> ZoneRiskLevel:
+    """최대 risk 점수 → 구역 위험 단계 변환."""
+    if event_count == 0 or max_risk < 0.3:
+        return "정상"
+    if max_risk < 0.6:
+        return "주의"
+    if max_risk < 0.8:
+        return "위험"
+    return "긴급"
+
+
 _CAMERAS: list[CameraInfo] = [
     CameraInfo(
         id="cam-01",
@@ -500,3 +526,60 @@ async def get_stats_risk_history(
 
     points = [RiskHistoryPoint(timestamp=row.created_at, risk=row.risk) for row in rows]
     return RiskHistoryResponse(points=points, minutes=minutes)
+
+
+@app.get("/zones", response_model=ZonesResponse)
+async def get_zones(
+    session: SessionDep,
+    minutes: int = Query(
+        60, ge=1, le=1440, description="이벤트 집계 기준 시간 (분, 최대 1440 = 24h)"
+    ),
+) -> ZonesResponse:
+    """구역별 위험 현황 — 대시보드 좌측 네비게이션 "구역 현황" 페이지용.
+
+    CollisionEvent 의 predicted_point.x 좌표 기반으로 4개 구역에 이벤트를 분류한다.
+    각 구역의 위험 단계는 해당 구역 내 최근 N분 이벤트의 최대 risk 점수로 결정.
+
+    구역 분류 기준 (영상 폭 ~640px 기준):
+        zone-01 (정문 통로): x 0 ~ 160
+        zone-02 (창고 입구): x 160 ~ 320
+        zone-03 (작업장 A) : x 320 ~ 480
+        zone-04 (작업장 B) : x 480 이상
+
+    predicted_point 가 없는 이벤트는 구역 집계에서 제외.
+
+    향후 개선: CollisionEvent 에 zone_id 컬럼 추가 → DB에서 직접 GROUP BY 집계.
+    """
+    cutoff = datetime.now(UTC) - timedelta(minutes=minutes)
+
+    stmt = select(CollisionEvent.predicted_point, CollisionEvent.risk).where(
+        CollisionEvent.created_at >= cutoff,
+        CollisionEvent.predicted_point.isnot(None),
+    )
+    rows = (await session.execute(stmt)).all()
+
+    # predicted_point.x 기반으로 구역별 집계
+    zone_counts: dict[str, int] = {z["id"]: 0 for z in _ZONE_CONFIGS}
+    zone_max_risk: dict[str, float] = {z["id"]: 0.0 for z in _ZONE_CONFIGS}
+
+    for row in rows:
+        pp = row.predicted_point
+        if not pp or "x" not in pp:
+            continue
+        x = float(pp["x"])
+        for zone in _ZONE_CONFIGS:
+            if zone["x_min"] <= x < zone["x_max"]:
+                zone_counts[zone["id"]] += 1
+                zone_max_risk[zone["id"]] = max(zone_max_risk[zone["id"]], row.risk)
+                break
+
+    zones = [
+        ZoneStatus(
+            id=zone["id"],
+            name=zone["name"],
+            level=_max_risk_to_zone_level(zone_max_risk[zone["id"]], zone_counts[zone["id"]]),
+            event_count=zone_counts[zone["id"]],
+        )
+        for zone in _ZONE_CONFIGS
+    ]
+    return ZonesResponse(zones=zones, total=len(zones))
