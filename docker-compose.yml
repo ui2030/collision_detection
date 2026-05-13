@@ -22,7 +22,7 @@ services:
       dockerfile: services/backend/Dockerfile
     ports:
       # 기본 로컬 백엔드 포트.
-      # CI에서는 18081 등 별도 포트로 덮어씀.
+      # CI에서는 docker-compose.ci.yml에서 host port 노출을 제거함.
       - "${BACKEND_PORT:-8080}:8080"
     environment:
       # Docker 네트워크 내부에서 inference 서비스 접근.
@@ -61,6 +61,7 @@ services:
     image: postgres:16-alpine
     ports:
       # 호스트에서 psql 접속해서 데이터 직접 확인용. 운영 단계에선 보통 제거 (보안).
+      # CI에서는 docker-compose.ci.yml에서 host port 노출을 제거함.
       - "${POSTGRES_PORT:-5432}:5432"
     environment:
       # 초기 superuser + DB 생성. 운영 단계에선 secret manager 로 분리.
@@ -87,7 +88,7 @@ services:
       dockerfile: services/inference/Dockerfile
     ports:
       # 기본 로컬 inference 포트.
-      # CI에서는 18000 등 별도 포트로 덮어씀.
+      # CI에서는 docker-compose.ci.yml에서 host port 노출을 제거함.
       - "${INFERENCE_PORT:-8000}:8000"
     environment:
       # 추론 서버가 사용할 데이터 경로.

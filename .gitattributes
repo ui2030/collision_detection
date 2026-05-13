@@ -23,3 +23,6 @@
 *.onnx  binary
 *.h5    binary
 *.parquet binary
+
+# Shell scripts must use LF line endings for Jenkins/Linux execution
+*.sh text eol=lf

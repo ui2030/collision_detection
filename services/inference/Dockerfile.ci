@@ -1,0 +1,27 @@
+# Jenkins 기본 CI에서 실제 inference 서버를 경량 모드로 실행하는 Dockerfile
+
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# 실제 server.py import와 health check에 필요한 최소 의존성.
+RUN pip install --upgrade pip \
+    && pip install \
+      fastapi>=0.110 \
+      "uvicorn[standard]>=0.27" \
+      websockets>=10.4 \
+      pydantic>=2.0 \
+      opencv-python-headless>=4.9
+
+# 실제 inference 서버 코드 실행.
+COPY services/inference/ ./svc/
+
+EXPOSE 8000
+
+WORKDIR /app/svc
+
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]

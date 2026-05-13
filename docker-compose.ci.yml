@@ -1,19 +1,60 @@
-# Jenkins CI 실행 시 애플리케이션 포트 설정만 덮어쓰는 Compose 파일
+# Jenkins CI 실행 시 애플리케이션 설정을 덮어쓰는 Compose 파일
 services:
   frontend:
-    # 기본 docker-compose.yml의 frontend host 포트를 CI 전용 포트로 교체.
-    # 환경변수 값은 Jenkinsfile에서 주입하고, 없으면 18501을 사용.
-    ports: !override
-      - "${FRONTEND_PORT:-18501}:80"
+    # CI에서는 host port를 열지 않아 포트 충돌을 방지.
+    ports: !override []
 
   backend:
-    # 기본 docker-compose.yml의 backend host 포트를 CI 전용 포트로 교체.
-    # INFERENCE_URL, DATA_DIR, LOG_LEVEL은 docker-compose.yml에서 상속.
-    ports: !override
-      - "${BACKEND_PORT:-18081}:8080"
+    # CI health check는 컨테이너 내부에서 실행하므로 host port 노출 불필요.
+    ports: !override []
+
+    # 기본 CI에서는 inference를 띄우지 않고 postgres만 의존.
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      inference:
+        condition: service_started
+
+    environment:
+      # CI에서는 PostgreSQL 컨테이너를 테스트 DB로 사용.
+      - DATABASE_URL=postgresql+asyncpg://collision:collision@postgres:5432/collision
+
+      # 기본 CI에서는 backend 자체 기동과 DB 연결을 검증.
+      - USE_DUMMY_BROADCAST=false
+
+      # 기본 CI에서는 inference 컨테이너를 실행하지 않음.
+      # backend가 시작 시점에 실제 inference 호출을 하지 않는지 확인하는 목적.
+      - INFERENCE_URL=http://inference:8000
 
   inference:
-    # 기본 docker-compose.yml의 inference host 포트를 CI 전용 포트로 교체.
-    # DATA_DIR, MODEL_DIR, LOG_LEVEL, BACKEND_WS_URL은 docker-compose.yml에서 상속.
-    ports: !override
-      - "${INFERENCE_PORT:-18000}:8000"
+    # CI 전용 경량 inference 이미지.
+    build:
+      context: .
+      dockerfile: services/inference/Dockerfile.ci
+
+    # CI health check는 컨테이너 내부에서 실행.
+    ports: !override []
+
+    environment:
+      # RTSP loop 비활성화.
+      - ENABLE_RTSP_LOOP=false
+
+      # backend push loop 비활성화.
+      - ENABLE_BACKEND_PUSH=false
+
+      # 모델 로드 비활성화.
+      - ENABLE_MODEL_LOAD=false
+
+      # 기본 경로 유지.
+      - DATA_DIR=/app/data
+      - MODEL_DIR=/app/models
+      - LOG_LEVEL=INFO
+
+  postgres:
+    # CI DB는 외부에서 직접 접속하지 않으므로 host port 노출 제거.
+    ports: !override []
+    environment:
+      # CI 전용 테스트 DB 계정.
+      - POSTGRES_USER=collision
+      - POSTGRES_PASSWORD=collision
+      - POSTGRES_DB=collision

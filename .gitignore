@@ -76,3 +76,10 @@ jun_portfolio/
 data/image/
 data/video/
 HANDOFF.md
+
+
+# --- CI -------------------------------------------------------------
+# Jenkins가 임시 Dockerfile을 만들기 때문에 추가
+# Jenkins CI temporary Dockerfiles
+.ci-smoke.Dockerfile
+.ci-python-lint.Dockerfile

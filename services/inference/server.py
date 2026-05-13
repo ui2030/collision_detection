@@ -121,6 +121,24 @@ STREAM_POLL_HZ = 30
 # ws://localhost:8080/internal/ingest 로 변경 필요 (default 가 그것).
 BACKEND_WS_URL = os.getenv("BACKEND_WS_URL", "ws://localhost:8080/internal/ingest")
 
+def _env_bool(name: str, default: bool) -> bool:
+    """환경변수 boolean 값 변환."""
+
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() == "true"
+
+
+# RTSP loop 실행 여부.
+ENABLE_RTSP_LOOP = _env_bool("ENABLE_RTSP_LOOP", True)
+
+# backend push loop 실행 여부.
+ENABLE_BACKEND_PUSH = _env_bool("ENABLE_BACKEND_PUSH", True)
+
+# 모델 로드 제어값. 실제 모델 로드 단계에서 사용.
+ENABLE_MODEL_LOAD = _env_bool("ENABLE_MODEL_LOAD", True)
+
 # DetectionFrame 큐 사이즈. 라이브 스트리밍 정책 — 가득 차면 새 프레임은 drop
 # (최신 정보가 오래된 정보보다 가치 있음). 너무 작으면 burst 시 잦은 drop.
 DETECTION_QUEUE_MAXSIZE = 50
@@ -371,26 +389,40 @@ async def mjpeg_generator() -> AsyncIterator[bytes]:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """앱 시작 시 두 백그라운드 task 시작, 종료 시 graceful cancel.
+    """앱 시작 시 설정에 맞는 백그라운드 task 시작, 종료 시 graceful cancel.
 
-    task 들:
-      - rtsp_loop:      RTSP → frame_slot + detection_queue
-      - backend_pusher: detection_queue → backend WS
-
-    `_app` 의 underscore prefix 는 "FastAPI 가 시그니처 요구해서 받지만
-    내부에서 안 쓴다" 를 뜻함 (관용). pyright 의 'unused' 경고 회피.
+    기본값은 기존 동작과 동일하게 RTSP loop와 backend push loop를 모두 실행한다.
+    Jenkins 기본 CI에서는 환경변수로 두 loop를 끄고 실제 FastAPI 서버 기동만 검증한다.
     """
-    rtsp_task = asyncio.create_task(rtsp_loop(), name="rtsp_loop")
-    pusher_task = asyncio.create_task(backend_pusher(), name="backend_pusher")
+    tasks: list[asyncio.Task] = []
+
+    if ENABLE_RTSP_LOOP:
+        # RTSP 입력 수집 시작.
+        tasks.append(asyncio.create_task(rtsp_loop(), name="rtsp_loop"))
+        logger.info("rtsp_loop started")
+    else:
+        logger.info("rtsp_loop skipped by ENABLE_RTSP_LOOP=false")
+
+    if ENABLE_BACKEND_PUSH:
+        # backend WebSocket 송출 시작.
+        tasks.append(asyncio.create_task(backend_pusher(), name="backend_pusher"))
+        logger.info("backend_pusher started")
+    else:
+        logger.info("backend_pusher skipped by ENABLE_BACKEND_PUSH=false")
+
+    # 모델 로드 플래그 확인용. 실제 모델 로드 분기는 Phase 3에서 연결.
+    logger.info("ENABLE_MODEL_LOAD=%s", str(ENABLE_MODEL_LOAD).lower())
+
     try:
         yield
     finally:
-        for t in (rtsp_task, pusher_task):
-            t.cancel()
-        # 두 task 모두 CancelledError 가 await 점으로 전파됨 — 정상 종료 신호.
-        for t in (rtsp_task, pusher_task):
+        for task in tasks:
+            task.cancel()
+
+        # 시작된 task만 종료 대기.
+        for task in tasks:
             with suppress(asyncio.CancelledError):
-                await t
+                await task
 
 
 # ── FastAPI 앱 + 엔드포인트 ──────────────────────────────────────────────
