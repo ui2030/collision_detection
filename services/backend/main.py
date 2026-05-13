@@ -23,6 +23,8 @@ backend 컨테이너의 FastAPI 진입점. 모든 라우트 등록 + 앱 lifespa
 REST (대시보드):
   GET  /events             충돌 이벤트 목록 — 페이지네이션 + 위험 단계 필터
   GET  /stats/summary      오늘 KPI 카드 (총 건수, 단계별 건수, 최신 risk)
+  GET  /stats/hourly       시간대별 이벤트 건수 (바 차트용, 기본 24h)
+  GET  /stats/risk-type    위험 유형별 분포 (도넛 차트용, reason 기반)
 
 REST (영상 batch 분석):
   GET  /health             컨테이너 헬스체크
@@ -64,7 +66,7 @@ import os
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from db import CollisionEvent, get_session, init_db
@@ -72,7 +74,10 @@ from fastapi import Depends, FastAPI, Query
 from schemas import (
     EventItem,
     EventsResponse,
+    HourlyBucket,
     LevelCounts,
+    RiskTypeResponse,
+    StatsHourlyResponse,
     StatsSummaryResponse,
     VideoResultResponse,
     VideoUploadResponse,
@@ -117,6 +122,21 @@ def _risk_to_level(risk: float) -> str:
     if risk >= 0.6:
         return "위험"
     return "주의"
+
+
+# reason 필드 → 한국어 레이블 매핑. schemas.py RiskTypeResponse 주석과 동기화.
+REASON_LABEL_MAP: dict[str, str] = {
+    "fast_approach": "접근",
+    "collision_path": "교차",
+    "sudden_stop": "추월",
+    "collision": "충돌",
+}
+
+
+def _reason_to_korean(reason: str | None) -> str:
+    if reason is None:
+        return "기타"
+    return REASON_LABEL_MAP.get(reason, "기타")
 
 
 # MVP 단계: batch video 상태는 아직 메모리 dict 로 관리.
@@ -300,3 +320,65 @@ async def get_stats_summary(
         by_level=LevelCounts(**counts),
         latest_risk=latest_risk,
     )
+
+
+@app.get("/stats/hourly", response_model=StatsHourlyResponse)
+async def get_stats_hourly(
+    session: SessionDep,
+    hours: int = Query(24, ge=1, le=168, description="과거 몇 시간 조회 (최대 168 = 7일)"),
+) -> StatsHourlyResponse:
+    """시간대별 이벤트 건수 — 바 차트용.
+
+    과거 N시간의 이벤트를 1시간 단위로 집계해서 반환.
+    이벤트가 없는 시간대는 응답에 포함되지 않는다 — 프론트에서 0 으로 채워야 함.
+
+    예: hours=24 → 오늘 0시~현재까지 시간대별 건수
+        buckets = [
+            {"hour": "2026-05-13T08:00:00Z", "count": 3},
+            {"hour": "2026-05-13T11:00:00Z", "count": 7},
+            ...
+        ]
+    """
+    cutoff = datetime.now(UTC) - timedelta(hours=hours)
+
+    # date_trunc('hour', ...) — PostgreSQL 함수. 분/초를 0으로 잘라 시간 시작점 반환.
+    hour_col = func.date_trunc("hour", CollisionEvent.created_at)
+    stmt = (
+        select(hour_col.label("hour"), func.count().label("count"))
+        .where(CollisionEvent.created_at >= cutoff)
+        .group_by(hour_col)
+        .order_by(hour_col)
+    )
+
+    rows = (await session.execute(stmt)).all()
+    buckets = [HourlyBucket(hour=row.hour, count=row.count) for row in rows]
+    return StatsHourlyResponse(buckets=buckets, hours=hours)
+
+
+@app.get("/stats/risk-type", response_model=RiskTypeResponse)
+async def get_stats_risk_type(
+    session: SessionDep,
+) -> RiskTypeResponse:
+    """위험 유형별 이벤트 분포 — 도넛 차트용.
+
+    DB 의 reason 필드 값을 한국어 레이블로 변환해서 집계:
+        fast_approach  → 접근
+        collision_path → 교차
+        sudden_stop    → 추월
+        collision      → 충돌
+        None / 기타    → 기타
+
+    reason 이 아직 inference 에서 채워지지 않아 전부 None 이면 모두 "기타" 로 집계됨.
+    inference 에서 reason 값을 채우기 시작하면 자동으로 분류된다.
+    """
+    stmt = select(CollisionEvent.reason, func.count().label("count")).group_by(
+        CollisionEvent.reason
+    )
+    rows = (await session.execute(stmt)).all()
+
+    counts: dict[str, int] = {"접근": 0, "교차": 0, "추월": 0, "충돌": 0, "기타": 0}
+    for row in rows:
+        label = _reason_to_korean(row.reason)
+        counts[label] += row.count
+
+    return RiskTypeResponse(**counts, total=sum(counts.values()))

@@ -412,3 +412,40 @@ class StatsSummaryResponse(BaseModel):
     today_total: int
     by_level: LevelCounts
     latest_risk: float | None
+
+
+class HourlyBucket(BaseModel):
+    """GET /stats/hourly 응답의 시간대별 버킷 1개.
+
+    hour: 해당 시간의 시작점 (UTC, 분/초 = 0).
+    예: "2026-05-13T14:00:00+00:00" → 14:00~14:59 사이 발생 이벤트.
+    """
+
+    hour: datetime
+    count: int
+
+
+class StatsHourlyResponse(BaseModel):
+    """GET /stats/hourly 응답 — 바 차트용 시간대별 집계."""
+
+    buckets: list[HourlyBucket]  # 이벤트 없는 시간대는 포함되지 않음 (프론트에서 0 채움)
+    hours: int  # 조회 범위 (과거 몇 시간)
+
+
+class RiskTypeResponse(BaseModel):
+    """GET /stats/risk-type 응답 — 도넛 차트용 위험 유형별 분포.
+
+    reason 필드 값 → 한국어 레이블 매핑:
+        fast_approach  → 접근
+        collision_path → 교차
+        sudden_stop    → 추월
+        collision      → 충돌
+        None / 기타    → 기타
+    """
+
+    접근: int
+    교차: int
+    추월: int
+    충돌: int
+    기타: int
+    total: int
