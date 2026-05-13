@@ -14,10 +14,10 @@ import json
 import logging
 import os
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Float, Index, Integer, String, func
+from sqlalchemy import BigInteger, DateTime, Float, Index, Integer, String, delete, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -150,6 +150,32 @@ async def save_collision_events_from_frame(message: str) -> int:
         await session.commit()
 
     return len(events)
+
+
+async def cleanup_old_events(retention_days: int) -> int:
+    """보존 기간 초과 이벤트 삭제. 삭제된 건수 반환.
+
+    데이터 거버넌스 정책(docs/data-governance.md)에 따라 오래된 이벤트를 제거.
+    retention_days 값은 governance.py 의 EVENT_RETENTION_DAYS 를 넘겨받아 사용.
+
+    호출 시점:
+        1. 앱 lifespan startup 시 1회 자동 실행 (main.py 참고).
+        2. POST /admin/cleanup 엔드포인트로 수동 트리거.
+    """
+    cutoff = datetime.now(UTC) - timedelta(days=retention_days)
+    async with async_session_factory() as session:
+        result = await session.execute(
+            delete(CollisionEvent).where(CollisionEvent.created_at < cutoff)
+        )
+        await session.commit()
+    deleted: int = result.rowcount
+    logger.info(
+        "cleanup_old_events: %d건 삭제 (보존 %d일, cutoff=%s)",
+        deleted,
+        retention_days,
+        cutoff.date(),
+    )
+    return deleted
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

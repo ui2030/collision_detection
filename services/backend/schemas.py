@@ -566,3 +566,21 @@ class ZonesResponse(BaseModel):
 
     zones: list[ZoneStatus]
     total: int  # 전체 구역 수
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Admin schemas (POST /admin/cleanup)
+# ════════════════════════════════════════════════════════════════════════════
+
+
+class CleanupResponse(BaseModel):
+    """POST /admin/cleanup 응답 — 데이터 보존 정책 실행 결과.
+
+    deleted: 실제 삭제된 이벤트 수.
+    retention_days: 적용된 보존 기간 (governance.EVENT_RETENTION_DAYS).
+    cutoff: 이 시각 이전 이벤트가 삭제됨 (UTC ISO 8601).
+    """
+
+    deleted: int
+    retention_days: int
+    cutoff: datetime

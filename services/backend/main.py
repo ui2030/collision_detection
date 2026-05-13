@@ -75,11 +75,13 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from db import CollisionEvent, get_session, init_db
-from fastapi import Depends, FastAPI, Query
+from db import CollisionEvent, cleanup_old_events, get_session, init_db
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from governance import ADMIN_API_KEY, EVENT_RETENTION_DAYS
 from schemas import (
     CameraInfo,
     CamerasResponse,
+    CleanupResponse,
     EventItem,
     EventsResponse,
     HeatmapPoint,
@@ -214,6 +216,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
     startup:
         - PostgreSQL 연결 + ORM 테이블 생성 (walking skeleton).
+        - 데이터 거버넌스 정책에 따라 보존 기간 초과 이벤트 1회 자동 삭제.
         - USE_DUMMY_BROADCAST=true: 더미 broadcast task 시작 (inference 없이 UI 검증용).
         - USE_DUMMY_BROADCAST=false (default): 더미 task 안 띄움.
           inference 가 /internal/ingest 로 push 하는 것만 frontend 로 fan-out.
@@ -222,6 +225,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
           uvicorn graceful shutdown 이 자체 정리.
     """
     await init_db()
+    await cleanup_old_events(EVENT_RETENTION_DAYS)  # 보존 기간 초과 이벤트 자동 삭제
 
     task: asyncio.Task | None = None
     if USE_DUMMY_BROADCAST:
@@ -583,3 +587,30 @@ async def get_zones(
         for zone in _ZONE_CONFIGS
     ]
     return ZonesResponse(zones=zones, total=len(zones))
+
+
+# ── 관리자 엔드포인트 ──────────────────────────────────────────────────────
+
+
+@app.post("/admin/cleanup", response_model=CleanupResponse)
+async def admin_cleanup(
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+) -> CleanupResponse:
+    """보존 기간 초과 이벤트 수동 삭제 — 데이터 거버넌스 정책 수동 실행.
+
+    ADMIN_API_KEY 환경변수가 설정된 경우 X-API-Key 헤더 인증 필요.
+    미설정 시 인증 생략 (개발 환경용).
+    보존 기간: governance.EVENT_RETENTION_DAYS (기본 90일, 환경변수로 조정).
+
+    사용 예:
+        curl -X POST http://localhost:8080/admin/cleanup
+        curl -X POST http://localhost:8080/admin/cleanup -H "X-API-Key: <key>"
+
+    자세한 정책: docs/data-governance.md
+    """
+    if ADMIN_API_KEY and x_api_key != ADMIN_API_KEY:
+        raise HTTPException(status_code=403, detail="Invalid API key")
+
+    cutoff = datetime.now(UTC) - timedelta(days=EVENT_RETENTION_DAYS)
+    deleted = await cleanup_old_events(EVENT_RETENTION_DAYS)
+    return CleanupResponse(deleted=deleted, retention_days=EVENT_RETENTION_DAYS, cutoff=cutoff)
