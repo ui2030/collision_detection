@@ -26,8 +26,20 @@ pipeline {
   stages {
     stage('Checkout') {
       steps {
-        // Multibranch Pipeline 대상 브랜치 checkout.
+        // 이전 build에서 생긴 untracked 파일/디렉터리 찌꺼기 제거.
+        // Docker bind mount가 없는 host 파일 경로를 디렉터리로 만든 경우,
+        // 다음 checkout에서 파일 mount가 꼬일 수 있어 workspace를 먼저 비운다.
+        deleteDir()
+
+        // GitHub 기준으로 workspace를 다시 구성한다.
         checkout scm
+
+        // 통합 테스트 mediamtx 설정이 파일로 checkout 되었는지 확인한다.
+        // 이 경로가 디렉터리면 mock-camera가 /mediamtx.yml을 읽지 못한다.
+        sh '''
+          test -f infra/mediamtx/mediamtx.integration.yml
+          test ! -d infra/mediamtx/mediamtx.integration.yml
+        '''
       }
     }
 
