@@ -1,0 +1,128 @@
+// REST API 응답 타입 — services/backend/schemas.py 의 TypeScript 미러.
+// Python Pydantic 모델과 1:1 대응. 한쪽 바꾸면 양쪽 함께 업데이트.
+//
+// Python datetime → 직렬화 시 ISO 8601 문자열 (예: "2026-05-13T14:00:00+00:00")
+// Python float/int → TypeScript number
+// Python str | None → TypeScript string | null
+
+export type RiskLevel = '주의' | '위험' | '치명'
+export type ZoneRiskLevel = '정상' | '주의' | '위험' | '긴급'
+export type CameraStatus = 'online' | 'offline'
+
+// ── GET /events ──────────────────────────────────────────────────────────────
+
+export interface EventItem {
+  id: number
+  created_at: string      // ISO 8601 UTC
+  frame_id: number
+  track_ids: number[]
+  risk: number            // 0.0 ~ 1.0
+  level: RiskLevel
+  reason: string | null
+  ttc_seconds: number | null
+  image_url: string | null
+}
+
+export interface EventsResponse {
+  items: EventItem[]
+  total: number
+  limit: number
+  offset: number
+}
+
+// ── GET /stats/summary ───────────────────────────────────────────────────────
+
+export interface LevelCounts {
+  주의: number
+  위험: number
+  치명: number
+}
+
+export interface StatsSummaryResponse {
+  today_total: number
+  by_level: LevelCounts
+  latest_risk: number | null
+}
+
+// ── GET /stats/hourly ────────────────────────────────────────────────────────
+
+export interface HourlyBucket {
+  hour: string            // ISO 8601 UTC
+  count: number
+}
+
+export interface StatsHourlyResponse {
+  buckets: HourlyBucket[]
+  hours: number
+}
+
+// ── GET /stats/risk-type ─────────────────────────────────────────────────────
+
+export interface RiskTypeResponse {
+  접근: number
+  교차: number
+  추월: number
+  충돌: number
+  기타: number
+  total: number
+}
+
+// ── GET /stats/risk-history ──────────────────────────────────────────────────
+
+export interface RiskHistoryPoint {
+  timestamp: string       // ISO 8601 UTC
+  risk: number
+}
+
+export interface RiskHistoryResponse {
+  points: RiskHistoryPoint[]
+  minutes: number
+}
+
+// ── GET /cameras ─────────────────────────────────────────────────────────────
+
+export interface CameraInfo {
+  id: string
+  name: string
+  stream_url: string
+  status: CameraStatus
+}
+
+export interface CamerasResponse {
+  cameras: CameraInfo[]
+  total: number
+}
+
+// ── GET /system/status ───────────────────────────────────────────────────────
+
+export interface SystemStatusResponse {
+  uptime_seconds: number
+  camera_count: number
+}
+
+// ── GET /heatmap ─────────────────────────────────────────────────────────────
+
+export interface HeatmapPoint {
+  x: number
+  y: number
+  weight: number
+}
+
+export interface HeatmapResponse {
+  points: HeatmapPoint[]
+  total_events: number
+}
+
+// ── GET /zones ───────────────────────────────────────────────────────────────
+
+export interface ZoneStatus {
+  id: string
+  name: string
+  level: ZoneRiskLevel
+  event_count: number
+}
+
+export interface ZonesResponse {
+  zones: ZoneStatus[]
+  total: number
+}

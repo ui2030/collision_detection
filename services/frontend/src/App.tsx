@@ -1,132 +1,129 @@
-// 최상위 React 컴포넌트 — 충돌 감지 대시보드 skeleton.
+// 대시보드 최상위 컴포넌트.
 //
-// 데이터 흐름 (책임 분담):
-//   inference (YOLO + DeepSORT + 위험도 계산 — TTC/거리/속도)
-//     → DetectionFrame (tracks + alerts 모두 포함)
-//   backend (broadcast / DB 영구 저장 / 인증 / 영상 업로드)
-//     ↓ /ws/detect (WebSocket fan-out)
-//   useDetectionStream 훅  (자동 구독 / 매 프레임 state update)
-//     ↓ Track[]
-//   VideoView  ← 영상
-//     └─ DetectionOverlay  ← SVG bbox + track ID + 진행방향 화살표
-//
-// (위험도가 ML 기반 충돌 예측으로 발전하면 별도 분리 검토 — 자세한 배경은 README 참고.)
-//
-// 이전 Streamlit app.py 와의 매핑 (학습 참고):
-//   Streamlit                      → React
-//   ───────────────────────────────────────────────────
-//   st.title(...)                  → <h1>...</h1>
-//   st.button + if 분기            → <button onClick={...}>
-//   st.success / st.error          → 조건부 렌더링 + className
-//   requests.get(...)              → fetch(...) (async/await)
-//   st.session_state               → useState 훅
-//   매 이벤트마다 스크립트 재실행   → 컴포넌트 자동 re-render (state 변경 트리거)
+// 레이아웃 (PDF 디자인 기준):
+//   헤더: 로고 + KPI 카드 4개 + 시계 + WS 상태
+//   좌측: 알림 이력 리스트
+//   중앙: 실시간 CCTV + DetectionOverlay
+//   우측: 원형 위험 게이지 (WebSocket 실시간)
+//   하단 좌: 위험 구역 현황 (HeatmapView)
+//   하단 중: 시간대별 막대차트 + 위험 유형 도넛차트
+//   하단 우: 위험도 추세 라인차트 + 카메라 그리드
+//   푸터: 최근 알림 상세
 
-import { useState } from "react";
-import "./App.css";
-import { useDetectionStream } from "./hooks/useDetectionStream";
-import { VideoView } from "./components/VideoView";
+import { useEffect, useState } from 'react'
+import './App.css'
+import { useDetectionStream } from './hooks/useDetectionStream'
+import { VideoView } from './components/VideoView'
+import { KpiCards } from './components/KpiCards'
+import { AlertsList } from './components/AlertsList'
+import { RiskGauge } from './components/RiskGauge'
+import { HeatmapView } from './components/HeatmapView'
+import { HourlyChart } from './components/HourlyChart'
+import { RiskTypeChart } from './components/RiskTypeChart'
+import { RiskTrendChart } from './components/RiskTrendChart'
+import { CameraGrid } from './components/CameraGrid'
+import { ZonesTable } from './components/ZonesTable'
 
-interface HealthResponse {
-    status: string;
+const STREAM_SRC = '/stream.mjpg'
+const VIDEO_WIDTH = 1280
+const VIDEO_HEIGHT = 720
+
+function useClockTick() {
+  const [now, setNow] = useState(new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  return now
 }
 
-// 영상 소스: Vite proxy 를 통해 inference 서버의 MJPEG 스트림으로 연결.
-// inference 가 없는 상황에서 정적 파일로 테스트하려면 아래 주석을 해제하고 위 줄을 주석 처리.
-//   public/sample.mp4 에 테스트용 mp4 파일을 두면 자동 서빙됨.
-const SAMPLE_VIDEO_SRC = "/stream.mjpg";
-// const SAMPLE_VIDEO_SRC = "/sample.mp4";
+export default function App() {
+  const { latestFrame, connected } = useDetectionStream()
+  const now = useClockTick()
 
-// 영상 원본 해상도 — YOLO 입력 해상도와 일치해야 박스 위치 정확.
-// 실제로는 backend 가 frame_meta 메시지로 보내주는 값을 사용해야 하지만, skeleton 단계에선 상수.
-const VIDEO_WIDTH = 1280;
-const VIDEO_HEIGHT = 720;
+  const topAlert = latestFrame && latestFrame.alerts.length > 0
+    ? latestFrame.alerts.reduce((a, b) => a.risk > b.risk ? a : b)
+    : null
 
-function App() {
-    const [health, setHealth] = useState<string>("");
-    const [error, setError] = useState<string>("");
-    const [loading, setLoading] = useState<boolean>(false);
-
-    // /ws/detect 구독. backend 안 떠 있으면 connected = false, latestFrame = null.
-    const { latestFrame, connected } = useDetectionStream();
-
-    const checkBackend = async () => {
-        setError("");
-        setHealth("");
-        setLoading(true);
-        try {
-            const res = await fetch("/api/health");
-            if (!res.ok) {
-                throw new Error(`HTTP ${res.status}`);
-            }
-            const data: HealthResponse = await res.json();
-            setHealth(data.status);
-        } catch (e) {
-            setError(e instanceof Error ? e.message : "알 수 없는 에러");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return (
-        <div className="App">
-            <h1>Collision Detection</h1>
-            <p className="subtitle">
-                YOLO + DeepSORT 기반 충돌 위험 감지 (skeleton)
-            </p>
-
-            {/* ── 섹션 A: 백엔드 연결 확인 ──────────────────────────── */}
-            <section>
-                <h2>백엔드 연결 확인</h2>
-                <button onClick={checkBackend} disabled={loading}>
-                    {loading ? "확인 중..." : "Health check"}
-                </button>
-                {health && <p className="ok">Backend OK: {health}</p>}
-                {error && <p className="err">Backend unreachable: {error}</p>}
-            </section>
-
-            {/* ── 섹션 B: 실시간 검출 화면 ───────────────────────────
-        VideoView 가 영상 + DetectionOverlay (SVG bbox + track ID + 화살표) 합성.
-        useDetectionStream 이 매 프레임 새 tracks 를 props 로 흘려줌. */}
-            <section>
-                <h2>실시간 검출 화면</h2>
-                <p className="status">
-                    WebSocket: {connected ? "🟢 연결됨" : "🔴 끊김"}
-                    {latestFrame &&
-                        ` · ${latestFrame.tracks.length}개 객체 추적 중`}
-                    {latestFrame && latestFrame.alerts.length > 0 && (
-                        <span className="err">
-                            {" "}
-                            · ⚠ 충돌 위험 {latestFrame.alerts.length}건
-                        </span>
-                    )}
-                </p>
-                <VideoView
-                    src={SAMPLE_VIDEO_SRC}
-                    isStream={true} // MJPEG 스트림이므로 <img> 태그 모드로 렌더링
-                    videoWidth={VIDEO_WIDTH}
-                    videoHeight={VIDEO_HEIGHT}
-                    tracks={latestFrame?.tracks ?? []}
-                />
-            </section>
-
-            {/* ── 섹션 C: 영상 업로드 (TODO) ─────────────────────────
-        구현 순서:
-          1. <input type="file" accept="video/*" onChange={handleUpload} />
-          2. FormData 만들어서 fetch('/api/videos', { method: 'POST', body: formData })
-          3. 응답에서 video_id 받아서 useState 에 저장
-          4. SAMPLE_VIDEO_SRC 자리를 업로드된 video URL 로 교체
-      */}
-
-            {/* ── 섹션 D: 충돌 알림 배너 (TODO — feat/realtime-alerts) ──
-        구현 순서:
-          1. latestFrame.alerts 가 비어있지 않으면 화면 상단에 빨간 배너 fixed 표시
-          2. 사운드 재생 (new Audio('/alert.mp3').play())
-          3. 알림 리스트 누적 — useState<CollisionAlert[]>([]) + setAlerts(prev => [...prev, ...new])
-          4. 사용자 "확인" 클릭 → 배너 dismiss + backend 에 ack POST
-      */}
+  return (
+    <div className="dashboard">
+      {/* ── 헤더 ──────────────────────────────────────────────── */}
+      <header className="dashboard__header">
+        <span className="header__logo">⚡ 지게차 충돌 위험 관제</span>
+        <div className="header__kpi">
+          <KpiCards latestFrame={latestFrame} />
         </div>
-    );
-}
+        <div className="ws-indicator">
+          <span className={`ws-indicator__dot ${connected ? 'ws-indicator__dot--connected' : ''}`} />
+          {connected ? 'LIVE' : '연결 끊김'}
+        </div>
+        <span className="header__time">
+          {now.toLocaleTimeString('ko-KR')}
+        </span>
+      </header>
 
-export default App;
+      {/* ── 메인 그리드 ───────────────────────────────────────── */}
+      <main className="dashboard__main">
+        {/* 좌측: 알림 이력 */}
+        <div className="panel panel--left">
+          <AlertsList />
+        </div>
+
+        {/* 중앙: CCTV */}
+        <div className="panel panel--center">
+          <div className="cctv-panel__video">
+            <VideoView
+              src={STREAM_SRC}
+              isStream
+              videoWidth={VIDEO_WIDTH}
+              videoHeight={VIDEO_HEIGHT}
+              tracks={latestFrame?.tracks ?? []}
+            />
+          </div>
+        </div>
+
+        {/* 우측: 충돌 위험 게이지 */}
+        <div className="panel panel--right">
+          <RiskGauge latestFrame={latestFrame} />
+        </div>
+
+        {/* 하단 좌: 구역 히트맵 */}
+        <div className="panel panel--bottom-left">
+          <HeatmapView />
+        </div>
+
+        {/* 하단 중: 막대 + 도넛 차트 */}
+        <div className="panel panel--bottom-center">
+          <HourlyChart />
+          <RiskTypeChart />
+        </div>
+
+        {/* 하단 우: 라인 차트 + 카메라 그리드 + 구역 테이블 */}
+        <div className="panel panel--bottom-right">
+          <RiskTrendChart />
+          <CameraGrid />
+          <ZonesTable />
+        </div>
+      </main>
+
+      {/* ── 푸터 상태바 ──────────────────────────────────────── */}
+      <footer className="dashboard__footer">
+        {latestFrame ? (
+          <>
+            <span>프레임 #{latestFrame.frame_id}</span>
+            <span>{latestFrame.tracks.length}개 객체 추적 중</span>
+          </>
+        ) : (
+          <span>스트림 대기 중...</span>
+        )}
+        {topAlert && (
+          <span className="footer__alert">
+            ⚠ F-{topAlert.track_ids[0]} ↔ P-{topAlert.track_ids[1]}
+            &nbsp;위험도 {Math.round(topAlert.risk * 100)}%
+            {topAlert.ttc_seconds != null && ` · TTC ${topAlert.ttc_seconds.toFixed(1)}s`}
+          </span>
+        )}
+      </footer>
+    </div>
+  )
+}
