@@ -8,9 +8,10 @@ set -e
 APP_COMPOSE_FILE="${APP_COMPOSE_FILE:-docker-compose.yml}"
 CI_COMPOSE_FILE="${CI_COMPOSE_FILE:-docker-compose.ci.yml}"
 
-# backend 의존성 순서에 맞춰 기본 CI 서비스 실행.
+# --wait: postgres healthy + backend/inference running 확인 후 리턴.
+# postgres 초기화가 느릴 때 health-check 스크립트가 미리 실행되는 문제 방지.
 docker compose \
   -p "${COMPOSE_PROJECT_NAME}" \
   -f "${APP_COMPOSE_FILE}" \
   -f "${CI_COMPOSE_FILE}" \
-  up -d postgres inference backend
+  up -d --wait postgres inference backend
