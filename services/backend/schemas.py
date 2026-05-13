@@ -506,3 +506,26 @@ class HeatmapResponse(BaseModel):
 
     points: list[HeatmapPoint]
     total_events: int  # predicted_point 가 있는 이벤트 총 수
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Risk history schema (GET /stats/risk-history)
+# ════════════════════════════════════════════════════════════════════════════
+
+
+class RiskHistoryPoint(BaseModel):
+    """GET /stats/risk-history 응답의 시계열 데이터 포인트 1개.
+
+    timestamp: 이벤트 발생 시각 (UTC).
+    risk: 해당 시각의 위험도 점수 (0.0 ~ 1.0).
+    """
+
+    timestamp: datetime
+    risk: float
+
+
+class RiskHistoryResponse(BaseModel):
+    """GET /stats/risk-history 응답 — 라인 차트용 위험도 추세."""
+
+    points: list[RiskHistoryPoint]  # 오래된 것 → 최신 순 정렬
+    minutes: int  # 조회 범위 (과거 몇 분)

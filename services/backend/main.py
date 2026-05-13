@@ -28,6 +28,7 @@ REST (대시보드):
   GET  /cameras            카메라 목록 + 연결 상태 (현재 mock-camera 고정값)
   GET  /system/status      백엔드 업타임 + 카메라 수
   GET  /heatmap            충돌 예측 좌표 히트맵 데이터
+  GET  /stats/risk-history 위험도 점수 시계열 (라인 차트용, 최근 N분)
 
 REST (영상 batch 분석):
   GET  /health             컨테이너 헬스체크
@@ -84,6 +85,8 @@ from schemas import (
     HeatmapResponse,
     HourlyBucket,
     LevelCounts,
+    RiskHistoryPoint,
+    RiskHistoryResponse,
     RiskTypeResponse,
     StatsHourlyResponse,
     StatsSummaryResponse,
@@ -468,3 +471,32 @@ async def get_heatmap(
 
     points = [HeatmapPoint(x=x, y=y, weight=w) for (x, y), w in coord_counts.most_common()]
     return HeatmapResponse(points=points, total_events=total_events)
+
+
+@app.get("/stats/risk-history", response_model=RiskHistoryResponse)
+async def get_stats_risk_history(
+    session: SessionDep,
+    minutes: int = Query(60, ge=1, le=1440, description="최근 몇 분 조회 (최대 1440 = 24h)"),
+) -> RiskHistoryResponse:
+    """위험도 점수 시계열 — 라인 차트용.
+
+    최근 N분 이내 발생한 CollisionEvent 의 (created_at, risk) 를 시간순으로 반환.
+    /stats/hourly 가 이벤트 건수를 집계하는 것과 달리,
+    이 엔드포인트는 risk 값 자체의 변화 추세를 보여준다.
+
+    프론트에서 각 포인트를 라인 차트 데이터 포인트로 사용:
+      x축 = timestamp, y축 = risk (0.0 ~ 1.0)
+
+    이벤트가 없으면 빈 배열 반환 — 프론트에서 "데이터 없음" 표시 처리 필요.
+    """
+    cutoff = datetime.now(UTC) - timedelta(minutes=minutes)
+
+    stmt = (
+        select(CollisionEvent.created_at, CollisionEvent.risk)
+        .where(CollisionEvent.created_at >= cutoff)
+        .order_by(CollisionEvent.created_at.asc())  # 오래된 것 → 최신 순 (라인 차트 x축 방향)
+    )
+    rows = (await session.execute(stmt)).all()
+
+    points = [RiskHistoryPoint(timestamp=row.created_at, risk=row.risk) for row in rows]
+    return RiskHistoryResponse(points=points, minutes=minutes)
