@@ -96,3 +96,6 @@ local/
 .ci-python-lint.Dockerfile
 
 notebooks/seungbo/my
+notebooks/seungbo/runs
+notebooks/seungbo/src/collision_detection/runs
+notebooks/seungbo/data
