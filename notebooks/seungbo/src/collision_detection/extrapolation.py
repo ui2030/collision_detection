@@ -19,6 +19,8 @@ bbox 진행방향 가장자리부터 외삽 위치까지 사다리꼴(부채꼴)
 - 시작 폭 = 객체 측면의 1/4, 끝 폭 = 1.5배 (멀수록 펼쳐짐)
 """
 
+import math
+
 import cv2
 import numpy as np
 
@@ -57,6 +59,64 @@ class TrackHistory:
         if dt == 0:
             return 0.0, 0.0
         return (x1 - x0) / dt, (y1 - y0) / dt
+
+    def get_angular_velocity(self, obj_id):
+        """최근 history의 평균 각속도 ω (rad/frame). 데이터 부족 시 0.
+
+        매 인접 두 점의 방향 θ = atan2(dy, dx)을 구하고,
+        그 차이를 wraparound(-π~π) 처리한 평균을 반환.
+        """
+        h = self.history.get(obj_id, [])
+        if len(h) < 3:  # 방향 차이는 최소 3점(2 segment)부터
+            return 0.0
+
+        # 각 인접 두 점의 방향
+        angles = []
+        for i in range(1, len(h)):
+            dx = h[i][0] - h[i - 1][0]
+            dy = h[i][1] - h[i - 1][1]
+            if dx == 0 and dy == 0:
+                continue  # 정지 구간 skip
+            angles.append(math.atan2(dy, dx))
+
+        if len(angles) < 2:
+            return 0.0
+
+        # 인접 각도 차이 평균 — wraparound 정규화
+        diffs = []
+        for i in range(1, len(angles)):
+            d = angles[i] - angles[i - 1]
+            while d > math.pi:
+                d -= 2 * math.pi
+            while d < -math.pi:
+                d += 2 * math.pi
+            diffs.append(d)
+
+        if not diffs:
+            return 0.0
+        return sum(diffs) / len(diffs)
+
+    def get_acceleration(self, obj_id):
+        """최근 history의 평균 가속도 크기 a (px/frame²). 데이터 부족 시 0.
+
+        매 인접 두 점의 속력 |v|을 구하고, 그 차이의 평균.
+        양수=가속, 음수=감속.
+        """
+        h = self.history.get(obj_id, [])
+        if len(h) < 3:
+            return 0.0
+
+        speeds = []
+        for i in range(1, len(h)):
+            dx = h[i][0] - h[i - 1][0]
+            dy = h[i][1] - h[i - 1][1]
+            speeds.append((dx * dx + dy * dy) ** 0.5)
+
+        if len(speeds) < 2:
+            return 0.0
+
+        diffs = [speeds[i] - speeds[i - 1] for i in range(1, len(speeds))]
+        return sum(diffs) / len(diffs)
 
 
 def draw_zones(frame, forklift_track, time_levels=(1.0, 2.0), fps=30, alpha=0.35):
@@ -140,3 +200,38 @@ def draw_zones(frame, forklift_track, time_levels=(1.0, 2.0), fps=30, alpha=0.35
 
     # 반투명 합성 (alpha: 0=완전 투명, 1=불투명)
     cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
+
+
+if __name__ == "__main__":
+    # T10.1.3 단위 검증 — 직진/회전/가속 시나리오에서 ω·a 추정 동작 확인
+
+    # 1. 직진 (등속도) — ω ≈ 0, a ≈ 0
+    th = TrackHistory(window=10)
+    for i in range(10):
+        th.update(1, 100 + i * 5, 200, i)  # x 방향 5px/frame 등속도
+    omega = th.get_angular_velocity(1)
+    accel = th.get_acceleration(1)
+    print(f"[직진] ω={omega:.4f} rad/frame, a={accel:.4f} px/frame²")
+    assert abs(omega) < 0.01, f"직진 ω≈0 기대: {omega}"
+    assert abs(accel) < 0.01, f"직진 a≈0 기대: {accel}"
+
+    # 2. 회전 (등각속도) — ω ≠ 0
+    th2 = TrackHistory(window=10)
+    cx0, cy0, radius = 200, 200, 50
+    for i in range(10):
+        ang = i * 0.1  # 0.1 rad/frame 회전
+        th2.update(2, int(cx0 + radius * math.cos(ang)), int(cy0 + radius * math.sin(ang)), i)
+    omega2 = th2.get_angular_velocity(2)
+    print(f"[회전] ω={omega2:.4f} rad/frame (기대: 양수)")
+    # 입력 0.1 rad/frame, int() 좌표 정수화로 약 절반 손실 → 임계 0.04
+    assert omega2 > 0.04, f"회전 ω>0 기대: {omega2}"
+
+    # 3. 가속 (등가속도, x 방향) — a > 0
+    th3 = TrackHistory(window=10)
+    for i in range(10):
+        th3.update(3, int(0.5 * i * i), 100, i)  # x = 0.5*t² (등가속도)
+    accel3 = th3.get_acceleration(3)
+    print(f"[가속] a={accel3:.4f} px/frame² (기대: 양수)")
+    assert accel3 > 0.5, f"가속 a>0 기대: {accel3}"
+
+    print("\n[OK] 모든 검증 통과 - get_angular_velocity / get_acceleration 정상 동작")
