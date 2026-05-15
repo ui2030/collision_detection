@@ -1,7 +1,7 @@
 # 프로젝트 현황 (STATUS)
 
 > 세션 시작 시 Claude Code가 먼저 읽는 파일. 현재 Phase, 동작 여부, 미결 항목을 한눈에 파악하기 위함.
-> 마지막 업데이트: 2026-05-14 (세션 3)
+> 마지막 업데이트: 2026-05-15 (세션 4)
 
 ## 현재 Phase
 
@@ -11,8 +11,9 @@
 | Phase 2-1 | MJPEG 스트림 endpoint (`GET /stream.mjpg`) | ✅ 완료 |
 | Phase 2-2 | WebSocket 충돌 감지 broadcast (`WS /ws/detect`) | ✅ 완료 |
 | Phase 2-3 | PostgreSQL 연동 + REST API 10종 + 데이터 거버넌스 | ✅ 완료 (PR #23, #26, #30~#34) |
+| Phase 2-4 | 충돌 이벤트 Ring Buffer + Hysteresis 저장 | 🔄 구현 완료, PR 예정 (feat/ring-buffer) |
 | Phase 3 | YOLO + DeepSORT 실제 추론 연결 | 🔲 대기 |
-| Phase 4 | React 대시보드 (Vite + TS) | 🔄 기본 완료 (PR #36) + UI 개편 진행 중 (feat/ui-redesign-layout) |
+| Phase 4 | React 대시보드 (Vite + TS) | ✅ 완료 (PR #36 기본, PR #45 UI 개편) |
 | Phase 5 | Jenkins CI/CD 파이프라인 | ✅ 완료 (PR #22, #29) |
 
 ## 동작 확인된 기능
@@ -22,6 +23,7 @@
 | mock-camera RTSP 스트림 | `docker compose up` → `[cam] RTSP 연결 성공` 로그 | 2026-05-08 |
 | inference `/stream.mjpg`, `/stream/{n}.mjpg` | 브라우저 `http://localhost:8000/stream.mjpg` | 2026-05-08 |
 | 더미 트랙 2개 (지게차 ↔ 사람) | 중앙 수렴 시 CollisionAlert 자동 발생 + tracks_snapshot DB 저장 | 2026-05-14 |
+| Ring Buffer + Hysteresis | 에피소드 종료 시 직전 10초 추론 결과 ring_buffer JSONB 저장 | 2026-05-15 |
 | 백엔드 더미 알림 송출 | `USE_DUMMY_BROADCAST=true` 후 WS 메시지 확인 | 2026-05-12 |
 | PostgreSQL 연동 | 호스트 5432, DBeaver 접속 / collision_events 테이블 생성 | 2026-05-12 |
 | Jenkins CI | PR 열면 자동 빌드·테스트 실행 | 2026-05-13 |
@@ -58,14 +60,14 @@
 
 ## 미결 항목
 
-- [ ] `feat/ui-redesign-layout` → main PR 생성 및 머지 (UI 개편 브랜치)
+- [ ] `feat/ring-buffer` → main PR 생성 및 머지
 - [ ] `localhost:5173` (dev) 또는 `:8501` (prod) 실제 동작 확인 — 브라우저 UI 전체 경로 점검
 - [ ] mock-camera 두 번째 스트림 (`test-cam2`) 별도 영상 파일 매핑 (현재 `test-cam` 재사용)
 - [ ] Phase 3: YOLO + DeepSORT 실제 추론 연결 (inference 서비스 `_build_dummy_detection_frame` 교체)
-- [ ] MinIO 연동 — 이벤트 캡처 이미지 저장 (`image_url` 필드 현재 null)
-- [ ] proposal-06 충돌 이벤트 레이블링 + ring buffer 구현
+- [ ] proposal-06 사후 자동 레이블링 (충돌/지나침 판별 로직) — ring buffer 구현 완료, 레이블링 미착수
 - [ ] `collision_events` 에 `zone_id` 컬럼 추가 → GET /zones DB GROUP BY 전환 (현재 Python 좌표 분기)
 - [ ] 야간 모드 / 알림 버튼 실제 기능 연결 (현재 UI 버튼만 존재)
+- [ ] ring_buffer 프론트엔드 활용 — 이벤트 상세 페이지에서 타임라인 재생 UI (현재 GET /events 응답에만 포함)
 
 ## 결정 로그
 
@@ -84,6 +86,9 @@
 | 2026-05-14 | RiskLevel 용어 주의/위험/치명 → 주의/경고/위험 | "치명"이 현장 용어와 안 맞음; backend schemas + frontend 타입 동시 변경 |
 | 2026-05-14 | tracks_snapshot DB 저장 | collision_events 에 당시 트랙 좌표 JSON 저장 — 이벤트 재현·레이블링 지원 (proposal-06 착수 요건) |
 | 2026-05-14 | inference 다중 카메라 지원 | RTSP_URLS 환경변수(쉼표 구분) → cam_id별 FrameSlot 생성, `/stream/{cam_id}.mjpg` |
+| 2026-05-15 | image_url 필드 제거 | NVR이 영상 저장 담당 — 별도 이미지 저장 불필요, 항상 NULL이었던 필드를 DB/스키마에서 완전 제거 |
+| 2026-05-15 | Ring Buffer + Hysteresis + Episode Merging 구현 | 충돌 직전 10초 추론 결과를 에피소드 종료 시 1회 저장. ON(0.6)/OFF(0.3) 이중 임계값으로 chattering 방지, merge_gap(5s)으로 중복 저장 억제. ADR 0003 참고 |
+| 2026-05-15 | ring_buffer 저장 시점 = 에피소드 종료 | 시작 시 저장보다 "충돌 직전+충돌+직후" 데이터 모두 캡처 가능 |
 
 ## 문서 지도
 

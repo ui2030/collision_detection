@@ -333,8 +333,8 @@ async def get_events(
             level=_risk_to_level(row.risk),  # type: ignore[arg-type]
             reason=row.reason,
             ttc_seconds=row.ttc_seconds,
-            image_url=row.image_url,
             tracks_snapshot=row.tracks_snapshot,
+            ring_buffer=row.ring_buffer,
         )
         for row in rows
     ]

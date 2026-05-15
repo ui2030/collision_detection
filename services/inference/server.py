@@ -88,6 +88,7 @@ import logging
 import math
 import os
 import time
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
@@ -196,6 +197,62 @@ CAMERA_URLS: dict[str, str] = _load_camera_urls()
 
 # {cam_id: FrameSlot} — 카메라마다 독립 슬롯.
 CAMERA_SLOTS: dict[str, FrameSlot] = {cam_id: FrameSlot() for cam_id in CAMERA_URLS}
+
+# ring buffer 크기 — 이벤트 발생 직전 N초치 추론 결과를 보관.
+# PUSH_EVERY_N_FRAMES=6, 30fps → 5 프레임/초. RING_BUFFER_SEC=10 → maxlen=50.
+RING_BUFFER_SEC = int(os.getenv("RING_BUFFER_SEC", "10"))
+_RING_MAXLEN = max(1, RING_BUFFER_SEC * 30 // PUSH_EVERY_N_FRAMES)
+
+# {cam_id: deque} — 카메라마다 독립 ring buffer. 꽉 차면 가장 오래된 프레임 자동 제거.
+CAMERA_RING_BUFFERS: dict[str, deque] = {
+    cam_id: deque(maxlen=_RING_MAXLEN) for cam_id in CAMERA_URLS
+}
+
+# ── 충돌 에피소드 감지 파라미터 ───────────────────────────────────────────
+#
+# [왜 ON/OFF 임계값을 따로 두나?]
+# 단일 임계값(예: 0.5)만 쓰면 risk 가 경계 근처(0.49 ↔ 0.51)를 오갈 때
+# "시작→종료→시작→종료"가 수십 번 반복된다 (chattering).
+# ON(0.6)은 높게, OFF(0.3)은 낮게 분리하면 → 한번 켜지면 확실히 낮아질 때만 꺼진다.
+#
+# [ring_buffer는 언제 저장하나?]
+# 에피소드가 끝날 때(risk < OFF 임계값) 한 번만 저장한다.
+# 이유: 끝날 때 저장하면 ring_buffer 안에 "충돌 직전 → 충돌 순간 → 충돌 후 잠깐"이
+# 모두 담긴다. 시작 시점에 저장하면 충돌 후 데이터가 빠진다.
+#
+# [merge_gap이란?]
+# risk 가 잠깐 낮아졌다가 5초 안에 다시 높아지면 같은 사고로 간주한다.
+# 예: 지게차가 충돌 직후 0.5초 멈췄다가 다시 접근 → 별개 사고가 아니라 동일 사고.
+# 5초가 지나고 나서 또 높아지면 → 새로운 사고 에피소드로 기록한다.
+#
+# 동작 흐름 예시 (기본값 기준):
+#   risk 0.0  →  에피소드 없음, ring_buffer 계속 롤링(최신 10초치 유지)
+#   risk 0.7  →  ON(0.6) 초과 → 에피소드 시작
+#   risk 0.55 →  OFF(0.3) 이상 → 에피소드 유지, 저장 안 함
+#   risk 0.2  →  OFF 미만 → 에피소드 종료 → ring_buffer(10초치) DB 저장
+#   3초 후 risk 0.7 →  merge_gap(5초) 이내 → 동일 사고로 간주, 새 에피소드 시작 안 함
+#   10초 후 risk 0.7 → merge_gap 초과 → 새 에피소드 시작, 다음 종료 시 또 저장
+ALERT_THRESHOLD_ON = float(os.getenv("ALERT_THRESHOLD_ON", "0.6"))
+ALERT_THRESHOLD_OFF = float(os.getenv("ALERT_THRESHOLD_OFF", "0.3"))
+EPISODE_MERGE_GAP_SEC = float(os.getenv("EPISODE_MERGE_GAP_SEC", "5.0"))
+
+
+@dataclass
+class EpisodeState:
+    """카메라 1대의 충돌 에피소드 상태.
+
+    is_active: 현재 충돌 에피소드가 진행 중인지 여부.
+    last_alert_ts: 마지막 alert 프레임의 unix 시각(초).
+        - 에피소드 진행 중에는 매 alert 프레임마다 갱신.
+        - 에피소드 종료 시 종료 시각으로 고정 → 다음 에피소드 시작 시 merge_gap 계산에 사용.
+    """
+
+    is_active: bool = False
+    last_alert_ts: float = 0.0
+
+
+# {cam_id: EpisodeState} — 카메라마다 독립 에피소드 추적.
+CAMERA_EPISODE_STATES: dict[str, EpisodeState] = {cam_id: EpisodeState() for cam_id in CAMERA_URLS}
 
 # DetectionFrame JSON 큐 — producer: rtsp_loop, consumer: backend_pusher.
 # bounded → 가득 차면 put_nowait 가 QueueFull 발생 → producer 가 drop 결정.
@@ -331,7 +388,7 @@ async def backend_pusher() -> None:
             await asyncio.sleep(RECONNECT_DELAY)
 
 
-async def rtsp_loop(url: str, slot: FrameSlot) -> None:
+async def rtsp_loop(url: str, slot: FrameSlot, ring_buf: deque, episode: EpisodeState) -> None:
     """RTSP 스트림에 연결해서 프레임을 계속 읽어 frame_slot 에 저장.
 
     동작:
@@ -380,6 +437,75 @@ async def rtsp_loop(url: str, slot: FrameSlot) -> None:
                 # Phase 3 에서 _build_dummy_detection_frame → 실제 YOLO+DeepSORT 결과로 교체.
                 if frame_count % PUSH_EVERY_N_FRAMES == 0:
                     detection_frame = _build_dummy_detection_frame(frame_count)
+
+                    # ── ring_buf 에 이번 프레임 스냅샷 추가 ──────────────────
+                    # ring_buf 는 deque(maxlen=N). 꽉 차면 가장 오래된 항목 자동 제거.
+                    # 항상 최신 N초치만 유지 → 사고 발생 시 "방금 전까지" 데이터가 여기에 있음.
+                    ring_buf.append(
+                        {
+                            "frame_id": detection_frame.frame_id,
+                            "timestamp": detection_frame.timestamp,
+                            "tracks": [
+                                {
+                                    "track_id": t.track_id,
+                                    "class_name": t.class_name,
+                                    "bbox": t.bbox.model_dump() if t.bbox else None,
+                                    "risk": t.risk,
+                                    "vx": t.direction.vx if t.direction else None,
+                                    "vy": t.direction.vy if t.direction else None,
+                                }
+                                for t in detection_frame.tracks
+                            ],
+                        }
+                    )
+
+                    # ── Hysteresis + Merge Gap 상태 머신 ─────────────────────
+                    # max_risk: 이번 프레임 alerts 중 가장 높은 위험도.
+                    # alerts 가 없으면 0.0 (안전한 상태).
+                    max_risk = max((a.risk for a in detection_frame.alerts), default=0.0)
+                    now = time.time()
+                    ring_buffer_payload: list | None = None
+
+                    if episode.is_active:
+                        # 에피소드 진행 중
+                        if max_risk >= ALERT_THRESHOLD_OFF:
+                            # 아직 위험 → 에피소드 계속 유지. last_alert_ts 갱신.
+                            episode.last_alert_ts = now
+                        else:
+                            # risk 가 OFF 임계값 아래로 떨어짐 → 에피소드 종료.
+                            # ring_buf 에는 이미 "직전 N초 + 충돌 + 지금" 이 담겨 있음 → 통째로 저장.
+                            ring_buffer_payload = list(ring_buf)
+                            episode.is_active = False
+                            episode.last_alert_ts = now  # 종료 시각 기록 (merge_gap 기준점)
+                            logger.info(
+                                "[cam] 충돌 에피소드 종료 → ring_buffer %d frames 저장 예약",
+                                len(ring_buffer_payload),
+                            )
+                    else:
+                        # 에피소드 비활성 상태
+                        if max_risk >= ALERT_THRESHOLD_ON:
+                            gap = now - episode.last_alert_ts
+                            # 처음 에피소드이거나 merge_gap 이상 지났으면 → 새 에피소드 시작.
+                            # merge_gap 이내(= 방금 끝난 에피소드의 여진)이면 → 무시.
+                            if episode.last_alert_ts == 0.0 or gap >= EPISODE_MERGE_GAP_SEC:
+                                episode.is_active = True
+                                logger.info(
+                                    "[cam] 새 충돌 에피소드 시작 (이전 종료 후 %.1fs 경과)", gap
+                                )
+                            else:
+                                logger.debug(
+                                    "[cam] merge_gap 이내 재발 (%.1fs < %.1fs) — 동일 충돌로 간주",
+                                    gap,
+                                    EPISODE_MERGE_GAP_SEC,
+                                )
+
+                    # ring_buffer_payload 가 있으면 DetectionFrame 에 첨부.
+                    # backend 가 이 필드를 보고 DB 에 저장한다.
+                    if ring_buffer_payload is not None:
+                        detection_frame = detection_frame.model_copy(
+                            update={"ring_buffer": ring_buffer_payload}
+                        )
+
                     # exclude_none=True — frontend 의 'risk?: number' optional 타입과 정합.
                     payload = detection_frame.model_dump_json(exclude_none=True)
                     try:
@@ -446,7 +572,12 @@ async def lifespan(_app: FastAPI):
         for cam_id, url in CAMERA_URLS.items():
             tasks.append(
                 asyncio.create_task(
-                    rtsp_loop(url, CAMERA_SLOTS[cam_id]),
+                    rtsp_loop(
+                        url,
+                        CAMERA_SLOTS[cam_id],
+                        CAMERA_RING_BUFFERS[cam_id],
+                        CAMERA_EPISODE_STATES[cam_id],
+                    ),
                     name=f"rtsp_loop_{cam_id}",
                 )
             )

@@ -28,7 +28,6 @@ export interface EventItem {
   level: RiskLevel
   reason: string | null
   ttc_seconds: number | null
-  image_url: string | null
   tracks_snapshot: TrackSnapshot[] | null
 }
 

@@ -1,7 +1,15 @@
 # 06. 충돌 이벤트 자동 레이블링 + 사전 버퍼 캡처 파이프라인
 
-> 상태: 아이디어 수준 — 백엔드 walking skeleton 완료 후 구현 예정.
-> 작성: 2026-05-12 (Jun)
+> 상태: **부분 구현 완료** (2026-05-15)
+> - ✅ Ring Buffer 구현 (`inference/server.py` — `CAMERA_RING_BUFFERS`, `EpisodeState`)
+> - ✅ Hysteresis + Episode Merging 적용 (ON=0.6 / OFF=0.3 / merge_gap=5s)
+> - ✅ DB 저장 (`collision_events.ring_buffer` JSONB, 에피소드 종료 시 1회 저장)
+> - 🔲 사후 자동 레이블링 (충돌/지나침/부딪힘 판별) — 미착수
+> - 🔲 before/after 별도 클립 테이블 — 현재 단일 ring_buffer JSONB로 단순화
+> - 🔲 MinIO 영상 클립 저장 — 결정 보류 (NVR이 영상 저장 담당)
+>
+> 설계 결정 상세: [docs/adr/0003-ring-buffer-hysteresis-episode.md](../adr/0003-ring-buffer-hysteresis-episode.md)
+> 작성: 2026-05-12 (Jun) / 업데이트: 2026-05-15
 
 ---
 
@@ -75,25 +83,31 @@ collision_event_frames           -- 클립에 속한 프레임별 데이터 (bef
 
 ---
 
-## 구현 순서 (백엔드 완료 후)
+## 구현 순서
 
-- [ ] `inference/server.py` 에 ring buffer 추가 (최근 N초 프레임 유지)
-- [ ] risk >= threshold 감지 시 before 버퍼 + after M초 캡처 로직
-- [ ] 속도 벡터 계산 (`vx`, `vy`) — 이전 프레임 위치와의 차분
-- [ ] 선형 TTC 계산 함수
-- [ ] 사후 레이블링 로직 (IoU + speed 분석)
-- [ ] `collision_event_clips`, `collision_event_frames` DB 테이블 추가 (Alembic 마이그레이션)
-- [ ] `/api/events/{clip_id}` — 이벤트 클립 조회 API
-- [ ] MinIO 클립 영상 저장 연결 (MinIO PR 이후)
-- [ ] 프론트엔드: 이벤트 타임라인 UI + 레이블 표시
+- [x] `inference/server.py` 에 ring buffer 추가 (최근 N초 프레임 유지) — **완료 2026-05-15**
+- [x] Hysteresis ON/OFF 임계값 + Episode Merging 상태 머신 — **완료 2026-05-15**
+- [x] DB 저장: `collision_events.ring_buffer` JSONB (에피소드 종료 시 1회) — **완료 2026-05-15**
+- [ ] 속도 벡터 계산 (`vx`, `vy`) — 현재 dummy frame 에서는 hardcode, Phase 3 YOLO 연결 후 구현
+- [ ] 선형 TTC 계산 함수 — dummy frame 에 간이 버전 있음, 실제 추론과 통합 필요
+- [ ] 사후 레이블링 로직 (IoU + speed 분석) — 미착수
+- [ ] 프론트엔드: 이벤트 상세 페이지에서 ring_buffer 타임라인 재생 UI
+- [ ] `/api/events/{id}/ring-buffer` — ring_buffer 별도 조회 API (GET /events 응답이 너무 크면)
 
-### 메모리 관리 검토 항목 (ring buffer 구현 시 함께)
+### 원래 계획과 달라진 점 (2026-05-15 업데이트)
 
-- [ ] ring buffer 최대 크기 상한 설정 — 5초 × 30fps × 프레임당 데이터 크기 추산 후 결정
-- [ ] 이벤트 클립 캡처 중 다른 이벤트 동시 발생 시 버퍼 공유/분리 정책
+| 원래 계획 | 실제 구현 | 이유 |
+|-----------|-----------|------|
+| `collision_event_clips` + `collision_event_frames` 별도 테이블 | `collision_events.ring_buffer` JSONB 컬럼 | MVP 단계에서 스키마 복잡도 줄임. 데이터 양(~250KB/이벤트)이 JSONB로 충분 |
+| MinIO 영상 클립 저장 | 미구현, 결정 보류 | NVR이 영상 저장 담당. `image_url` 필드 자체를 제거. |
+| after M초 캡처 (충돌 후 데이터) | ring_buf 롤링 — 에피소드 종료 시점 스냅샷 | 에피소드 종료 시점 ring_buf에는 충돌 직후 데이터가 자연스럽게 포함됨 |
+
+### 메모리 관리 현황
+
+- [x] ring buffer 크기 상한: `RING_BUFFER_SEC=10` (환경변수), 약 50프레임 × ~5KB = 250KB/카메라
+- [x] 카메라별 독립 deque — `CAMERA_RING_BUFFERS[cam_id]` per-camera 분리
 - [ ] 장시간 운영 시 누수 확인 — `tracemalloc` 또는 컨테이너 RSS 모니터링
 - [ ] `detection_queue` maxsize 튜닝 — 현재 50개 고정, 처리 속도 대비 적정값 재검토
-- [ ] 캡처 완료된 클립 데이터를 DB/MinIO 저장 후 즉시 메모리에서 해제하는 명시적 cleanup
 
 ---
 

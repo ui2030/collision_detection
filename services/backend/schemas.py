@@ -272,6 +272,11 @@ class DetectionFrame(BaseModel):
     timestamp: int = Field(..., description="unix epoch milliseconds (절대 시각)")
     tracks: list[Track] = Field(default_factory=list)
     alerts: list[CollisionAlert] = Field(default_factory=list)
+    ring_buffer: list[dict] | None = Field(
+        default=None,
+        description="충돌 알림 발생 시에만 채워지는 직전 N초 추론 결과 스냅샷 배열. "
+        "각 원소: {frame_id, timestamp, tracks:[{track_id, class_name, bbox, risk, vx, vy}]}",
+    )
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -381,8 +386,8 @@ class EventItem(BaseModel):
     level: RiskLevel  # risk 에서 파생된 위험 단계
     reason: str | None  # 위험 판단 사유. 없으면 None.
     ttc_seconds: float | None  # 예상 충돌까지 남은 초. 없으면 None.
-    image_url: str | None  # 이벤트 캡처 이미지 URL (MinIO 연결 후 채워짐).
     tracks_snapshot: list[dict] | None = None  # 경고 시점 트랙 bbox/speed 스냅샷.
+    ring_buffer: list[dict] | None = None  # 이벤트 직전 N초 추론 결과 스냅샷 배열.
 
 
 class EventsResponse(BaseModel):

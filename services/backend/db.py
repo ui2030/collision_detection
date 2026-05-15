@@ -4,7 +4,7 @@ File: services/backend/db.py
 
 backend 서비스의 PostgreSQL 연결과 저장 헬퍼.
 
-이번 walking skeleton PR 에서는 SQLAlchemy async engine, ORM 모델, startup 테이블 생성,
+이번 walking skeleton PR 에서는 SQLAㅂlchemy async engine, ORM 모델, startup 테이블 생성,
 DetectionFrame JSON 에서 alert row 를 저장하는 작은 헬퍼를 이 파일 하나에 둔다.
 이유: repo 의 pre-commit 5-file limit 안에서 "backend 로 들어온 alert 가 PostgreSQL 에
 저장된다" 는 흐름을 한 번 증명하기 위함.
@@ -75,10 +75,13 @@ class CollisionEvent(Base):
     reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
     ttc_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     predicted_point: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     # 경고 발생 시점 관련 트랙들의 bbox/speed 스냅샷.
     # 형식: [{"track_id": 1, "class_name": "forklift", "bbox": {...}, "vx": 1.2, "vy": -0.5}, ...]
     tracks_snapshot: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True)
+
+    # 이벤트 발생 직전 N초간의 추론 결과 스냅샷 배열 (inference ring buffer flush).
+    # 각 원소: {frame_id, timestamp, tracks: [{track_id, class_name, bbox, risk, vx, vy}]}
+    ring_buffer: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True)
 
     def __repr__(self) -> str:
         """로그 / 디버깅에서 보기 좋은 문자열 표현."""
@@ -96,7 +99,12 @@ async def init_db() -> None:
         await conn.run_sync(Base.metadata.create_all)
         # create_all 은 새 테이블만 만든다. 기존 테이블에 컬럼 추가는 Alembic 없이 이렇게 처리.
         await conn.execute(
-            text("ALTER TABLE collision_events " "ADD COLUMN IF NOT EXISTS tracks_snapshot JSONB")
+            text("ALTER TABLE collision_events ADD COLUMN IF NOT EXISTS tracks_snapshot JSONB")
+        )
+        # image_url 제거 결정 (2026-05-15) — NVR이 영상 저장 담당, 별도 이미지 저장 불필요.
+        await conn.execute(text("ALTER TABLE collision_events DROP COLUMN IF EXISTS image_url"))
+        await conn.execute(
+            text("ALTER TABLE collision_events ADD COLUMN IF NOT EXISTS ring_buffer JSONB")
         )
     logger.info("DB initialized: %s", _safe_database_url(DATABASE_URL))
 
@@ -121,6 +129,11 @@ async def save_collision_events_from_frame(message: str) -> int:
     tracks_by_id: dict[int, dict] = {
         t["track_id"]: t for t in (frame.get("tracks") or []) if "track_id" in t
     }
+
+    # 에피소드 종료 시 inference 가 DetectionFrame.ring_buffer 에 담아 보낸다.
+    # 이번 프레임의 첫 번째 CollisionEvent 에만 한 번 붙인다 (중복 저장 방지).
+    frame_ring_buffer: list | None = frame.get("ring_buffer") or None
+    is_first_event = True
 
     events: list[CollisionEvent] = []
     for alert in alerts:
@@ -160,8 +173,10 @@ async def save_collision_events_from_frame(message: str) -> int:
                     ttc_seconds=alert.get("ttc_seconds"),
                     predicted_point=alert.get("predicted_point"),
                     tracks_snapshot=snapshot if snapshot else None,
+                    ring_buffer=frame_ring_buffer if is_first_event else None,
                 )
             )
+            is_first_event = False
         except (ValueError, TypeError) as e:
             logger.error("데이터 타입 변환 에러로 알럿 데이터 저장 스킵: %s", e)
             continue

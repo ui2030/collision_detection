@@ -12,8 +12,9 @@
 | CollisionEvent (이벤트 로그) | PostgreSQL `collision_events` | 비식별 | 90일 (기본) |
 | track_ids (JSONB 배열) | PostgreSQL JSONB | 비식별 — DeepSORT 임시 번호, 사람 식별 불가 | 이벤트와 동일 |
 | predicted_point (좌표) | PostgreSQL JSONB | 비식별 — 픽셀 좌표, 개인 특정 불가 | 이벤트와 동일 |
+| ring_buffer (추론 결과 스냅샷) | PostgreSQL JSONB | 비식별 — bbox 좌표·track_id만, 영상 없음 | 이벤트와 동일 |
 | CCTV 영상 (RTSP 스트림) | **미저장** — 실시간 스트림만 메모리 통과 | 잠재적 민감 | 저장 안 함 |
-| 캡처 이미지 (image_url) | 외부 스토리지 (MinIO 등, 미구현) | 민감 — 인물 포함 가능 | 이벤트와 동일 |
+| 캡처 이미지 | **미구현·미계획** — NVR이 영상 저장 담당, 별도 저장 불필요 결정 | — | — |
 
 **현재 저장되는 개인정보: 없음.**
 track_id는 DeepSORT가 세션마다 새로 할당하는 임시 번호이며, 특정 개인을 추적하는 데 사용할 수 없다.
@@ -100,7 +101,7 @@ WHERE created_at < '2026-03-01T00:00:00Z';
 
 ## 5. 향후 검토 항목
 
-- [ ] 캡처 이미지 저장 구현 시 MinIO TTL 정책 연동
 - [ ] 외부 공개 서비스 전환 시 JWT 인증 도입
 - [ ] 사고 발생 시 특정 이벤트 구간 보존(hold) 기능
 - [ ] DB 파티셔닝 (`created_at` 월별) — 이벤트 수 증가 시 삭제 성능 향상
+- [ ] ring_buffer JSONB 크기 모니터링 — 카메라 수·fps 증가 시 row당 수백 KB 예상, 별도 테이블 분리 검토
