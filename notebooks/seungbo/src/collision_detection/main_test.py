@@ -1,4 +1,5 @@
 import cv2
+from extrapolation import TrackHistory, draw_zones
 from ultralytics import YOLO
 
 
@@ -28,10 +29,16 @@ writer = cv2.VideoWriter(
 STRICT_CONF = 0.6  # 실선 표시 기준 (검증 문턱)
 confirmed_ids = set()  # 검증된 지게차/작업자 ID 화이트리스트
 
+# [외삽 zone] CV 베이스라인 — forklift 진행방향 1초/2초 reachable zone 표시
+track_history = TrackHistory(window=5)
+frame_idx = 0
+
 while cap.isOpened():
     success, frame = cap.read()
     if not success:
         break
+
+    frame_idx += 1
 
     # 3. 추적 수행 (vid_stride를 통해 AI 연산 부하 조절 가능)
     results = model.track(
@@ -56,6 +63,27 @@ while cap.isOpened():
         for box, obj_id, cls, conf in zip(boxes, ids, clss, confs, strict=False):
             x1, y1, x2, y2 = map(int, box)
             name = "Forklift" if cls == 0 else "Person"
+
+            # 위치 history 갱신 (속도 계산용 — 모든 객체)
+            cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+            track_history.update(obj_id, cx, cy, frame_idx)
+
+            # forklift이고 검증된 검출이면 진행방향 zone 그리기 (박스 그리기 전에)
+            if cls == 0 and conf >= STRICT_CONF:
+                vx, vy = track_history.get_velocity(obj_id)
+                draw_zones(
+                    frame,
+                    {
+                        "cx": cx,
+                        "cy": cy,
+                        "vx": vx,
+                        "vy": vy,
+                        "bbox_w": x2 - x1,
+                        "bbox_h": y2 - y1,
+                    },
+                    time_levels=(1.0, 2.0),
+                    fps=fps,
+                )
 
             # [진단 로직] 상태 판별
             is_confirmed = obj_id in confirmed_ids
