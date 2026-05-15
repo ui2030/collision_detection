@@ -30,7 +30,8 @@ STRICT_CONF = 0.6  # 실선 표시 기준 (검증 문턱)
 confirmed_ids = set()  # 검증된 지게차/작업자 ID 화이트리스트
 
 # [외삽 zone] CV 베이스라인 — forklift 진행방향 1초/2초 reachable zone 표시
-track_history = TrackHistory(window=5)
+# window=10: bbox jitter로 인한 vx 노이즈 흡수 (정지 forklift도 안정)
+track_history = TrackHistory(window=10)
 frame_idx = 0
 
 while cap.isOpened():

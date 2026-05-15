@@ -35,7 +35,8 @@ class TrackHistory:
     트래커는 (x, y)만 주고 속도는 안 줌 → 직접 계산.
     """
 
-    def __init__(self, window=5):
+    def __init__(self, window=10):
+        # window 10: 짧은 5보다 vx 노이즈 ↓ (bbox jitter 흡수)
         self.history = {}  # {obj_id: [(cx, cy, frame_idx), ...]}
         self.window = window
 
@@ -71,7 +72,8 @@ def draw_zones(frame, forklift_track, time_levels=(1.0, 2.0), fps=30, alpha=0.35
     v_mag = (vx**2 + vy**2) ** 0.5
 
     # 정지·저속 시 zone 의미 없음 — 건너뜀
-    if v_mag < 0.5:
+    # 임계 1.0 px/frame: window=10 smoothing 후 미세 jitter 흡수 (2.0은 너무 강함)
+    if v_mag < 1.0:
         return
 
     cx = forklift_track["cx"]
@@ -82,6 +84,10 @@ def draw_zones(frame, forklift_track, time_levels=(1.0, 2.0), fps=30, alpha=0.35
     # 진행방향 단위 벡터 + 측면 수직 벡터
     ux, uy = vx / v_mag, vy / v_mag
     nx, ny = -uy, ux
+
+    # 외삽 거리 cap — bbox 진행방향 길이의 5배 이내 (화면 밖 폭주 방지)
+    forklift_length = abs(ux) * bbox_w + abs(uy) * bbox_h
+    max_extrap = forklift_length * 5
 
     # 시작점: bbox 중심에서 진행방향으로 bbox 가장자리까지
     edge_dist = (abs(ux) * bbox_w + abs(uy) * bbox_h) / 2
@@ -103,8 +109,11 @@ def draw_zones(frame, forklift_track, time_levels=(1.0, 2.0), fps=30, alpha=0.35
     # 포함 관계 — 큰 t(노랑) 먼저 그리고, 작은 t(빨강) 위에 덮음
     # 각 zone은 [start, t 위치] 전체 사다리꼴
     for t in sorted(time_levels, reverse=True):
-        end_x = cx + vx * t * fps
-        end_y = cy + vy * t * fps
+        # t초 후 외삽 위치 + max_extrap 이내로 cap
+        extrap_dist = v_mag * t * fps
+        capped_dist = min(extrap_dist, max_extrap)
+        end_x = cx + ux * capped_dist
+        end_y = cy + uy * capped_dist
 
         # 구간 길이 0이면 skip (저속에서 발생 가능)
         seg_len = ((end_x - start_x) ** 2 + (end_y - start_y) ** 2) ** 0.5
