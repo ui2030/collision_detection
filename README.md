@@ -1,12 +1,123 @@
 # collision_detection
 
 > YOLO + DeepSORT 기반 지게차 충돌 위험 감지 (CV 팀 프로젝트).
-> 현재 Phase 2 완료 (PostgreSQL + REST API 13종 + React 대시보드 초안) — Phase 3 (실추론 연결) 대기 중.
+> 현재 Phase 2 완료 (PostgreSQL + REST API 13종 + React 대시보드) — Phase 3 (실추론 연결) 대기 중.
 
-**현재 Phase / 미결 항목**: [docs/STATUS.md](docs/STATUS.md)
-**시스템 구조 / 데이터 흐름**: [docs/architecture.md](docs/architecture.md)
-**로컬 Docker 첫 실행**: [docs/first-run.md](docs/first-run.md)
-**EC2 배포**: [docs/ec2-deploy.md](docs/ec2-deploy.md)
+---
+
+## 빠른 시작
+
+> 팀원은 여기부터 읽으세요. 로컬 실행 → 브라우저 확인까지 10분 안에 됩니다.
+
+### 개발 환경 (로컬, Docker)
+
+사전 준비: **Docker Desktop** 설치 · 실행 확인 (`docker --version`)
+
+```bash
+git clone https://github.com/leon4study/collision_detection
+cd collision_detection
+docker compose up --build
+```
+
+처음 빌드는 5~10분 소요. 이후 코드 수정 시 `--build` 없이 `docker compose up` 만 하면 됩니다.
+
+완료되면 아래 URL로 확인:
+
+| 항목 | URL |
+|------|-----|
+| 대시보드 (Vite dev) | http://localhost:5173 |
+| Swagger (API 문서) | http://localhost:8080/docs |
+| 카메라 스트림 | http://localhost:8000/stream.mjpg |
+| DB 직접 접속 | `localhost:5432` (user/pw: `collision`) |
+
+- 파일 저장 → 서버 자동 재시작 (hot-reload). 재빌드 불필요.
+- 더미 충돌 이벤트가 1초마다 DB에 자동 적재됨 (`USE_DUMMY_BROADCAST=true` 기본값).
+- DB 조회: `docker exec -it collision_detection-postgres-1 psql -U collision -d collision`
+
+**특정 서비스만 재빌드할 때:**
+
+```bash
+docker compose up --build backend    # backend만
+docker compose up --build inference  # inference만
+```
+
+**완전 초기화 (DB 포함):**
+
+```bash
+docker compose down -v   # 볼륨까지 삭제 → DB 초기화
+docker compose up --build
+```
+
+**포트 충돌 / 기타 오류** → [docs/first-run.md](docs/first-run.md) 트러블슈팅 섹션 참고
+
+---
+
+### 운영 환경 (EC2, prod)
+
+빌드 없이 Docker Hub 이미지를 pull해서 실행합니다.
+
+```bash
+# EC2 접속 후 — Compose 파일 한 번만 내려받기
+curl -O https://raw.githubusercontent.com/leon4study/collision_detection/main/docker-compose.prod.yml
+
+# 실행
+docker compose -f docker-compose.prod.yml up -d
+
+# 상태 확인
+docker compose -f docker-compose.prod.yml ps
+
+# 실시간 로그
+docker compose -f docker-compose.prod.yml logs -f
+```
+
+브라우저: `http://<EC2_IP>:8501`
+
+**이미지 최신 버전으로 업데이트:**
+
+```bash
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
+```
+
+EC2 설정 (Docker 설치, 보안그룹, Docker Hub push) → [docs/ec2-deploy.md](docs/ec2-deploy.md)
+
+---
+
+### 테스트 / 코드 검사
+
+Python 가상환경 활성화 후:
+
+```bash
+make test       # pytest (coverage 포함)
+make lint       # ruff + mypy 전체 검사
+make format     # black + ruff --fix 자동 수정
+```
+
+단일 테스트:
+
+```bash
+pytest tests/test_smoke.py::test_version
+```
+
+커밋 전 전체 pre-commit 검사:
+
+```bash
+pre-commit run --all-files
+```
+
+---
+
+**문서 바로가기**
+
+| 목적 | 파일 |
+|------|------|
+| 현재 Phase / 미결 항목 | [docs/STATUS.md](docs/STATUS.md) |
+| 시스템 구조 / 데이터 흐름 | [docs/architecture.md](docs/architecture.md) |
+| 로컬 Docker 상세 가이드 / 트러블슈팅 | [docs/first-run.md](docs/first-run.md) |
+| EC2 배포 상세 | [docs/ec2-deploy.md](docs/ec2-deploy.md) |
+| 데이터 보존 정책 | [docs/data-governance.md](docs/data-governance.md) |
+
+---
 
 ## Requirements
 
@@ -187,43 +298,21 @@ collision_detection/
 
 ### Docker로 전체 띄우기
 
-```bash
-# 처음 빌드 + 실행 (5개 컨테이너 모두)
-docker compose up --build
+→ 상단 **빠른 시작** 섹션 참고.
 
-# 코드 바꾼 뒤 재시작 (override.yml 덕분에 rebuild 불필요, 파일 저장하면 자동 반영)
-docker compose up
+### 로컬(Docker 없이) 특정 서비스만 실행
 
-# 특정 서비스만 재빌드
-docker compose up --build inference
-```
-
-띄운 후 확인 URL:
-
-| 서비스 | URL |
-|--------|-----|
-| 프론트엔드 대시보드 | `http://localhost:8501` |
-| 백엔드 API 문서 (Swagger) | `http://localhost:8080/docs` |
-| 추론 서버 MJPEG 스트림 | `http://localhost:8000/stream.mjpg` |
-| PostgreSQL (DBeaver 등) | `localhost:5432` (user/pw: collision) |
-
-dev 환경에서는 `docker-compose.override.yml` 이 자동 적용되어 `src/` 와 `services/*/` 를 컨테이너 안으로 bind-mount합니다. 파일 저장 → 서버 자동 재시작.
-
-### 로컬(Docker 없이) 개발 시
+Docker 없이 서비스 하나만 띄울 때 (Python 환경 셋업 완료 후):
 
 ```bash
-# 백엔드 서버만 띄울 때
-cd services/backend
-uvicorn main:app --reload --port 8080
+# 백엔드만
+cd services/backend && uvicorn main:app --reload --port 8080
 
-# 프론트엔드만 띄울 때 (React + Vite dev server)
-cd services/frontend
-npm install        # 처음 한 번만
-npm run dev        # http://localhost:5173 (기본 Vite 포트)
+# 프론트엔드만 (Node 필요)
+cd services/frontend && npm install && npm run dev   # http://localhost:5173
 
-# 추론 서버만 띄울 때
-cd services/inference
-uvicorn server:app --reload --port 8000
+# 추론 서버만
+cd services/inference && uvicorn server:app --reload --port 8000
 ```
 
 ---

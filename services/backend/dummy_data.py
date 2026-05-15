@@ -59,6 +59,7 @@ from __future__ import annotations
 import math
 import random
 import time
+import uuid
 
 from schemas import (
     BBox,
@@ -79,9 +80,10 @@ DUMMY_CLASS_NAMES = ["person", "forklift", "forklift", "person", "forklift"]
 BBOX_MIN_SIZE = 40.0
 BBOX_MAX_SIZE = 110.0
 
-# 프레임당 이동 속도 범위 (px/frame). 천천히 움직여야 시각적으로 잘 보임.
-SPEED_MIN = 0.3
-SPEED_MAX = 1.5
+# 프레임당 이동 속도 범위 (px/frame). 1초 1프레임이므로 값 = 초당 이동 px.
+# 너무 느리면 화면에서 안 움직이는 것처럼 보이고, 두 트랙이 수렴하는 데 수십 분 걸림.
+SPEED_MIN = 8.0
+SPEED_MAX = 20.0
 
 # predicted_path 점 개수 + 각 점의 frame_offset.
 # 5 점 × 6 프레임 간격 = 30 프레임 (30fps 기준 1 초) 미래까지 예측.
@@ -90,6 +92,14 @@ PREDICTED_PATH_FRAME_STEP = 6
 
 # 두 트랙의 bbox 중심거리가 이 값 이하이면 CollisionAlert 후보 (px).
 COLLISION_DISTANCE_THRESHOLD = 200.0
+
+# 에피소드 hysteresis 임계값 — inference/server.py 의 값과 동일하게 맞춤.
+# ON: alert risk 가 이 값 이상이면 에피소드 시작.
+# OFF: alert risk 가 이 값 미만으로 떨어지면 에피소드 종료.
+# MERGE_GAP: 이전 에피소드 종료 후 이 시간(초) 안에 다시 ON 되면 같은 에피소드로 합산.
+_EPISODE_THRESHOLD_ON = 0.6
+_EPISODE_THRESHOLD_OFF = 0.3
+_EPISODE_MERGE_GAP_SEC = 5.0
 
 
 class DummyFrameGenerator:
@@ -121,15 +131,19 @@ class DummyFrameGenerator:
         self._rng = random.Random(seed)
         self._tracks: list[_TrackState] = [self._spawn_track() for _ in range(num_tracks)]
 
+        # 에피소드 상태 — inference 의 EpisodeState 와 동일한 역할.
+        self._episode_active: bool = False
+        self._episode_id: str = ""
+        self._last_alert_ts: float = 0.0
+
     def next_frame(self) -> DetectionFrame:
         """다음 프레임 생성. 모든 트랙 위치 갱신 + alerts 평가 + DetectionFrame 반환."""
         self._frame_id += 1
 
-        # 1. 모든 트랙 1 스텝 이동, 화면 밖이면 재생성.
-        for i, t in enumerate(self._tracks):
+        # 1. 모든 트랙 1 스텝 이동, 화면 밖이면 반대편 끝에서 재진입.
+        for t in self._tracks:
             t.step()
-            if self._is_out_of_bounds(t):
-                self._tracks[i] = self._spawn_track()
+            self._wrap_around(t)
 
         # 2. risk 부여 — 두 트랙이 가까우면 둘 다 risk 상승.
         self._update_risks()
@@ -137,15 +151,54 @@ class DummyFrameGenerator:
         # 3. CollisionAlert 생성 — 가까운 쌍 발견 시.
         alerts = self._compute_alerts()
 
-        # 4. Pydantic 모델로 변환.
+        # 4. 에피소드 상태 갱신 → episode_id 결정.
+        episode_id = self._update_episode(alerts)
+
+        # 5. Pydantic 모델로 변환.
         return DetectionFrame(
             frame_id=self._frame_id,
             timestamp=int(time.time() * 1000),  # unix epoch ms
             tracks=[t.to_model(rng=self._rng) for t in self._tracks],
             alerts=alerts,
+            episode_id=episode_id,
         )
 
     # ── 내부 헬퍼 ──────────────────────────────────────────────────────
+
+    def _update_episode(self, alerts: list[CollisionAlert]) -> str | None:
+        """alerts 의 최대 risk 를 보고 에피소드 시작/유지/종료를 결정.
+
+        반환값: 이번 프레임에 DetectionFrame 에 실을 episode_id.
+                에피소드가 없으면 None.
+
+        inference/server.py 의 hysteresis 로직과 동일한 구조.
+        """
+        max_risk = max((a.risk for a in alerts), default=0.0)
+        now = time.time()
+
+        if self._episode_active:
+            if max_risk >= _EPISODE_THRESHOLD_OFF:
+                # 에피소드 유지 — 마지막 alert 시각 갱신.
+                self._last_alert_ts = now
+                return self._episode_id
+            else:
+                # risk 가 OFF 임계값 아래로 내려감 → 에피소드 종료.
+                # 종료 프레임에도 episode_id 를 붙여서 backend 가 DB 에 저장.
+                ending_id = self._episode_id
+                self._episode_active = False
+                self._last_alert_ts = now
+                self._episode_id = ""
+                return ending_id
+        else:
+            if max_risk >= _EPISODE_THRESHOLD_ON:
+                gap = now - self._last_alert_ts
+                if self._last_alert_ts == 0.0 or gap >= _EPISODE_MERGE_GAP_SEC:
+                    # 새 에피소드 시작.
+                    self._episode_active = True
+                    self._episode_id = str(uuid.uuid4())
+                    return self._episode_id
+                # merge_gap 이내 재발 → 같은 사건의 여진으로 보고 무시.
+            return None
 
     def _spawn_track(self) -> _TrackState:
         """랜덤 위치 / 크기 / 속도로 새 트랙 생성."""
@@ -171,9 +224,20 @@ class DummyFrameGenerator:
             confidence=self._rng.uniform(0.7, 0.99),
         )
 
-    def _is_out_of_bounds(self, t: _TrackState) -> bool:
-        """박스 전체가 화면 밖으로 나갔는지 — 일부 걸쳐있으면 False."""
-        return t.x + t.width < 0 or t.y + t.height < 0 or t.x > self._video_w or t.y > self._video_h
+    def _wrap_around(self, t: _TrackState) -> None:
+        """화면 밖으로 나간 트랙을 반대편 끝에서 재진입시킨다.
+
+        순간이동(랜덤 재생성) 대신 wrap-around 를 쓰면 트랙이 연속적으로 움직이는
+        것처럼 보이고, 두 트랙이 교차하는 빈도도 예측 가능해진다.
+        """
+        if t.x + t.width < 0:
+            t.x = float(self._video_w)
+        elif t.x > self._video_w:
+            t.x = -t.width
+        if t.y + t.height < 0:
+            t.y = float(self._video_h)
+        elif t.y > self._video_h:
+            t.y = -t.height
 
     def _update_risks(self) -> None:
         """모든 트랙 쌍 거리 기반으로 risk 갱신.
