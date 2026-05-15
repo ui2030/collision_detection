@@ -335,6 +335,7 @@ async def get_events(
             ttc_seconds=row.ttc_seconds,
             tracks_snapshot=row.tracks_snapshot,
             ring_buffer=row.ring_buffer,
+            episode_id=row.episode_id,
         )
         for row in rows
     ]

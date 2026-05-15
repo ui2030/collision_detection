@@ -83,6 +83,11 @@ class CollisionEvent(Base):
     # 각 원소: {frame_id, timestamp, tracks: [{track_id, class_name, bbox, risk, vx, vy}]}
     ring_buffer: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True)
 
+    # 충돌 에피소드 ID (UUID4, 36자). inference 가 에피소드 시작 시 생성해서
+    # 종료 전까지 매 프레임에 포함. 같은 에피소드의 모든 DB 행이 동일한 값을 가짐
+    # → GROUP BY episode_id 로 "사건 단위" 집계 가능.
+    episode_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
     def __repr__(self) -> str:
         """로그 / 디버깅에서 보기 좋은 문자열 표현."""
         return (
@@ -105,6 +110,9 @@ async def init_db() -> None:
         await conn.execute(text("ALTER TABLE collision_events DROP COLUMN IF EXISTS image_url"))
         await conn.execute(
             text("ALTER TABLE collision_events ADD COLUMN IF NOT EXISTS ring_buffer JSONB")
+        )
+        await conn.execute(
+            text("ALTER TABLE collision_events ADD COLUMN IF NOT EXISTS episode_id VARCHAR(36)")
         )
     logger.info("DB initialized: %s", _safe_database_url(DATABASE_URL))
 
@@ -131,8 +139,10 @@ async def save_collision_events_from_frame(message: str) -> int:
     }
 
     # 에피소드 종료 시 inference 가 DetectionFrame.ring_buffer 에 담아 보낸다.
-    # 이번 프레임의 첫 번째 CollisionEvent 에만 한 번 붙인다 (중복 저장 방지).
+    # ring_buffer 는 이번 프레임의 첫 번째 CollisionEvent 에만 한 번 붙인다 (중복 저장 방지).
     frame_ring_buffer: list | None = frame.get("ring_buffer") or None
+    # episode_id 는 에피소드가 활성 중인 모든 프레임에 포함되며, 모든 alert 행에 동일하게 복사.
+    frame_episode_id: str | None = frame.get("episode_id") or None
     is_first_event = True
 
     events: list[CollisionEvent] = []
@@ -174,6 +184,7 @@ async def save_collision_events_from_frame(message: str) -> int:
                     predicted_point=alert.get("predicted_point"),
                     tracks_snapshot=snapshot if snapshot else None,
                     ring_buffer=frame_ring_buffer if is_first_event else None,
+                    episode_id=frame_episode_id,
                 )
             )
             is_first_event = False

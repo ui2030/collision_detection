@@ -29,6 +29,8 @@ export interface EventItem {
   reason: string | null
   ttc_seconds: number | null
   tracks_snapshot: TrackSnapshot[] | null
+  ring_buffer: Record<string, unknown>[] | null
+  episode_id: string | null  // 같은 충돌 에피소드의 모든 행이 동일한 UUID 공유
 }
 
 export interface EventsResponse {

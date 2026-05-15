@@ -88,10 +88,11 @@ import logging
 import math
 import os
 import time
+import uuid
 from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
 import websockets
@@ -245,10 +246,15 @@ class EpisodeState:
     last_alert_ts: 마지막 alert 프레임의 unix 시각(초).
         - 에피소드 진행 중에는 매 alert 프레임마다 갱신.
         - 에피소드 종료 시 종료 시각으로 고정 → 다음 에피소드 시작 시 merge_gap 계산에 사용.
+    episode_id: 현재(또는 직전) 에피소드의 UUID.
+        - 에피소드 시작 시 새 UUID 생성 → 종료 직후 프레임까지 같은 ID 사용.
+        - 에피소드에 속하는 모든 CollisionEvent 가 같은 ID → DB 에서 GROUP BY 가능.
+        - 에피소드가 없을 때는 빈 문자열.
     """
 
     is_active: bool = False
     last_alert_ts: float = 0.0
+    episode_id: str = field(default_factory=str)
 
 
 # {cam_id: EpisodeState} — 카메라마다 독립 에피소드 추적.
@@ -465,6 +471,7 @@ async def rtsp_loop(url: str, slot: FrameSlot, ring_buf: deque, episode: Episode
                     max_risk = max((a.risk for a in detection_frame.alerts), default=0.0)
                     now = time.time()
                     ring_buffer_payload: list | None = None
+                    episode_ending = False  # 이번 프레임이 에피소드 종료 프레임인지
 
                     if episode.is_active:
                         # 에피소드 진행 중
@@ -477,8 +484,10 @@ async def rtsp_loop(url: str, slot: FrameSlot, ring_buf: deque, episode: Episode
                             ring_buffer_payload = list(ring_buf)
                             episode.is_active = False
                             episode.last_alert_ts = now  # 종료 시각 기록 (merge_gap 기준점)
+                            episode_ending = True
                             logger.info(
-                                "[cam] 충돌 에피소드 종료 → ring_buffer %d frames 저장 예약",
+                                "[cam] 충돌 에피소드 종료 (id=%s) → ring_buffer %d frames 저장 예약",
+                                episode.episode_id,
                                 len(ring_buffer_payload),
                             )
                     else:
@@ -489,8 +498,11 @@ async def rtsp_loop(url: str, slot: FrameSlot, ring_buf: deque, episode: Episode
                             # merge_gap 이내(= 방금 끝난 에피소드의 여진)이면 → 무시.
                             if episode.last_alert_ts == 0.0 or gap >= EPISODE_MERGE_GAP_SEC:
                                 episode.is_active = True
+                                episode.episode_id = str(uuid.uuid4())
                                 logger.info(
-                                    "[cam] 새 충돌 에피소드 시작 (이전 종료 후 %.1fs 경과)", gap
+                                    "[cam] 새 충돌 에피소드 시작 (id=%s, 이전 종료 후 %.1fs 경과)",
+                                    episode.episode_id,
+                                    gap,
                                 )
                             else:
                                 logger.debug(
@@ -499,12 +511,20 @@ async def rtsp_loop(url: str, slot: FrameSlot, ring_buf: deque, episode: Episode
                                     EPISODE_MERGE_GAP_SEC,
                                 )
 
-                    # ring_buffer_payload 가 있으면 DetectionFrame 에 첨부.
-                    # backend 가 이 필드를 보고 DB 에 저장한다.
+                    # DetectionFrame 에 첨부할 필드 조합.
+                    # - episode 활성 중이거나 종료 프레임: episode_id 포함 → 같은 사고 row들이 DB에서 묶임.
+                    # - 에피소드 종료 프레임: ring_buffer 도 함께 첨부.
+                    update_fields: dict = {}
+                    if episode.is_active or episode_ending:
+                        update_fields["episode_id"] = episode.episode_id
                     if ring_buffer_payload is not None:
-                        detection_frame = detection_frame.model_copy(
-                            update={"ring_buffer": ring_buffer_payload}
-                        )
+                        update_fields["ring_buffer"] = ring_buffer_payload
+                    if update_fields:
+                        detection_frame = detection_frame.model_copy(update=update_fields)
+
+                    # 에피소드 종료 후 episode_id 초기화 (다음 에피소드와 혼용 방지).
+                    if episode_ending:
+                        episode.episode_id = ""
 
                     # exclude_none=True — frontend 의 'risk?: number' optional 타입과 정합.
                     payload = detection_frame.model_dump_json(exclude_none=True)
