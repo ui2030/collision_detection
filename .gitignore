@@ -56,11 +56,15 @@ mlruns/
 *.pkl
 *.onnx
 
-# --- Env ------------------------------------------------------------
+# --- Env & Secrets ---------------------------------------------------
 .env
 .env.*
 !.env.example
 !.env.ci.example
+# SSH 키 — 절대 커밋 금지
+*.pem
+*.key
+*.p12
 
 # === Claude Code ===
 .claude/*
@@ -72,11 +76,17 @@ mlruns/
 # Portfolio workspace (별도 레포, 이 프로젝트 폴더 안에 넣을 때 ignore)
 jun_portfolio/
 
+# 로컬 임시/개인 파일
+# Google Drive for Desktop 임시 폴더
+.tmp.driveupload/
+checklist.md
+context-notes.md
 
 data/image/
 data/video/
 HANDOFF.md
-local/          # 개인 메모 / 프롬프트 템플릿 (추적 안 함)
+# 개인 메모 / 프롬프트 템플릿 (추적 안 함)
+local/
 
 
 # --- CI -------------------------------------------------------------

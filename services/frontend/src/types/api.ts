@@ -5,11 +5,19 @@
 // Python float/int → TypeScript number
 // Python str | None → TypeScript string | null
 
-export type RiskLevel = '주의' | '위험' | '치명'
+export type RiskLevel = '주의' | '경고' | '위험'
 export type ZoneRiskLevel = '정상' | '주의' | '위험' | '긴급'
 export type CameraStatus = 'online' | 'offline'
 
 // ── GET /events ──────────────────────────────────────────────────────────────
+
+export interface TrackSnapshot {
+  track_id: number
+  class_name: string | null
+  bbox: { x: number; y: number; width: number; height: number } | null
+  vx: number | null
+  vy: number | null
+}
 
 export interface EventItem {
   id: number
@@ -21,6 +29,7 @@ export interface EventItem {
   reason: string | null
   ttc_seconds: number | null
   image_url: string | null
+  tracks_snapshot: TrackSnapshot[] | null
 }
 
 export interface EventsResponse {
@@ -34,8 +43,8 @@ export interface EventsResponse {
 
 export interface LevelCounts {
   주의: number
+  경고: number
   위험: number
-  치명: number
 }
 
 export interface StatsSummaryResponse {

@@ -87,7 +87,6 @@ import asyncio
 import logging
 import math
 import os
-import random
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -98,20 +97,12 @@ import websockets
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from schemas import BBox, DetectionFrame, Direction, Track
+from schemas import BBox, CollisionAlert, DetectionFrame, Direction, PredictedPoint, Track
 from websockets.exceptions import ConnectionClosed
 
 logger = logging.getLogger(__name__)
 
 # ── 설정 ──────────────────────────────────────────────────────────────────
-
-# RTSP 입력 소스. mock-camera 컨테이너의 mediamtx 가 노출하는 가짜 스트림.
-# 실제 운영에선 환경변수로 받아서 다중 카메라 / IP 카메라 URL 지원 예정.
-RTSP_URL = os.getenv("RTSP_URL", "rtsp://mock-camera:8554/test-cam")
-
-# 두 번째 RTSP 소스 (test3.mp4 기반). 다중 카메라 루프 구현 시 사용.
-# Phase 3 TODO: rtsp_loop 를 카메라별로 병렬 실행 → 다중 스트림 동시 처리.
-RTSP_URL_2 = os.getenv("RTSP_URL_2", "rtsp://mock-camera:8554/test-cam2")
 
 # 연결 실패 시 재시도 간격 (초). 너무 짧으면 reconnect 폭주, 너무 길면 복구 지연.
 RECONNECT_DELAY = 3
@@ -184,8 +175,27 @@ class FrameSlot:
     version: int = 0  # 매 프레임마다 +1. consumer 가 새 프레임 감지에 사용.
 
 
-# 모듈 전역 단일 인스턴스 — rtsp_loop 와 모든 mjpeg_generator 가 공유.
-frame_slot = FrameSlot()
+def _load_camera_urls() -> dict[str, str]:
+    """환경변수에서 카메라 RTSP URL 목록을 읽어 {cam_id: url} dict 반환.
+
+    우선순위:
+    1. RTSP_URLS=url1,url2,...  (쉼표 구분, 카메라 N개)
+    2. RTSP_URL                 (단일 URL, 하위 호환)
+    3. 기본값                    (mediamtx 기본 주소)
+    """
+    raw = os.getenv("RTSP_URLS", "").strip()
+    if raw:
+        urls = [u.strip() for u in raw.split(",") if u.strip()]
+        return {str(i + 1): url for i, url in enumerate(urls)}
+    default = os.getenv("RTSP_URL", "rtsp://mock-camera:8554/test-cam")
+    return {"1": default}
+
+
+# {cam_id: RTSP URL} — 컨테이너 시작 시 한 번 읽음.
+CAMERA_URLS: dict[str, str] = _load_camera_urls()
+
+# {cam_id: FrameSlot} — 카메라마다 독립 슬롯.
+CAMERA_SLOTS: dict[str, FrameSlot] = {cam_id: FrameSlot() for cam_id in CAMERA_URLS}
 
 # DetectionFrame JSON 큐 — producer: rtsp_loop, consumer: backend_pusher.
 # bounded → 가득 차면 put_nowait 가 QueueFull 발생 → producer 가 drop 결정.
@@ -200,46 +210,77 @@ detection_queue: asyncio.Queue[str] = asyncio.Queue(maxsize=DETECTION_QUEUE_MAXS
 def _build_dummy_detection_frame(frame_id: int) -> DetectionFrame:
     """frame_id 를 받아 시각적으로 움직이는 dummy DetectionFrame 생성.
 
-    실 YOLO 통합 (Phase 3) 전 검증용 — 박스 1개가 화면 좌→우로 순환 이동 + 위아래 흔들림.
-    backend 통과해서 frontend 의 SVG 박스가 실제로 움직이면 inference→backend→frontend
-    파이프라인이 살아있다는 신호.
+    트랙 2개가 서로 반대 방향으로 천천히 이동하다 중앙 부근에서 만나면
+    CollisionAlert 를 발생시킨다. backend 파이프라인 전체(inference→backend→DB→frontend)
+    를 검증하기 위한 더미 데이터.
 
-    risk:
-        30% 확률로 0.1~0.9 random 값. 70% 는 None — 임계값 미만 정상 상태 시뮬레이션.
-
-    tracks 가 1개 뿐인 이유:
-        검증 목적이라 단순함이 우선. 충돌 alert 없이 박스 하나로 충분.
-        Phase 3 에서 진짜 YOLO 가 여러 track + alert 도 생성.
+    cycle 600 frame = PUSH_EVERY_N_FRAMES(6) 기준 약 20 초. 느리게 설정해 시각적으로
+    박스 이동이 잘 보이도록 했다.
     """
-    # cycle 200 frame = 30fps 기준 약 6.6 초. 너무 빠르면 보이지도 않고, 너무 느리면 지루.
-    cycle = frame_id % 200
-    cx = int((cycle / 200) * DUMMY_VIDEO_WIDTH)
-    # sin 으로 위아래 ±50px — 직선 이동이면 너무 단조로움.
-    cy = DUMMY_VIDEO_HEIGHT // 2 + int(50 * math.sin(frame_id / 20))
-    half = 30
+    # cycle 600 = 30fps 기준 20 초. 한 바퀴 도는 데 20 초.
+    cycle = frame_id % 600
+
+    # track 1: 좌→우 이동
+    cx1 = int((cycle / 600) * DUMMY_VIDEO_WIDTH)
+    cy1 = DUMMY_VIDEO_HEIGHT // 3 + int(30 * math.sin(frame_id / 60))
+    vx1 = DUMMY_VIDEO_WIDTH / 600
+
+    # track 2: 우→좌 이동 (역방향)
+    cx2 = DUMMY_VIDEO_WIDTH - cx1
+    cy2 = (DUMMY_VIDEO_HEIGHT * 2) // 3 + int(30 * math.sin(frame_id / 60 + math.pi))
+    vx2 = -vx1
+
+    half = 35
+
+    t1 = Track(
+        track_id=1,
+        class_name="forklift",
+        bbox=BBox(
+            x=float(cx1 - half), y=float(cy1 - half), width=float(half * 2), height=float(half * 2)
+        ),
+        direction=Direction(vx=round(vx1, 2), vy=round(0.5 * math.cos(frame_id / 60), 2)),
+        confidence=0.91,
+        risk=None,
+        predicted_path=[],
+    )
+    t2 = Track(
+        track_id=2,
+        class_name="person",
+        bbox=BBox(
+            x=float(cx2 - half), y=float(cy2 - half), width=float(half * 2), height=float(half * 2)
+        ),
+        direction=Direction(vx=round(vx2, 2), vy=round(-0.5 * math.cos(frame_id / 60), 2)),
+        confidence=0.89,
+        risk=None,
+        predicted_path=[],
+    )
+
+    # 두 트랙 중심 거리 기반 근접 경고
+    dist = math.hypot(cx1 - cx2, cy1 - cy2)
+    threshold = 250.0
+    alerts: list[CollisionAlert] = []
+    if dist < threshold:
+        pair_risk = round(1.0 - dist / threshold, 3)
+        ttc = round(dist / max(abs(vx1) + abs(vx2), 0.1), 1)
+        alerts.append(
+            CollisionAlert(
+                track_ids=(1, 2),
+                risk=pair_risk,
+                reason="proximity",
+                ttc_seconds=ttc if ttc < 30 else None,
+                predicted_point=PredictedPoint(
+                    x=round((cx1 + cx2) / 2, 1),
+                    y=round((cy1 + cy2) / 2, 1),
+                    frame_offset=max(1, int(ttc)),
+                ),
+            )
+        )
+
     return DetectionFrame(
         frame_id=frame_id,
         timestamp=int(time.time() * 1000),
-        tracks=[
-            Track(
-                track_id=1,
-                class_name="forklift",
-                bbox=BBox(
-                    x=float(cx - half),
-                    y=float(cy - half),
-                    width=float(half * 2),
-                    height=float(half * 2),
-                ),
-                direction=Direction(
-                    vx=DUMMY_VIDEO_WIDTH / 200,  # cycle 당 한 바퀴
-                    vy=2.5 * math.cos(frame_id / 20),
-                ),
-                confidence=0.92,
-                risk=round(random.uniform(0.1, 0.9), 3) if random.random() < 0.3 else None,
-                predicted_path=[],
-            ),
-        ],
-        alerts=[],
+        tracks=[t1, t2],
+        alerts=alerts,
     )
 
 
@@ -290,7 +331,7 @@ async def backend_pusher() -> None:
             await asyncio.sleep(RECONNECT_DELAY)
 
 
-async def rtsp_loop() -> None:
+async def rtsp_loop(url: str, slot: FrameSlot) -> None:
     """RTSP 스트림에 연결해서 프레임을 계속 읽어 frame_slot 에 저장.
 
     동작:
@@ -314,26 +355,26 @@ async def rtsp_loop() -> None:
     """
     frame_count = 0
     while True:
-        cap = cv2.VideoCapture(RTSP_URL)
+        cap = cv2.VideoCapture(url)
         if not cap.isOpened():
-            logger.warning("[cam] connect failed — retry in %ds: %s", RECONNECT_DELAY, RTSP_URL)
+            logger.warning("[cam] connect failed — retry in %ds: %s", RECONNECT_DELAY, url)
             await asyncio.sleep(RECONNECT_DELAY)
             continue
 
-        logger.info("rtsp_loop connected: %s", RTSP_URL)
+        print(f"[cam] RTSP 연결 성공: {url}")
         try:
             while True:
                 ret, frame = cap.read()
                 if not ret:
-                    logger.warning("[cam] frame read failed — reconnecting: %s", RTSP_URL)
+                    logger.warning("[cam] frame read failed — reconnecting: %s", url)
                     break
                 frame_count += 1
 
                 # JPEG 인코딩 — 원본 numpy array 보다 ~10배 작아져서 네트워크 송출에 유리.
                 ok, jpg = cv2.imencode(".jpg", frame)
                 if ok:
-                    frame_slot.jpeg = jpg.tobytes()
-                    frame_slot.version += 1
+                    slot.jpeg = jpg.tobytes()
+                    slot.version += 1
 
                 # 매 N 프레임마다 DetectionFrame 만들어서 backend 로 push (PUSH_EVERY_N_FRAMES).
                 # Phase 3 에서 _build_dummy_detection_frame → 실제 YOLO+DeepSORT 결과로 교체.
@@ -357,7 +398,7 @@ async def rtsp_loop() -> None:
         await asyncio.sleep(RECONNECT_DELAY)
 
 
-async def mjpeg_generator() -> AsyncIterator[bytes]:
+async def mjpeg_generator(slot: FrameSlot) -> AsyncIterator[bytes]:
     """MJPEG (multipart/x-mixed-replace) 응답 본문 생성기.
 
     동작:
@@ -383,9 +424,9 @@ async def mjpeg_generator() -> AsyncIterator[bytes]:
     last_seen = -1
     interval = 1.0 / STREAM_POLL_HZ
     while True:
-        if frame_slot.version != last_seen and frame_slot.jpeg is not None:
-            last_seen = frame_slot.version
-            yield (b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + frame_slot.jpeg + b"\r\n")
+        if slot.version != last_seen and slot.jpeg is not None:
+            last_seen = slot.version
+            yield (b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + slot.jpeg + b"\r\n")
         await asyncio.sleep(interval)
 
 
@@ -394,7 +435,7 @@ async def mjpeg_generator() -> AsyncIterator[bytes]:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """앱 시작 시 설정에 맞는 백그라운드 task 시작, 종료 시 graceful cancel.
+    """앱 시작 시 백그라운드 task 시작, 종료 시 graceful cancel.
 
     기본값은 기존 동작과 동일하게 RTSP loop와 backend push loop를 모두 실행한다.
     Jenkins 기본 CI에서는 환경변수로 두 loop를 끄고 실제 FastAPI 서버 기동만 검증한다.
@@ -402,9 +443,16 @@ async def lifespan(_app: FastAPI):
     tasks: list[asyncio.Task] = []
 
     if ENABLE_RTSP_LOOP:
-        # RTSP 입력 수집 시작.
-        tasks.append(asyncio.create_task(rtsp_loop(), name="rtsp_loop"))
-        logger.info("rtsp_loop started")
+        for cam_id, url in CAMERA_URLS.items():
+            tasks.append(
+                asyncio.create_task(
+                    rtsp_loop(url, CAMERA_SLOTS[cam_id]),
+                    name=f"rtsp_loop_{cam_id}",
+                )
+            )
+        logger.info(
+            "rtsp_loop started for %d camera(s): %s", len(CAMERA_URLS), list(CAMERA_URLS.keys())
+        )
     else:
         logger.info("rtsp_loop skipped by ENABLE_RTSP_LOOP=false")
 
@@ -454,15 +502,42 @@ def health() -> dict:
 
 @app.get("/stream.mjpg")
 def stream_mjpg() -> StreamingResponse:
-    """MJPEG 라이브 스트림. 브라우저에서 직접 <img src="..."> 로 재생.
+    """하위 호환용 단일 스트림 엔드포인트 (카메라 1번 고정).
 
-    동작 확인:
-        - http://localhost:8000/stream.mjpg → 브라우저가 자동으로 multipart 해석
-        - <img src="http://localhost:8000/stream.mjpg" /> 도 가능
-        - HTML5 <video> 는 MJPEG 직접 지원 안 함 → <img> 만.
+    /stream/1.mjpg 와 동일. 기존 nginx.conf / 프론트엔드 코드가 이 URL 을 사용할 때
+    깨지지 않도록 유지. 신규 코드는 /stream/{cam_id}.mjpg 를 직접 사용 권장.
     """
+    from fastapi import HTTPException
+
+    slot = CAMERA_SLOTS.get("1")
+    if slot is None:
+        raise HTTPException(status_code=503, detail="카메라 준비 중")
     return StreamingResponse(
-        mjpeg_generator(),
+        mjpeg_generator(slot),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+    )
+
+
+@app.get("/stream/{cam_id}.mjpg")
+def stream_cam(cam_id: str) -> StreamingResponse:
+    """카메라 별 MJPEG 라이브 스트림.
+
+    cam_id: CAMERA_URLS 의 키와 일치 ("1", "2", "3", ...).
+            카메라 수에 따라 자동 생성 — env var RTSP_URLS 로 결정.
+
+    존재하지 않는 cam_id 는 404 반환.
+    브라우저에서 <img src="/stream/2.mjpg"> 로 바로 재생 가능.
+    """
+    slot = CAMERA_SLOTS.get(cam_id)
+    if slot is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(
+            status_code=404,
+            detail=f"Camera '{cam_id}' not found. Available: {list(CAMERA_SLOTS.keys())}",
+        )
+    return StreamingResponse(
+        mjpeg_generator(slot),
         media_type="multipart/x-mixed-replace; boundary=frame",
     )
 

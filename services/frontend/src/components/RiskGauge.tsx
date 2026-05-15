@@ -30,8 +30,8 @@ function riskColor(pct: number): string {
 }
 
 function riskLabel(pct: number): string {
-  if (pct >= 80) return '치명'
-  if (pct >= 60) return '위험'
+  if (pct >= 80) return '위험'
+  if (pct >= 60) return '경고'
   if (pct >= 30) return '주의'
   return '정상'
 }

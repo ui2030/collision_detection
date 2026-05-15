@@ -357,13 +357,13 @@ class VideoResultResponse(BaseModel):
 # ════════════════════════════════════════════════════════════════════════════
 # 위험도(risk) 를 3단계 레이블로 변환하는 기준:
 #   주의 (caution)   : 0.3 이상 0.6 미만
-#   위험 (danger)    : 0.6 이상 0.8 미만
-#   치명 (critical)  : 0.8 이상
+#   경고 (warning)   : 0.6 이상 0.8 미만
+#   위험 (danger)    : 0.8 이상
 #
 # 이 기준은 main.py 의 RISK_THRESHOLDS 상수와 동기화돼야 한다.
 # 바꿀 일 생기면 두 곳 함께 수정.
 
-RiskLevel = Literal["주의", "위험", "치명"]
+RiskLevel = Literal["주의", "경고", "위험"]
 
 
 class EventItem(BaseModel):
@@ -382,6 +382,7 @@ class EventItem(BaseModel):
     reason: str | None  # 위험 판단 사유. 없으면 None.
     ttc_seconds: float | None  # 예상 충돌까지 남은 초. 없으면 None.
     image_url: str | None  # 이벤트 캡처 이미지 URL (MinIO 연결 후 채워짐).
+    tracks_snapshot: list[dict] | None = None  # 경고 시점 트랙 bbox/speed 스냅샷.
 
 
 class EventsResponse(BaseModel):
@@ -397,8 +398,8 @@ class LevelCounts(BaseModel):
     """위험 단계별 건수."""
 
     주의: int
+    경고: int
     위험: int
-    치명: int
 
 
 class StatsSummaryResponse(BaseModel):

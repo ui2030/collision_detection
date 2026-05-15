@@ -22,7 +22,7 @@ export function KpiCards({ latestFrame }: KpiCardsProps) {
     ? Math.round(Math.max(...latestFrame.alerts.map(a => a.risk)) * 100)
     : 0
 
-  const highRisk = data ? data.by_level.위험 + data.by_level.치명 : null
+  const highRisk = data ? data.by_level.경고 + data.by_level.위험 : null
 
   return (
     <div className="kpi-cards">
@@ -37,7 +37,7 @@ export function KpiCards({ latestFrame }: KpiCardsProps) {
         loading={loading && !data}
       />
       <KpiCard
-        label="고위험 (위험+치명)"
+        label="고위험 (경고+위험)"
         value={highRisk != null ? `${highRisk}건` : '—'}
         accent={highRisk != null && highRisk > 0 ? 'danger' : 'normal'}
         loading={loading && !data}

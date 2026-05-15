@@ -21,8 +21,8 @@ function formatTime(iso: string): string {
 }
 
 const LEVEL_CLASS: Record<RiskLevel, string> = {
-  치명: 'level--critical',
-  위험: 'level--danger',
+  위험: 'level--critical',
+  경고: 'level--danger',
   주의: 'level--warn',
 }
 

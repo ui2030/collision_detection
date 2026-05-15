@@ -76,6 +76,9 @@ class CollisionEvent(Base):
     ttc_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     predicted_point: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # 경고 발생 시점 관련 트랙들의 bbox/speed 스냅샷.
+    # 형식: [{"track_id": 1, "class_name": "forklift", "bbox": {...}, "vx": 1.2, "vy": -0.5}, ...]
+    tracks_snapshot: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True)
 
     def __repr__(self) -> str:
         """로그 / 디버깅에서 보기 좋은 문자열 표현."""
@@ -86,13 +89,15 @@ class CollisionEvent(Base):
 
 
 async def init_db() -> None:
-    """DB 테이블이 없으면 생성.
+    """DB 테이블이 없으면 생성. 기존 테이블엔 누락 컬럼만 추가."""
+    from sqlalchemy import text
 
-    현재는 테이블 1개짜리 skeleton 이라 create_all 로 시작해도 충분하다.
-    컬럼 변경이 생기는 순간 Alembic 마이그레이션으로 전환해야 한다.
-    """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # create_all 은 새 테이블만 만든다. 기존 테이블에 컬럼 추가는 Alembic 없이 이렇게 처리.
+        await conn.execute(
+            text("ALTER TABLE collision_events " "ADD COLUMN IF NOT EXISTS tracks_snapshot JSONB")
+        )
     logger.info("DB initialized: %s", _safe_database_url(DATABASE_URL))
 
 
@@ -112,6 +117,11 @@ async def save_collision_events_from_frame(message: str) -> int:
     if not alerts:
         return 0
 
+    # track_id → track 정보 맵 (bbox/speed 스냅샷 추출용)
+    tracks_by_id: dict[int, dict] = {
+        t["track_id"]: t for t in (frame.get("tracks") or []) if "track_id" in t
+    }
+
     events: list[CollisionEvent] = []
     for alert in alerts:
         track_ids = list(alert.get("track_ids") or [])
@@ -119,13 +129,26 @@ async def save_collision_events_from_frame(message: str) -> int:
             logger.warning("유효하지 않은 track_ids 스킵: %s", track_ids)
             continue
 
-        # 🚨 현업의 방어적 프로그래밍 포인트: alert["risk"] 대신 alert.get()과 예외처리 사용
-        # 데이터에 risk 값이 누락되어 있어도 서버가 터지지 않도록 보호합니다.
         try:
             risk_value = alert.get("risk")
             if risk_value is None:
                 logger.warning("alert 내부에 'risk' 점수가 누락되어 스킵합니다.")
                 continue
+
+            # 경고 관련 트랙의 bbox + 속도 스냅샷 저장
+            snapshot = []
+            for tid in track_ids:
+                t = tracks_by_id.get(tid)
+                if t:
+                    snapshot.append(
+                        {
+                            "track_id": tid,
+                            "class_name": t.get("class_name"),
+                            "bbox": t.get("bbox"),
+                            "vx": (t.get("direction") or {}).get("vx"),
+                            "vy": (t.get("direction") or {}).get("vy"),
+                        }
+                    )
 
             events.append(
                 CollisionEvent(
@@ -136,6 +159,7 @@ async def save_collision_events_from_frame(message: str) -> int:
                     reason=alert.get("reason"),
                     ttc_seconds=alert.get("ttc_seconds"),
                     predicted_point=alert.get("predicted_point"),
+                    tracks_snapshot=snapshot if snapshot else None,
                 )
             )
         except (ValueError, TypeError) as e:

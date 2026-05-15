@@ -172,16 +172,16 @@ USE_DUMMY_BROADCAST = os.getenv("USE_DUMMY_BROADCAST", "true").strip().lower() =
 # schemas.py 의 RiskLevel Literal 과 동기화. 바꿀 때 두 곳 함께 수정.
 RISK_THRESHOLDS: dict[str, tuple[float, float]] = {
     "주의": (0.3, 0.6),
-    "위험": (0.6, 0.8),
-    "치명": (0.8, 1.01),  # 1.01 은 risk=1.0 을 포함하기 위한 상한
+    "경고": (0.6, 0.8),
+    "위험": (0.8, 1.01),  # 1.01 은 risk=1.0 을 포함하기 위한 상한
 }
 
 
 def _risk_to_level(risk: float) -> str:
     if risk >= 0.8:
-        return "치명"
-    if risk >= 0.6:
         return "위험"
+    if risk >= 0.6:
+        return "경고"
     return "주의"
 
 
@@ -299,14 +299,14 @@ async def get_events(
     session: SessionDep,  # Annotated DI — argument default 에 Depends() 쓰는 것보다 lint-safe
     limit: int = Query(20, ge=1, le=100, description="페이지당 건수 (최대 100)"),
     offset: int = Query(0, ge=0, description="건너뛸 건수"),
-    level: str | None = Query(None, description="위험 단계 필터: 주의 | 위험 | 치명"),
+    level: str | None = Query(None, description="위험 단계 필터: 주의 | 경고 | 위험"),
 ) -> EventsResponse:
     """충돌 이벤트 목록 — 최신순 정렬, 페이지네이션.
 
     level 파라미터로 위험 단계 필터링 가능:
       ?level=주의  → risk 0.3 ~ 0.6 미만
-      ?level=위험  → risk 0.6 ~ 0.8 미만
-      ?level=치명  → risk 0.8 이상
+      ?level=경고  → risk 0.6 ~ 0.8 미만
+      ?level=위험  → risk 0.8 이상
       (파라미터 없음) → 전체
 
     응답의 total 은 필터 조건 포함 전체 건수 — 프론트 페이지네이션에서 총 페이지 수 계산용.
@@ -334,6 +334,7 @@ async def get_events(
             reason=row.reason,
             ttc_seconds=row.ttc_seconds,
             image_url=row.image_url,
+            tracks_snapshot=row.tracks_snapshot,
         )
         for row in rows
     ]
@@ -347,7 +348,7 @@ async def get_stats_summary(
     """오늘(UTC 자정 이후) 이벤트 집계 — 대시보드 KPI 카드용.
 
     today_total : 오늘 발생한 전체 이벤트 수.
-    by_level    : 위험 단계별 건수 (주의 / 위험 / 치명).
+    by_level    : 위험 단계별 건수 (주의 / 경고 / 위험).
     latest_risk : 가장 최근 이벤트의 risk 값. 이벤트가 없으면 null.
 
     오늘 기준은 서버 UTC 자정. 타임존 처리:

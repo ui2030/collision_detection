@@ -73,15 +73,15 @@ from schemas import (
 # 운영 데이터 도입 전 시각적 시연 용도라 적당히 잡음.
 
 # 자주 등장하는 클래스 — YOLO COCO 클래스 중 흔한 것 + 우리 도메인 후보.
-DUMMY_CLASS_NAMES = ["person", "car", "forklift", "bicycle", "truck"]
+DUMMY_CLASS_NAMES = ["person", "forklift", "forklift", "person", "forklift"]
 
 # 박스 크기 범위 (픽셀). 너무 크면 화면 가득, 너무 작으면 안 보임.
 BBOX_MIN_SIZE = 40.0
-BBOX_MAX_SIZE = 120.0
+BBOX_MAX_SIZE = 110.0
 
-# 프레임당 이동 속도 범위 (px/frame). 너무 크면 박스가 화면 밖으로 튕김.
-SPEED_MIN = 0.5
-SPEED_MAX = 4.0
+# 프레임당 이동 속도 범위 (px/frame). 천천히 움직여야 시각적으로 잘 보임.
+SPEED_MIN = 0.3
+SPEED_MAX = 1.5
 
 # predicted_path 점 개수 + 각 점의 frame_offset.
 # 5 점 × 6 프레임 간격 = 30 프레임 (30fps 기준 1 초) 미래까지 예측.

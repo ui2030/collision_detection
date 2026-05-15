@@ -1,0 +1,37 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# inference 경량 이미지 — EC2 테스트 / Phase 3 이전 단계용.
+#
+# 정규 Dockerfile 과의 차이:
+#   제외: torch, ultralytics, deep-sort-realtime  (~2.5GB)
+#   포함: fastapi, uvicorn, opencv-headless, numpy (~300MB)
+#
+# Phase 3 (실제 YOLO 추론) 구현 전까지는 이 이미지로 RTSP → WS 파이프라인 테스트.
+# Phase 3 진입 시 정규 Dockerfile 로 교체.
+# ─────────────────────────────────────────────────────────────────────────────
+
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+COPY pyproject.toml README.md ./
+COPY src/ ./src/
+
+# ML deps(torch/ultralytics/deep-sort) 제외 — 현재 server.py 에서 미사용.
+RUN pip install --upgrade pip \
+    && pip install \
+        "fastapi>=0.110" \
+        "uvicorn[standard]>=0.27" \
+        "opencv-python-headless>=4.9" \
+        "numpy>=1.26" \
+        "websockets>=12.0" \
+    && pip install -e "." --no-deps
+
+COPY services/inference/ ./svc/
+
+EXPOSE 8000
+WORKDIR /app/svc
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]

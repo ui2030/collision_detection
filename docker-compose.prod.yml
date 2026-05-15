@@ -1,0 +1,72 @@
+# 운영/EC2 배포 전용 Compose 파일.
+# docker-compose.override.yml (dev 전용) 없이 단독으로 동작.
+# 모든 이미지는 Docker Hub에서 pull — 빌드 불필요.
+#
+# 사용법:
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# 이미지 업데이트 시:
+#   docker compose -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.prod.yml up -d
+
+services:
+  mock-camera:
+    image: leo4study/collision-mock-camera:latest
+    networks:
+      - cd-net
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: collision
+      POSTGRES_PASSWORD: collision
+      POSTGRES_DB: collision
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U collision -d collision"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - cd-net
+
+  inference:
+    image: leo4study/collision-inference:slim
+    environment:
+      - BACKEND_WS_URL=ws://backend:8080/internal/ingest
+      - RTSP_URLS=rtsp://mock-camera:8554/test-cam,rtsp://mock-camera:8554/test-cam2
+    depends_on:
+      - mock-camera
+    networks:
+      - cd-net
+
+  backend:
+    image: leo4study/collision-backend:latest
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://collision:collision@postgres:5432/collision
+      - INFERENCE_URL=http://inference:8000
+      - USE_DUMMY_BROADCAST=false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      inference:
+        condition: service_started
+    networks:
+      - cd-net
+
+  frontend:
+    image: leo4study/collision-frontend:latest
+    ports:
+      - "8501:80"
+    depends_on:
+      - backend
+    networks:
+      - cd-net
+
+networks:
+  cd-net:
+    driver: bridge
+
+volumes:
+  pg_data:

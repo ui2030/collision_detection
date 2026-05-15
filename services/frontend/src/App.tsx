@@ -1,30 +1,20 @@
-// 대시보드 최상위 컴포넌트.
+// 대시보드 최상위 컴포넌트 — 최종 도안 기준 레이아웃.
 //
-// 레이아웃 (PDF 디자인 기준):
-//   헤더: 로고 + KPI 카드 4개 + 시계 + WS 상태
-//   좌측: 알림 이력 리스트
-//   중앙: 실시간 CCTV + DetectionOverlay
-//   우측: 원형 위험 게이지 (WebSocket 실시간)
-//   하단 좌: 위험 구역 현황 (HeatmapView)
-//   하단 중: 시간대별 막대차트 + 위험 유형 도넛차트
-//   하단 우: 위험도 추세 라인차트 + 카메라 그리드
-//   푸터: 최근 알림 상세
+// 비율 (화면 크기 무관하게 퍼센테이지로 고정):
+//   가로: 좌 15% | 중 57% | 우 28%
+//   세로: 헤더 52px | 메인 나머지 (상 58% 영상 | 하 42% 하단)
+//   하단: 트렌드 45% | 최근알림 35% | 빠른대응 20%
 
 import { useEffect, useState } from 'react'
 import './App.css'
 import { useDetectionStream } from './hooks/useDetectionStream'
-import { VideoView } from './components/VideoView'
-import { KpiCards } from './components/KpiCards'
-import { AlertsList } from './components/AlertsList'
-import { RiskGauge } from './components/RiskGauge'
-import { HeatmapView } from './components/HeatmapView'
-import { HourlyChart } from './components/HourlyChart'
-import { RiskTypeChart } from './components/RiskTypeChart'
-import { RiskTrendChart } from './components/RiskTrendChart'
-import { CameraGrid } from './components/CameraGrid'
-import { ZonesTable } from './components/ZonesTable'
+import { CameraListPanel } from './components/CameraListPanel'
+import { VideoPanel } from './components/VideoPanel'
+import { KpiPanel } from './components/KpiPanel'
+import { DualTrendChart } from './components/DualTrendChart'
+import { RecentAlertsList } from './components/RecentAlertsList'
+import { QuickActions } from './components/QuickActions'
 
-const STREAM_SRC = '/stream.mjpg'
 const VIDEO_WIDTH = 1280
 const VIDEO_HEIGHT = 720
 
@@ -39,91 +29,70 @@ function useClockTick() {
 
 export default function App() {
   const { latestFrame, connected } = useDetectionStream()
+  const [selectedCam, setSelectedCam] = useState<string>('cam-01')
   const now = useClockTick()
 
-  const topAlert = latestFrame && latestFrame.alerts.length > 0
-    ? latestFrame.alerts.reduce((a, b) => a.risk > b.risk ? a : b)
+  // "cam-01" → "1", "cam-02" → "2" — inference 스트림 URL 에서 쓰는 cam_id 는 숫자만.
+  const camIdx = selectedCam.replace(/^cam-0*/, '') || '1'
+  const streamUrl = `/stream/${camIdx}.mjpg`
+
+  const hasAlert = (latestFrame?.alerts?.length ?? 0) > 0
+  const maxRisk = latestFrame && latestFrame.alerts.length > 0
+    ? Math.max(...latestFrame.alerts.map(a => a.risk))
     : null
 
+  const dateStr = now.toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' })
+  const timeStr = now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+
   return (
-    <div className="dashboard">
-      {/* ── 헤더 ──────────────────────────────────────────────── */}
-      <header className="dashboard__header">
-        <span className="header__logo">⚡ 지게차 충돌 위험 관제</span>
-        <div className="header__kpi">
-          <KpiCards latestFrame={latestFrame} />
+    <div className="app">
+      <header className="app-header">
+        <div className="app-header__left">
+          <span className="app-header__shield">🛡</span>
+          <span className="app-header__title">지게차 충돌 방지 모니터링 시스템</span>
         </div>
-        <div className="ws-indicator">
-          <span className={`ws-indicator__dot ${connected ? 'ws-indicator__dot--connected' : ''}`} />
-          {connected ? 'LIVE' : '연결 끊김'}
+        <div className="app-header__right">
+          <span className="app-header__datetime">{dateStr} {timeStr}</span>
+          <button className="app-header__icon-btn" title="알림">🔔</button>
+          <button className="app-header__mode-btn">☽ 야간 모드</button>
+          <button className="app-header__user-btn">👤 운영자 ▾</button>
         </div>
-        <span className="header__time">
-          {now.toLocaleTimeString('ko-KR')}
-        </span>
       </header>
 
-      {/* ── 메인 그리드 ───────────────────────────────────────── */}
-      <main className="dashboard__main">
-        {/* 좌측: 알림 이력 */}
-        <div className="panel panel--left">
-          <AlertsList />
-        </div>
+      <div className="app-body">
+        <aside className="app-sidebar">
+          <CameraListPanel selectedCam={selectedCam} onSelect={setSelectedCam} />
+        </aside>
 
-        {/* 중앙: CCTV */}
-        <div className="panel panel--center">
-          <div className="cctv-panel__video">
-            <VideoView
-              src={STREAM_SRC}
-              isStream
+        <div className="app-center">
+          <div className="app-video-area">
+            <VideoPanel
               videoWidth={VIDEO_WIDTH}
               videoHeight={VIDEO_HEIGHT}
-              tracks={latestFrame?.tracks ?? []}
+              latestFrame={latestFrame}
+              connected={connected}
+              hasAlert={hasAlert}
+              selectedCam={selectedCam}
+              streamUrl={streamUrl}
             />
+          </div>
+          <div className="app-bottom">
+            <div className="app-bottom__trend">
+              <DualTrendChart />
+            </div>
+            <div className="app-bottom__alerts">
+              <RecentAlertsList />
+            </div>
+            <div className="app-bottom__actions">
+              <QuickActions />
+            </div>
           </div>
         </div>
 
-        {/* 우측: 충돌 위험 게이지 */}
-        <div className="panel panel--right">
-          <RiskGauge latestFrame={latestFrame} />
-        </div>
-
-        {/* 하단 좌: 구역 히트맵 */}
-        <div className="panel panel--bottom-left">
-          <HeatmapView />
-        </div>
-
-        {/* 하단 중: 막대 + 도넛 차트 */}
-        <div className="panel panel--bottom-center">
-          <HourlyChart />
-          <RiskTypeChart />
-        </div>
-
-        {/* 하단 우: 라인 차트 + 카메라 그리드 + 구역 테이블 */}
-        <div className="panel panel--bottom-right">
-          <RiskTrendChart />
-          <CameraGrid />
-          <ZonesTable />
-        </div>
-      </main>
-
-      {/* ── 푸터 상태바 ──────────────────────────────────────── */}
-      <footer className="dashboard__footer">
-        {latestFrame ? (
-          <>
-            <span>프레임 #{latestFrame.frame_id}</span>
-            <span>{latestFrame.tracks.length}개 객체 추적 중</span>
-          </>
-        ) : (
-          <span>스트림 대기 중...</span>
-        )}
-        {topAlert && (
-          <span className="footer__alert">
-            ⚠ F-{topAlert.track_ids[0]} ↔ P-{topAlert.track_ids[1]}
-            &nbsp;위험도 {Math.round(topAlert.risk * 100)}%
-            {topAlert.ttc_seconds != null && ` · TTC ${topAlert.ttc_seconds.toFixed(1)}s`}
-          </span>
-        )}
-      </footer>
+        <aside className="app-kpi-panel">
+          <KpiPanel maxRisk={maxRisk} />
+        </aside>
+      </div>
     </div>
   )
 }

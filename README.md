@@ -1,9 +1,12 @@
 # collision_detection
 
-> YOLO + DeepSORT 기반 충돌 위험 감지 (CV 팀 프로젝트).
+> YOLO + DeepSORT 기반 지게차 충돌 위험 감지 (CV 팀 프로젝트).
+> 현재 Phase 2 완료 (PostgreSQL + REST API 13종 + React 대시보드 초안) — Phase 3 (실추론 연결) 대기 중.
 
-**현재 상태 / Phase / 미결 항목**: [docs/STATUS.md](docs/STATUS.md)
-**Docker 한 줄로 바로 띄우기**: [docs/first-run.md](docs/first-run.md)
+**현재 Phase / 미결 항목**: [docs/STATUS.md](docs/STATUS.md)
+**시스템 구조 / 데이터 흐름**: [docs/architecture.md](docs/architecture.md)
+**로컬 Docker 첫 실행**: [docs/first-run.md](docs/first-run.md)
+**EC2 배포**: [docs/ec2-deploy.md](docs/ec2-deploy.md)
 
 ## Requirements
 
@@ -139,22 +142,32 @@ collision_detection/
 │   └── cli.py                 커맨드라인 도구
 │
 ├── services/                  ← 각 컨테이너의 진입점 (서비스별 코드)
-│   ├── backend/               FastAPI 백엔드 (API, WebSocket)
+│   ├── backend/               FastAPI 백엔드 (REST 13종 + WebSocket 브로커)
 │   │   ├── main.py            서버 진입점
+│   │   ├── streaming.py       WS /internal/ingest 수신 + /ws/detect broadcast
+│   │   ├── db.py              ORM 모델 + PostgreSQL 초기화
+│   │   ├── governance.py      이벤트 보존 기간 정책
 │   │   ├── schemas.py         요청/응답 Pydantic 모델
 │   │   └── Dockerfile         pip install -e ".[app]"
-│   ├── inference/             추론 서버 (YOLO + DeepSORT)
-│   │   ├── server.py          서버 진입점
+│   ├── inference/             추론 서버 (현재 더미 트랙, Phase 3에서 YOLO+DeepSORT 연결)
+│   │   ├── server.py          RTSP 루프 + MJPEG 스트리밍 + backend push
 │   │   └── Dockerfile         pip install -e ".[inference]"
 │   └── frontend/              React 대시보드 (Vite + TypeScript)
 │       ├── package.json       npm 의존성 + 스크립트 (dev / build / preview)
-│       ├── vite.config.ts     Vite 빌드 설정
-│       ├── src/               React 소스
+│       ├── vite.config.ts     Vite 빌드 설정 + 백엔드/스트림 프록시
+│       ├── src/
+│       │   ├── hooks/         useDetectionStream, useEvents, useStats, useSystem
+│       │   ├── types/         detection.ts, api.ts (backend 스키마 TypeScript 미러)
+│       │   ├── components/    VideoPanel, KpiPanel, CameraListPanel 등
 │       │   ├── main.tsx       진입점
-│       │   └── App.tsx        최상위 컴포넌트
+│       │   └── App.tsx        최상위 컴포넌트 (레이아웃 조정)
 │       └── Dockerfile         Vite 빌드 → Nginx static serve (multi-stage)
 │
-├── docker-compose.yml         3개 컨테이너 정의 (운영)
+├── infra/mediamtx/            mock-camera 서비스 (mp4 → RTSP 루프 스트리밍)
+│   ├── mediamtx.yml           mediamtx 설정 (RTSP 경로, auth 없음)
+│   └── Dockerfile             mediamtx + ffmpeg
+│
+├── docker-compose.yml         5개 컨테이너 정의 (frontend, backend, postgres, inference, mock-camera)
 ├── docker-compose.override.yml dev 전용 — bind mount + hot-reload 자동 적용
 └── pyproject.toml             deps 그룹 정의 (inference / app / dev)
 ```
@@ -169,11 +182,13 @@ collision_detection/
 
 - **backend / inference** (Python): `pip install -e ".[그룹]"` 로 공통 코드 + 그룹별 라이브러리 설치 후 `COPY services/서비스명/` 으로 서비스 코드 복사.
 - **frontend** (React): Node 기반이므로 Python deps 와 무관. multi-stage Dockerfile 로 `npm run build` → 결과물(`dist/`)을 Nginx 이미지로 복사해서 static serve.
+- **mock-camera** (mediamtx): `infra/mediamtx/` 에 별도 Dockerfile. mediamtx + ffmpeg 로 mp4 파일을 RTSP 스트림으로 루프 재생.
+- **postgres**: 공식 `postgres:16-alpine` 이미지 사용. Dockerfile 없음.
 
 ### Docker로 전체 띄우기
 
 ```bash
-# 처음 빌드 + 실행
+# 처음 빌드 + 실행 (5개 컨테이너 모두)
 docker compose up --build
 
 # 코드 바꾼 뒤 재시작 (override.yml 덕분에 rebuild 불필요, 파일 저장하면 자동 반영)
@@ -182,6 +197,15 @@ docker compose up
 # 특정 서비스만 재빌드
 docker compose up --build inference
 ```
+
+띄운 후 확인 URL:
+
+| 서비스 | URL |
+|--------|-----|
+| 프론트엔드 대시보드 | `http://localhost:8501` |
+| 백엔드 API 문서 (Swagger) | `http://localhost:8080/docs` |
+| 추론 서버 MJPEG 스트림 | `http://localhost:8000/stream.mjpg` |
+| PostgreSQL (DBeaver 등) | `localhost:5432` (user/pw: collision) |
 
 dev 환경에서는 `docker-compose.override.yml` 이 자동 적용되어 `src/` 와 `services/*/` 를 컨테이너 안으로 bind-mount합니다. 파일 저장 → 서버 자동 재시작.
 

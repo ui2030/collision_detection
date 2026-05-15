@@ -45,6 +45,8 @@ mlruns/
 *.avi
 *.mov
 *.mkv
+# mock-camera 이미지에 영상 파일을 구워 넣기 위해 data/video/ 는 예외 처리.
+!data/video/
 *.pt
 *.pkl
 *.onnx

@@ -35,10 +35,15 @@ export default defineConfig({
                 target: "ws://backend:8080",
                 ws: true,
             },
-            // /stream.mjpg → inference 서버 MJPEG 스트림.
-            // inference 가 RTSP 원본을 받아서 MJPEG 로 변환해 내보냄.
+            // /stream.mjpg  → inference 서버 MJPEG 스트림 (하위 호환, 카메라 1번).
+            // /stream/*.mjpg → 카메라별 스트림 (/stream/1.mjpg, /stream/2.mjpg, ...).
+            // 두 규칙 모두 inference:8000 으로 그대로 forward.
             // 브라우저는 직접 RTSP 를 재생 못 하기 때문에 이 프록시가 필요.
             "/stream.mjpg": {
+                target: "http://inference:8000",
+                changeOrigin: true,
+            },
+            "/stream": {
                 target: "http://inference:8000",
                 changeOrigin: true,
             },

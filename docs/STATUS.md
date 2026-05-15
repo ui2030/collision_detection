@@ -1,7 +1,7 @@
 # 프로젝트 현황 (STATUS)
 
 > 세션 시작 시 Claude Code가 먼저 읽는 파일. 현재 Phase, 동작 여부, 미결 항목을 한눈에 파악하기 위함.
-> 마지막 업데이트: 2026-05-13
+> 마지막 업데이트: 2026-05-14 (세션 3)
 
 ## 현재 Phase
 
@@ -12,7 +12,7 @@
 | Phase 2-2 | WebSocket 충돌 감지 broadcast (`WS /ws/detect`) | ✅ 완료 |
 | Phase 2-3 | PostgreSQL 연동 + REST API 10종 + 데이터 거버넌스 | ✅ 완료 (PR #23, #26, #30~#34) |
 | Phase 3 | YOLO + DeepSORT 실제 추론 연결 | 🔲 대기 |
-| Phase 4 | React 대시보드 (Vite + TS) | 🔄 PR 심사 중 (#35) |
+| Phase 4 | React 대시보드 (Vite + TS) | 🔄 기본 완료 (PR #36) + UI 개편 진행 중 (feat/ui-redesign-layout) |
 | Phase 5 | Jenkins CI/CD 파이프라인 | ✅ 완료 (PR #22, #29) |
 
 ## 동작 확인된 기능
@@ -20,10 +20,12 @@
 | 기능 | 확인 방법 | 마지막 확인 |
 |------|-----------|-------------|
 | mock-camera RTSP 스트림 | `docker compose up` → `[cam] RTSP 연결 성공` 로그 | 2026-05-08 |
-| inference `/stream.mjpg` | 브라우저 `http://localhost:8000/stream.mjpg` | 2026-05-08 |
+| inference `/stream.mjpg`, `/stream/{n}.mjpg` | 브라우저 `http://localhost:8000/stream.mjpg` | 2026-05-08 |
+| 더미 트랙 2개 (지게차 ↔ 사람) | 중앙 수렴 시 CollisionAlert 자동 발생 + tracks_snapshot DB 저장 | 2026-05-14 |
 | 백엔드 더미 알림 송출 | `USE_DUMMY_BROADCAST=true` 후 WS 메시지 확인 | 2026-05-12 |
 | PostgreSQL 연동 | 호스트 5432, DBeaver 접속 / collision_events 테이블 생성 | 2026-05-12 |
 | Jenkins CI | PR 열면 자동 빌드·테스트 실행 | 2026-05-13 |
+| React 대시보드 (기본) | `npm run dev` → `http://localhost:5173` | 2026-05-13 |
 
 ## 백엔드 REST API 완성도
 
@@ -47,19 +49,23 @@
 
 | 서비스 | 포트 (호스트) | 주요 경로 |
 |--------|--------------|-----------|
-| mock-camera (mediamtx) | 8554 | `rtsp://localhost:8554/test-cam` |
-| inference (FastAPI) | 8000 | `/health`, `/stream.mjpg` |
-| backend (FastAPI) | 8080 | REST 13종 + `WS /ws/detect` |
-| frontend (React + Vite) | 5173 (dev) | `/` |
+| mock-camera (mediamtx) | 8554 | `rtsp://localhost:8554/test-cam`, `/test-cam2` |
+| inference (FastAPI) | 8000 | `/health`, `/stream.mjpg`, `/stream/{cam_id}.mjpg` |
+| backend (FastAPI) | 8080 | REST 13종 + `WS /ws/detect` + `WS /internal/ingest` |
+| frontend — dev (Vite) | 5173 | `/` — `npm run dev` 시 |
+| frontend — prod (Nginx) | 8501 | `/` — `docker compose up` 시 |
 | PostgreSQL | 5432 | collision_events 테이블 |
 
 ## 미결 항목
 
-- [ ] Phase 4 PR #35 (`feat/dashboard-frontend`) 머지 후 `localhost:5173` 실제 동작 확인
-- [ ] Phase 3: YOLO + DeepSORT 실제 추론 연결 (inference 서비스)
+- [ ] `feat/ui-redesign-layout` → main PR 생성 및 머지 (UI 개편 브랜치)
+- [ ] `localhost:5173` (dev) 또는 `:8501` (prod) 실제 동작 확인 — 브라우저 UI 전체 경로 점검
+- [ ] mock-camera 두 번째 스트림 (`test-cam2`) 별도 영상 파일 매핑 (현재 `test-cam` 재사용)
+- [ ] Phase 3: YOLO + DeepSORT 실제 추론 연결 (inference 서비스 `_build_dummy_detection_frame` 교체)
 - [ ] MinIO 연동 — 이벤트 캡처 이미지 저장 (`image_url` 필드 현재 null)
 - [ ] proposal-06 충돌 이벤트 레이블링 + ring buffer 구현
 - [ ] `collision_events` 에 `zone_id` 컬럼 추가 → GET /zones DB GROUP BY 전환 (현재 Python 좌표 분기)
+- [ ] 야간 모드 / 알림 버튼 실제 기능 연결 (현재 UI 버튼만 존재)
 
 ## 결정 로그
 
@@ -75,12 +81,16 @@
 | 2026-05-12 | 데이터 거버넌스 governance.py 분리 | 보존 기간/인증 키를 단일 파일에 집중 관리 |
 | 2026-05-13 | KPI "현재 위험도" = WS 기반 | REST latest_risk 는 DB 저장 시점 기준, WS max(risk) 가 진짜 실시간 |
 | 2026-05-13 | 차트 = 순수 SVG (라이브러리 없음) | 외부 의존성 추가 없이 Recharts 없이 구현 |
+| 2026-05-14 | RiskLevel 용어 주의/위험/치명 → 주의/경고/위험 | "치명"이 현장 용어와 안 맞음; backend schemas + frontend 타입 동시 변경 |
+| 2026-05-14 | tracks_snapshot DB 저장 | collision_events 에 당시 트랙 좌표 JSON 저장 — 이벤트 재현·레이블링 지원 (proposal-06 착수 요건) |
+| 2026-05-14 | inference 다중 카메라 지원 | RTSP_URLS 환경변수(쉼표 구분) → cam_id별 FrameSlot 생성, `/stream/{cam_id}.mjpg` |
 
 ## 문서 지도
 
 | 목적 | 파일 |
 |------|------|
-| 처음 Docker 띄우기 | [docs/first-run.md](first-run.md) |
+| 처음 Docker 띄우기 (로컬) | [docs/first-run.md](first-run.md) |
+| EC2 배포 (Docker Hub 이미지) | [docs/ec2-deploy.md](ec2-deploy.md) |
 | Python 환경 셋업 | [README.md](../README.md) |
 | Cross-platform 코드 룰 | [docs/cross-platform.md](cross-platform.md) |
 | 아키텍처 다이어그램 | [docs/architecture.md](architecture.md) |
