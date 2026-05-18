@@ -187,6 +187,168 @@ def draw_zones(frame, forklift_track, time_levels=(1.0, 2.0), fps=30, alpha=0.9)
     cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
 
 
+# ──────────────────────────── CPA + 충돌 알람 (Phase 1b) ─────────────────────────────
+
+# 알람 색 (BGR)
+ALERT_RED = (50, 50, 255)  # vivid red — 위급 강조
+ALERT_BG = (30, 30, 30)  # 어두운 회색 — 알람 박스 배경
+
+
+def compute_cpa(forklift, person, fps, ttc_max_sec=3.0, dist_safety_px=60):
+    """두 객체의 CPA (Closest Point of Approach) 계산 — 자율주행 표준.
+
+    forklift, person: {'id', 'cx', 'cy', 'vx', 'vy', 'w', 'h'} (vx, vy: px/frame)
+    fps: 영상 fps
+    ttc_max_sec: 충돌 판정 TTC 임계 (초). 이보다 멀면 무시.
+    dist_safety_px: 두 객체 반경 합에 추가할 안전 마진 (px).
+
+    Returns:
+        충돌 위험 시 dict {fk_id, ps_id, ttc_sec, collision_x, collision_y, distance}
+        아니면 None
+    """
+    # 상대 위치 + 상대 속도
+    rx = forklift["cx"] - person["cx"]
+    ry = forklift["cy"] - person["cy"]
+    vx = forklift["vx"] - person["vx"]
+    vy = forklift["vy"] - person["vy"]
+
+    v_dot_v = vx * vx + vy * vy
+    if v_dot_v < 1e-6:
+        return None  # 상대 속도 ≈ 0 (평행 운동) → CPA 정의 불가
+
+    # 가장 가까워지는 시점 (frame 단위)
+    t_cpa = -(rx * vx + ry * vy) / v_dot_v
+    if t_cpa <= 0:
+        return None  # 과거 — 이미 멀어지는 중
+
+    ttc_sec = t_cpa / fps
+    if ttc_sec > ttc_max_sec:
+        return None  # 너무 먼 미래
+
+    # CPA 시점의 상대 위치 → 최소 거리
+    r_cpa_x = rx + vx * t_cpa
+    r_cpa_y = ry + vy * t_cpa
+    d_cpa = (r_cpa_x**2 + r_cpa_y**2) ** 0.5
+
+    # 충돌 임계 거리 = 두 객체 짧은 변 절반 합 + 안전 마진
+    fk_radius = min(forklift["w"], forklift["h"]) / 2
+    ps_radius = min(person["w"], person["h"]) / 2
+    collision_threshold = fk_radius + ps_radius + dist_safety_px
+
+    if d_cpa > collision_threshold:
+        return None  # CPA 시점에도 충분히 떨어져 있음
+
+    # 충돌 지점 = forklift 의 CPA 시점 위치 (대표값)
+    collision_x = int(forklift["cx"] + forklift["vx"] * t_cpa)
+    collision_y = int(forklift["cy"] + forklift["vy"] * t_cpa)
+
+    return {
+        "fk_id": forklift["id"],
+        "ps_id": person["id"],
+        "ttc_sec": ttc_sec,
+        "collision_x": collision_x,
+        "collision_y": collision_y,
+        "distance": d_cpa,
+    }
+
+
+def compute_zone_overlap(
+    forklift, person, fps, time_levels=(0.5, 1.0, 1.5, 2.0, 2.5, 3.0), dist_safety_px=50
+):
+    """forklift 의 미래 zone (1·2초 후 위치) 안에 person 이 있는지 판정.
+
+    CPA 가 못 잡는 케이스 보완 — 정지·저속 person 옆을 forklift 가 지나가는 경우.
+    person 의 현재 위치 기준 (person 미래 운동은 CPA 가 담당).
+
+    가장 가까운 t (1초 → 2초 순) 부터 체크해서 첫 충돌 반환.
+
+    Returns:
+        충돌 시 dict {fk_id, ps_id, ttc_sec, collision_x, collision_y, distance}
+        아니면 None
+    """
+    fk_radius = min(forklift["w"], forklift["h"]) / 2
+    ps_radius = min(person["w"], person["h"]) / 2
+    threshold = fk_radius + ps_radius + dist_safety_px
+
+    for t_sec in sorted(time_levels):
+        fk_fx = forklift["cx"] + forklift["vx"] * t_sec * fps
+        fk_fy = forklift["cy"] + forklift["vy"] * t_sec * fps
+        dx = fk_fx - person["cx"]
+        dy = fk_fy - person["cy"]
+        d = (dx * dx + dy * dy) ** 0.5
+        if d < threshold:
+            return {
+                "fk_id": forklift["id"],
+                "ps_id": person["id"],
+                "ttc_sec": t_sec,
+                "collision_x": int(fk_fx),
+                "collision_y": int(fk_fy),
+                "distance": d,
+            }
+    return None
+
+
+def draw_collision_alert(frame, collision, alpha=0.85):
+    """충돌 위험 알람 — 충돌 지점 X 마커 + 하단 알람 박스."""
+    h, w = frame.shape[:2]
+    short_side = min(h, w)
+
+    # [1] 충돌 지점 X 마커 (vivid red, 두꺼운 선)
+    cx, cy = collision["collision_x"], collision["collision_y"]
+    marker_size = max(int(short_side * 0.025), 14)
+    marker_thickness = max(int(short_side * 0.005), 4)
+    cv2.line(
+        frame,
+        (cx - marker_size, cy - marker_size),
+        (cx + marker_size, cy + marker_size),
+        ALERT_RED,
+        marker_thickness,
+        cv2.LINE_AA,
+    )
+    cv2.line(
+        frame,
+        (cx - marker_size, cy + marker_size),
+        (cx + marker_size, cy - marker_size),
+        ALERT_RED,
+        marker_thickness,
+        cv2.LINE_AA,
+    )
+
+    # [2] 하단 알람 박스 (반투명 배경 + 빨강 외곽선 + 텍스트)
+    # cv2.putText 는 한글 미지원 → 영문 사용
+    text = (
+        f"!! COLLISION WARNING !!  "
+        f"FKL #{collision['fk_id']} <-> P #{collision['ps_id']}  "
+        f"TTC {collision['ttc_sec']:.1f}s"
+    )
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    font_scale = max(short_side * 0.0011, 0.6)
+    font_thickness = max(int(short_side * 0.0025), 2)
+
+    (tw, th), baseline = cv2.getTextSize(text, font, font_scale, font_thickness)
+    pad = max(int(short_side * 0.018), 12)
+    box_x1 = max((w - tw) // 2 - pad, 5)
+    box_x2 = min(box_x1 + tw + 2 * pad, w - 5)
+    box_y2 = h - pad
+    box_y1 = box_y2 - th - 2 * pad
+
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (box_x1, box_y1), (box_x2, box_y2), ALERT_BG, -1)
+    cv2.rectangle(overlay, (box_x1, box_y1), (box_x2, box_y2), ALERT_RED, 2, cv2.LINE_AA)
+    cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
+
+    cv2.putText(
+        frame,
+        text,
+        (box_x1 + pad, box_y2 - pad),
+        font,
+        font_scale,
+        ALERT_RED,
+        font_thickness,
+        cv2.LINE_AA,
+    )
+
+
 def draw_person_arrow(frame, person_track, t_sec=2.0, fps=30, alpha=0.85):
     """사람 진행방향 화살표 — 점선만 (GPS pulse·마커 X, forklift 보다 단순).
 
