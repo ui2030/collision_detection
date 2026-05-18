@@ -93,13 +93,16 @@ from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import cv2
 import websockets
+from extrapolation import compute_predicted_path
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from schemas import BBox, CollisionAlert, DetectionFrame, Direction, PredictedPoint, Track
+from tracker import TrackerState, init_tracker, run_tracking
 from websockets.exceptions import ConnectionClosed
 
 logger = logging.getLogger(__name__)
@@ -136,6 +139,20 @@ ENABLE_BACKEND_PUSH = _env_bool("ENABLE_BACKEND_PUSH", True)
 
 # 모델 로드 제어값. 실제 모델 로드 단계에서 사용.
 ENABLE_MODEL_LOAD = _env_bool("ENABLE_MODEL_LOAD", True)
+
+# 실추론 사용 여부. False (기본) = dummy DetectionFrame 사용 — backwards compat.
+# True 로 설정 + MODEL_PATH 가 존재하면 YOLO+BoT-SORT 실추론 사용.
+# 모델 파일 없으면 자동으로 dummy fallback (warning 로그).
+USE_REAL_INFERENCE = _env_bool("USE_REAL_INFERENCE", False)
+
+# 학습된 YOLO 모델 (best.pt) 경로. 컨테이너 기준 /app/models/.
+# docker-compose.yml 이 host 의 ./models → 컨테이너 /app/models 로 마운트.
+MODEL_PATH = os.getenv("MODEL_PATH", "/app/models/forklift_v1.pt")
+
+# 영상 fps — predicted_path 의 frame_offset 계산용.
+# 실 카메라 fps 는 환경 의존. mock-camera 기준 30 으로 기본값 설정.
+# 향후 cv2.VideoCapture.get(cv2.CAP_PROP_FPS) 로 자동 감지 가능.
+MOCK_VIDEO_FPS = int(os.getenv("MOCK_VIDEO_FPS", "30"))
 
 # DetectionFrame 큐 사이즈. 라이브 스트리밍 정책 — 가득 차면 새 프레임은 drop
 # (최신 정보가 오래된 정보보다 가치 있음). 너무 작으면 burst 시 잦은 drop.
@@ -260,6 +277,11 @@ class EpisodeState:
 # {cam_id: EpisodeState} — 카메라마다 독립 에피소드 추적.
 CAMERA_EPISODE_STATES: dict[str, EpisodeState] = {cam_id: EpisodeState() for cam_id in CAMERA_URLS}
 
+# {cam_id: TrackerState | None} — 카메라마다 독립 추적 상태 (YOLO 모델 + 화이트리스트).
+# 빈 dict 로 시작 — _get_or_init_tracker() 가 첫 호출 시 lazy 초기화.
+# None 캐싱 = init 실패 (모델 없음 등). 컨테이너 재시작까지 dummy 로 fallback.
+CAMERA_TRACKERS: dict[str, TrackerState | None] = {}
+
 # DetectionFrame JSON 큐 — producer: rtsp_loop, consumer: backend_pusher.
 # bounded → 가득 차면 put_nowait 가 QueueFull 발생 → producer 가 drop 결정.
 # 라이브 스트리밍에선 "최신만 가치" — 큐가 쌓인다는 건 backend 가 안 받는다는 뜻
@@ -267,7 +289,181 @@ CAMERA_EPISODE_STATES: dict[str, EpisodeState] = {cam_id: EpisodeState() for cam
 detection_queue: asyncio.Queue[str] = asyncio.Queue(maxsize=DETECTION_QUEUE_MAXSIZE)
 
 
-# ── 더미 DetectionFrame 생성 (Phase 3 에서 진짜 YOLO+DeepSORT 결과로 교체) ─
+# ════════════════════════════════════════════════════════════════════════════
+# 실추론 (Phase 3) — YOLO + BoT-SORT 경로
+# ════════════════════════════════════════════════════════════════════════════
+#
+# 이 섹션의 역할
+# ────────────────────────────────────────────────────────────────────────────
+# rtsp_loop 가 매 N 프레임마다 호출하는 _build_detection_frame() 의 실추론 분기.
+# 다음 3개 함수가 핵심:
+#
+#   1) _get_or_init_tracker(cam_id)
+#      카메라별로 YOLO 모델을 처음 1회만 메모리에 로드 (lazy init).
+#      모델 파일이 없으면 None 반환 → 호출자가 dummy 로 fallback.
+#
+#   2) _build_real_detection_frame(frame, frame_id, state)
+#      실제 frame (cv2 ndarray) 받아서 추적 결과(Track 리스트)로 DetectionFrame 생성.
+#      forklift 트랙엔 미래 위치 (predicted_path) 까지 채움.
+#
+#   3) _build_detection_frame(frame, frame_id, cam_id)
+#      위 두 함수와 dummy 사이의 분기 게이트. rtsp_loop 가 이것만 호출.
+#      USE_REAL_INFERENCE=false → 즉시 dummy.
+#      USE_REAL_INFERENCE=true  → real 시도, 실패 시 dummy.
+#
+# 왜 이런 구조인가
+# ────────────────────────────────────────────────────────────────────────────
+# - 점진적 도입: 기본 False 라 모델 없는 환경에서도 컨테이너 정상 기동
+#   (개발/CI 환경에서 모델 가중치 안 받아도 작업 가능).
+# - 카메라별 격리: confirmed_ids 화이트리스트가 카메라마다 독립 (한 카메라의
+#   잘못된 검출이 다른 카메라 추적을 오염시키지 않음).
+# - 실패 격리: 한 프레임 추론 실패가 rtsp_loop 전체 중단으로 이어지지 않음
+#   (try/except 로 잡고 dummy fallback).
+# ════════════════════════════════════════════════════════════════════════════
+
+
+def _get_or_init_tracker(cam_id: str) -> TrackerState | None:
+    """카메라별 TrackerState 를 lazy 가져오기/초기화.
+
+    "Lazy" 는 "필요할 때 처음 1회만 만들어 둔다" 패턴이다.
+    - 매번 새로 만들면 비용 큼 (YOLO 가중치 ~1-3초 로딩)
+    - 앱 시작 시점에 미리 만들면 모델 없을 때 컨테이너 자체가 안 뜸 → fragile
+    - 대신 첫 추론 시점에 만들고 결과를 dict 에 저장
+      → 두 번째 호출부터는 dict lookup (O(1)) 으로 즉시 반환
+
+    반환 의미:
+    - TrackerState 객체 = 성공. 호출자가 run_tracking() 에 그대로 사용.
+    - None             = 실패 또는 모델 미존재. 호출자가 dummy 로 fallback.
+
+    실패 시 None 을 "캐싱" 하는 이유:
+    - 모델 없는 환경에서 매 프레임 init_tracker 시도하면 매번 warning 로그 폭주
+    - "한 번 시도해봤더니 안 되더라" 정보를 dict 에 None 으로 기록
+    - 다음 호출부터는 if cam_id in CAMERA_TRACKERS 가 True 라 즉시 None 반환
+    - 재시도하려면 컨테이너 재시작 (CAMERA_TRACKERS 가 휘발성 메모리 dict)
+    """
+    # ── 1) 캐시 확인 ─────────────────────────────────────────────────────
+    # dict 에 키가 있으면 이전에 시도했다는 뜻. 성공이든 실패든 결과 그대로 반환.
+    # 중요: `in` 으로 키 존재만 체크 — value 가 None 이어도 "이미 시도함" 의미라
+    # 다시 init_tracker 호출하지 않는다.
+    if cam_id in CAMERA_TRACKERS:
+        return CAMERA_TRACKERS[cam_id]
+
+    # ── 2) 처음 호출 — YOLO 모델 로드 시도 ───────────────────────────────
+    # init_tracker 는 tracker.py 에 정의돼 있다.
+    # 내부에서 Path(MODEL_PATH).exists() 체크 + YOLO(...) 생성자 호출.
+    try:
+        state = init_tracker(Path(MODEL_PATH))
+    except (FileNotFoundError, ImportError, RuntimeError) as e:
+        # ── 3) 실패 — 3 가지 원인 케이스 ─────────────────────────────────
+        #   FileNotFoundError: MODEL_PATH 위치에 best.pt 없음 (가장 흔함 — 초기 셋업)
+        #   ImportError:       ultralytics 패키지가 컨테이너에 없음 (deps 누락)
+        #   RuntimeError:      torch 디바이스 초기화 실패 (CUDA 환경 문제)
+        # 세 가지 모두 "이 환경에선 실추론 불가" 의 동일한 결말 → 같은 처리.
+        logger.warning(
+            "[cam %s] tracker 초기화 실패 (%s: %s) — dummy 로 fallback",
+            cam_id,
+            type(e).__name__,  # 'FileNotFoundError' 같은 짧은 클래스 이름
+            e,  # 실제 에러 메시지 (어느 경로가 없는지 등)
+        )
+        # 실패도 캐싱 — 다음 호출 시 위 if 분기에서 즉시 None 반환됨
+        CAMERA_TRACKERS[cam_id] = None
+        return None
+
+    # ── 4) 성공 — state 캐시에 저장하고 반환 ─────────────────────────────
+    CAMERA_TRACKERS[cam_id] = state
+    logger.info("[cam %s] TrackerState 초기화 완료 (model=%s)", cam_id, MODEL_PATH)
+    return state
+
+
+def _build_real_detection_frame(frame, frame_id: int, state: TrackerState) -> DetectionFrame:
+    """실 YOLO+BoT-SORT 추론 결과로 DetectionFrame 생성.
+
+    호출 흐름:
+        rtsp_loop 의 frame (cv2 ndarray, BGR)
+            → run_tracking(frame, state)              [tracker.py]
+            → list[Track]  (track_id / bbox / direction / confidence)
+            → forklift 트랙만 compute_predicted_path()  [extrapolation.py]
+            → DetectionFrame 패키징
+
+    왜 forklift 만 predicted_path 채우나
+    ────────────────────────────────────────────────────────────────────────
+    1) 위험 주체가 forklift 이라 frontend 가 forklift 의 미래 경로만 강조 표시
+    2) person 까지 외삽하면 화면이 점선으로 가득 차서 가독성 ↓
+    3) 추후 person 의 예측이 필요하면 (예: 보행자도 alarm) 이 조건 풀면 됨
+
+    미구현 (다음 PR 에서 추가)
+    ────────────────────────────────────────────────────────────────────────
+    - TTC 기반 risk 계산 (현재 모든 Track.risk = None)
+    - CollisionAlert 생성 (현재 alerts = [])
+    - dummy 경로의 Hysteresis / episode 로직과 정합 — 실추론 alerts 도 같은
+      메커니즘으로 episode 시작/종료 판단해야 함
+    """
+    # 1) YOLO + BoT-SORT 한 프레임 처리 — 무거운 작업이지만 GIL 안에서 sync.
+    #    rtsp_loop 의 다른 asyncio task (mjpeg_generator 등) 를 잠시 막을 수 있음.
+    #    향후 asyncio.to_thread 로 분리 검토 (현재는 30fps mock 이라 OK).
+    tracks = run_tracking(frame, state)
+
+    # 2) forklift 트랙에 predicted_path 채우기 — 위험 주체만 선별
+    for track in tracks:
+        # direction is None: 트랙 첫 등장 (Kalman vx/vy 미수렴) → 외삽 불가
+        if track.class_name == "forklift" and track.direction is not None:
+            # BBox 는 좌상단(x,y) + width/height 형태 → 중심 좌표 계산
+            cx = track.bbox.x + track.bbox.width / 2
+            cy = track.bbox.y + track.bbox.height / 2
+            # compute_predicted_path 반환값을 track 객체의 predicted_path 에 in-place 대입
+            # (Pydantic 모델은 mutable 이라 직접 수정 가능)
+            track.predicted_path = compute_predicted_path(
+                cx=cx,
+                cy=cy,
+                vx=track.direction.vx,
+                vy=track.direction.vy,
+                fps=MOCK_VIDEO_FPS,
+            )
+
+    # 3) DetectionFrame 패키징 — backend 가 받는 WebSocket 메시지 모양
+    return DetectionFrame(
+        frame_id=frame_id,
+        timestamp=int(time.time() * 1000),  # epoch milliseconds (스키마 약속)
+        tracks=tracks,
+        alerts=[],  # 다음 PR — TTC + risk + CollisionAlert 묶음으로 같이 추가
+    )
+
+
+def _build_detection_frame(frame, frame_id: int, cam_id: str) -> DetectionFrame:
+    """USE_REAL_INFERENCE 플래그에 따라 real / dummy 경로 분기.
+
+    rtsp_loop 가 매 N 프레임마다 이 함수만 호출 — real/dummy 선택 로직을
+    여기에 모아두면 rtsp_loop 코드는 변경 없이 깔끔하게 유지된다.
+
+    동작 흐름 (3-way fallback)
+    ────────────────────────────────────────────────────────────────────────
+        USE_REAL_INFERENCE=False
+            → 즉시 dummy (모델 로드 시도조차 안 함)
+
+        USE_REAL_INFERENCE=True, but tracker init 실패 (모델 없음 등)
+            → _get_or_init_tracker 가 None 반환 → dummy
+
+        USE_REAL_INFERENCE=True, tracker OK, 추론 중 예외
+            → except 절이 잡아서 logger.exception 으로 stack trace 남김
+            → dummy fallback (한 프레임 실패가 rtsp_loop 전체 중단 X)
+
+    중요: dummy fallback 시 frame_id 만 사용 — 영상 frame 무시.
+    실제 화면과 dummy 트랙 위치가 안 맞아 보일 수 있지만, 데이터 파이프라인
+    검증이 목적이라 의도된 트레이드오프.
+    """
+    if USE_REAL_INFERENCE:
+        state = _get_or_init_tracker(cam_id)
+        if state is not None:
+            try:
+                return _build_real_detection_frame(frame, frame_id, state)
+            except Exception as e:  # noqa: BLE001 — 광범위 catch 의도: task 격리
+                # logger.exception = ERROR 레벨 + 자동으로 stack trace 첨부
+                # (logger.error 와 달리 traceback 까지 로그에 포함)
+                logger.exception("[cam %s] 실추론 실패: %s — dummy fallback", cam_id, e)
+    return _build_dummy_detection_frame(frame_id)
+
+
+# ── 더미 DetectionFrame 생성 (실추론 비활성/실패 시 fallback) ──────────────
 
 
 def _build_dummy_detection_frame(frame_id: int) -> DetectionFrame:
@@ -394,7 +590,9 @@ async def backend_pusher() -> None:
             await asyncio.sleep(RECONNECT_DELAY)
 
 
-async def rtsp_loop(url: str, slot: FrameSlot, ring_buf: deque, episode: EpisodeState) -> None:
+async def rtsp_loop(
+    cam_id: str, url: str, slot: FrameSlot, ring_buf: deque, episode: EpisodeState
+) -> None:
     """RTSP 스트림에 연결해서 프레임을 계속 읽어 frame_slot 에 저장.
 
     동작:
@@ -440,9 +638,10 @@ async def rtsp_loop(url: str, slot: FrameSlot, ring_buf: deque, episode: Episode
                     slot.version += 1
 
                 # 매 N 프레임마다 DetectionFrame 만들어서 backend 로 push (PUSH_EVERY_N_FRAMES).
-                # Phase 3 에서 _build_dummy_detection_frame → 실제 YOLO+DeepSORT 결과로 교체.
+                # USE_REAL_INFERENCE=true + 모델 파일 존재 → 실 YOLO+BoT-SORT.
+                # 그 외(기본) → dummy. _build_detection_frame() 안에서 자동 분기.
                 if frame_count % PUSH_EVERY_N_FRAMES == 0:
-                    detection_frame = _build_dummy_detection_frame(frame_count)
+                    detection_frame = _build_detection_frame(frame, frame_count, cam_id)
 
                     # ── ring_buf 에 이번 프레임 스냅샷 추가 ──────────────────
                     # ring_buf 는 deque(maxlen=N). 꽉 차면 가장 오래된 항목 자동 제거.
@@ -593,6 +792,7 @@ async def lifespan(_app: FastAPI):
             tasks.append(
                 asyncio.create_task(
                     rtsp_loop(
+                        cam_id,
                         url,
                         CAMERA_SLOTS[cam_id],
                         CAMERA_RING_BUFFERS[cam_id],
