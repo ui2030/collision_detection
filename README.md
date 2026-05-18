@@ -384,6 +384,28 @@ model.to(device)
 
 더 자세한 내용 (Heavy training 환경, 트러블슈팅 표 등): [docs/cross-platform.md](docs/cross-platform.md)
 
+---
+
+## Docker 용량 관리
+
+이 프로젝트는 `docker buildx`로 EC2용 이미지를 빌드합니다. 사용 후 정리하지 않으면 **빌드 캐시 20GB+, 빌더 볼륨 10GB+** 가 쌓입니다.
+
+```bash
+# 현재 사용량 확인
+docker system df
+
+# 빌드 캐시 정리 (재빌드 시간 약간 증가)
+docker buildx prune -f
+
+# 빌더 자체 제거 (~10GB 해제) — EC2 배포 안 할 때
+docker buildx rm multi-builder
+
+# 다시 필요할 때 재생성
+docker buildx create --use --name multi-builder
+```
+
+상세 절차 (단계별 메뉴 · EC2 배포 전후 절차): [docs/docker-cleanup.md](docs/docker-cleanup.md)
+
 ## License
 
 MIT
