@@ -91,9 +91,8 @@ track_ids 가 항상 2개인 이유:
 - services/frontend/src/types/detection.ts ← TS 미러. 이 파일과 1:1 동기화.
 - services/backend/main.py                 ← REST 엔드포인트 (Batch 사용)
 - services/backend/streaming.py            ← WebSocket 핸들러 (Streaming 사용)
-- services/backend/dummy_data.py           ← 더미 DetectionFrame 생성 (개발/테스트)
-- (예정) services/inference/schemas.py     ← inference 가 정의할 streaming schema.
-                                            현재는 backend 에 임시로 둠.
+- services/inference/schemas.py            ← inference 미러 (producer 가 정의).
+                                            dummy/real 양쪽 모두 inference 가 생성.
 """
 
 from datetime import datetime

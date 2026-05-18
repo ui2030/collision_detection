@@ -45,7 +45,7 @@ WebSocket (실시간 streaming):
 
 어떤 상황 (When)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-- 컨테이너 시작 시 lifespan startup → broadcast_loop 백그라운드 task 생성
+- 컨테이너 시작 시 lifespan startup → DB 초기화 + 보존기간 정책 1회 실행
 - frontend 가 /api/health 로 헬스체크
 - frontend 가 /ws/detect 로 실시간 구독 (vite proxy / nginx 경유)
 - (예정) frontend 가 /api/videos 로 mp4 업로드
@@ -60,12 +60,10 @@ cd services/backend && uvicorn main:app --reload --port 8080
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 - services/backend/schemas.py    ← Pydantic 모델 — REST 응답 + WS 메시지
 - services/backend/streaming.py  ← /ws/detect 라우터 + ConnectionManager
-- services/backend/dummy_data.py ← 더미 frame 생성기 (inference 미구현 동안)
 - services/backend/Dockerfile    ← 컨테이너 빌드/실행 정의
 - docker-compose.yml             ← 포트 매핑 8080
 """
 
-import asyncio
 import logging
 import os
 import uuid
@@ -103,7 +101,6 @@ from schemas import (
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from streaming import router as streaming_router
-from streaming import start_broadcast_loop, stop_broadcast_loop
 
 # FastAPI Depends 를 Annotated 로 감싸면 B008 lint 에러 없이 DI 가능.
 # argument default 에 Depends() 직접 쓰면 ruff B008 위반.
@@ -162,11 +159,6 @@ logger = logging.getLogger(__name__)
 # 예: docker-compose.yml → environment: INFERENCE_URL=http://inference:8000
 INFERENCE_URL = os.getenv("INFERENCE_URL", "http://localhost:8000")
 
-# 더미 broadcast loop 활성화 여부.
-#   false (default): inference 가 /internal/ingest 로 push 하는 것만 fan-out (정상 운영).
-#   true           : backend 가 자체 더미 DetectionFrame 을 1초 주기로 broadcast (inference 없이 frontend 만 검증).
-# 환경변수 값 비교는 lower() 후 "true" 만 인정 — 1/yes/on 등은 의도적으로 미지원 (단순화).
-USE_DUMMY_BROADCAST = os.getenv("USE_DUMMY_BROADCAST", "true").strip().lower() == "true"
 
 # ── 위험 단계 기준 ────────────────────────────────────────────────────────
 # schemas.py 의 RiskLevel Literal 과 동기화. 바꿀 때 두 곳 함께 수정.
@@ -217,27 +209,16 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     startup:
         - PostgreSQL 연결 + ORM 테이블 생성 (walking skeleton).
         - 데이터 거버넌스 정책에 따라 보존 기간 초과 이벤트 1회 자동 삭제.
-        - USE_DUMMY_BROADCAST=true: 더미 broadcast task 시작 (inference 없이 UI 검증용).
-        - USE_DUMMY_BROADCAST=false (default): 더미 task 안 띄움.
-          inference 가 /internal/ingest 로 push 하는 것만 frontend 로 fan-out.
+        - 이후 backend 는 라우팅/팬아웃만 수행 — inference 가 /internal/ingest 로
+          push 한 DetectionFrame 을 frontend WS 구독자에게 그대로 broadcast.
     shutdown:
-        - 더미 task 띄웠다면 cancel + 정리. ConnectionManager 의 WS 연결은
-          uvicorn graceful shutdown 이 자체 정리.
+        - ConnectionManager 의 WS 연결은 uvicorn graceful shutdown 이 자체 정리.
     """
     await init_db()
     await cleanup_old_events(EVENT_RETENTION_DAYS)  # 보존 기간 초과 이벤트 자동 삭제
 
-    task: asyncio.Task | None = None
-    if USE_DUMMY_BROADCAST:
-        task = await start_broadcast_loop()
-        logger.info("USE_DUMMY_BROADCAST=true → dummy broadcast loop started (fallback mode)")
-    else:
-        logger.info("USE_DUMMY_BROADCAST=false → waiting for inference push at /internal/ingest")
-    try:
-        yield
-    finally:
-        if task is not None:
-            await stop_broadcast_loop(task)
+    logger.info("backend ready — fan-out only; inference push at /internal/ingest")
+    yield
 
 
 # ── FastAPI 앱 ───────────────────────────────────────────────────────────
