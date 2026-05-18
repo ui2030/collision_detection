@@ -35,7 +35,7 @@
 
 ## D. 기존 동작 호환
 
-- [ ] **Dummy 모드 여전히 동작** — `USE_DUMMY_BROADCAST=true` 또는 `ENABLE_MODEL_LOAD=false` 로 모델 없이 기동 가능
+- [ ] **Dummy 모드 여전히 동작** — `USE_REAL_INFERENCE` 미설정(기본 false) 시 inference 가 dummy 트랙 생성 → backend fan-out 정상 동작
 - [ ] 기존 frontend overlay 가 새 출력으로 깨지지 않음
 - [ ] **DB 마이그레이션 필요한가?** schema 변경 시 PR 본문에 명시 + 마이그레이션 스크립트 포함
 - [ ] **하위 호환** — 기존 PR/PR 머지된 환경에서도 새 코드 띄울 수 있나? (env var 누락 시 기본값으로 동작)

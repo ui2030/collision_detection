@@ -24,7 +24,7 @@
 | inference `/stream.mjpg`, `/stream/{n}.mjpg` | 브라우저 `http://localhost:8000/stream.mjpg` | 2026-05-08 |
 | 더미 트랙 2개 (지게차 ↔ 사람) | 중앙 수렴 시 CollisionAlert 자동 발생 + tracks_snapshot DB 저장 | 2026-05-14 |
 | Ring Buffer + Hysteresis | 에피소드 종료 시 직전 10초 추론 결과 ring_buffer JSONB 저장 | 2026-05-15 |
-| 백엔드 더미 알림 송출 | `USE_DUMMY_BROADCAST=true` 후 WS 메시지 확인 | 2026-05-12 |
+| 백엔드 fan-out (inference→backend→frontend) | `/ws/detect` 구독 시 inference dummy/real 메시지 도달 확인 | 2026-05-18 (Phase 3 통합으로 backend 자체 dummy 제거) |
 | PostgreSQL 연동 | 호스트 5432, DBeaver 접속 / collision_events 테이블 생성 | 2026-05-12 |
 | Jenkins CI | PR 열면 자동 빌드·테스트 실행 | 2026-05-13 |
 | React 대시보드 (기본) | `npm run dev` → `http://localhost:5173` | 2026-05-13 |
