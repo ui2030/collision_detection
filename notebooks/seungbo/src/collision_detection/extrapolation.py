@@ -21,6 +21,9 @@ ZONE_COLORS = {
 }
 WHITE = (255, 255, 255)
 
+# 사람 trajectory 색 (BGR) — cyan 톤, forklift 와 구분
+PERSON_COLOR = (255, 200, 80)
+
 # 애니메이션 위상 (module state). 매 draw_zones 호출마다 +8도 회전.
 _anim_phase = [0]
 
@@ -180,5 +183,61 @@ def draw_zones(frame, forklift_track, time_levels=(1.0, 2.0), fps=30, alpha=0.9)
         # 다음 anchor = 이번 마커 먼 쪽 가장자리
         anchor_x = marker_cx + ux * marker_radius
         anchor_y = marker_cy + uy * marker_radius
+
+    cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
+
+
+def draw_person_arrow(frame, person_track, t_sec=2.0, fps=30, alpha=0.85):
+    """사람 진행방향 화살표 — 점선만 (GPS pulse·마커 X, forklift 보다 단순).
+
+    person_track: {'cx', 'cy', 'vx', 'vy', 'bbox_w', 'bbox_h'} (vx, vy: px/frame)
+    t_sec: 외삽 시간 (초). 기본 2초.
+    """
+    vx = person_track["vx"]
+    vy = person_track["vy"]
+    v_mag = (vx**2 + vy**2) ** 0.5
+    if v_mag < 1.0:
+        return
+
+    cx = person_track["cx"]
+    cy = person_track["cy"]
+    bbox_w = person_track["bbox_w"]
+    bbox_h = person_track["bbox_h"]
+
+    ux, uy = vx / v_mag, vy / v_mag
+
+    # 시작점 = bbox 진행방향 가장자리
+    edge_dist = (abs(ux) * bbox_w + abs(uy) * bbox_h) / 2
+    start_x = cx + ux * edge_dist
+    start_y = cy + uy * edge_dist
+
+    # 끝점 = t_sec 후 위치 (cap 적용)
+    max_extrap = max(frame.shape[0], frame.shape[1])
+    end_dist = min(v_mag * t_sec * fps, max_extrap)
+    end_x = start_x + ux * end_dist
+    end_y = start_y + uy * end_dist
+
+    short_side = min(frame.shape[0], frame.shape[1])
+    line_thickness = max(int(short_side * 0.003), 2)
+    head_size = max(int(short_side * 0.018), 10)
+
+    overlay = frame.copy()
+
+    # 점선 화살표
+    _draw_dashed_line(
+        overlay,
+        (int(start_x), int(start_y)),
+        (int(end_x), int(end_y)),
+        PERSON_COLOR,
+        line_thickness,
+    )
+    _draw_arrow_head(
+        overlay,
+        (int(end_x), int(end_y)),
+        (ux, uy),
+        head_size,
+        PERSON_COLOR,
+        line_thickness,
+    )
 
     cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)

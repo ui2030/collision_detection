@@ -17,7 +17,7 @@
 """
 
 import cv2
-from extrapolation import draw_zones
+from extrapolation import draw_person_arrow, draw_zones
 from ultralytics import YOLO
 
 # ───────────────────────────────── 설정 ─────────────────────────────────
@@ -113,15 +113,31 @@ while cap.isOpened():
             cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
             name = "Forklift" if cls == CLS_FORKLIFT else "Person"
 
-            # [3] forklift 인 경우 zone 그림.
-            #   화이트리스트(confirmed_ids) 에 있으면 conf 떨어져도 zone 유지.
-            #   → 약한 검출 [P] 구간에서도 화살표·pulse 끊김 없음. Lost [L] 와 일관성.
-            #   신규 약한 검출(화이트리스트 X)은 여전히 skip → 오탐 차단.
-            if cls == CLS_FORKLIFT and (conf >= STRICT_CONF or obj_id in confirmed_ids):
+            # [3] 진행방향 시각화
+            #   forklift → 화살표 + 마커 + GPS pulse (draw_forklift_zone)
+            #   person   → 점선 화살표만 (draw_person_arrow)
+            #   화이트리스트(confirmed_ids) 에 있으면 conf 떨어져도 유지.
+            #   신규 약한 검출(화이트리스트 X)은 skip → 오탐 차단.
+            is_trusted = conf >= STRICT_CONF or obj_id in confirmed_ids
+            if is_trusted:
                 strack = strack_by_id.get(obj_id)
                 if strack is not None and strack.mean is not None:
                     vx, vy = float(strack.mean[4]), float(strack.mean[5])
-                    draw_forklift_zone(frame, cx, cy, vx, vy, x2 - x1, y2 - y1, fps)
+                    if cls == CLS_FORKLIFT:
+                        draw_forklift_zone(frame, cx, cy, vx, vy, x2 - x1, y2 - y1, fps)
+                    else:
+                        draw_person_arrow(
+                            frame,
+                            {
+                                "cx": cx,
+                                "cy": cy,
+                                "vx": vx,
+                                "vy": vy,
+                                "bbox_w": x2 - x1,
+                                "bbox_h": y2 - y1,
+                            },
+                            fps=fps,
+                        )
 
             # [4] 박스 + 라벨 (활성=실선 / 약한 검출=점선 P)
             if conf >= STRICT_CONF:
