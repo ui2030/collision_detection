@@ -32,9 +32,10 @@ def draw_zones(frame, forklift_track, time_levels=(1.0, 2.0), fps=30, alpha=0.35
     ux, uy = vx / v_mag, vy / v_mag
     nx, ny = -uy, ux
 
-    # 외삽 거리 cap (화면 밖 폭주 방지)
-    forklift_length = abs(ux) * bbox_w + abs(uy) * bbox_h
-    max_extrap = forklift_length * 5
+    # 외삽 거리 cap — 화면 긴 변 이내 (vx, vy 일시 폭주 시에만 적용).
+    # forklift bbox * N 으로 cap 하면 두 zone 이 동시에 cap 걸려서
+    # 같은 끝점에 폭만 다른 모양으로 깨짐 → 화면 크기 기반으로 완화.
+    max_extrap = max(frame.shape[0], frame.shape[1])
 
     # 시작점: bbox 가장자리
     edge_dist = (abs(ux) * bbox_w + abs(uy) * bbox_h) / 2
