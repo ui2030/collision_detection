@@ -31,6 +31,7 @@
 | 20   | [20-deepsort-deep-dive.md](20-deepsort-deep-dive.md)                     | DeepSORT 전 파이프라인 — IoU/NMS/Re-ID/Hungarian/파라미터         |
 | 21   | [21-yolo-ultralytics.md](21-yolo-ultralytics.md)                         | YOLO11 추론·학습·export·평가 — ultralytics 인자 전체              |
 | 22   | [22-ttc-risk-scoring.md](22-ttc-risk-scoring.md)                         | TTC 계산 (1D/2D 이차방정식) + 위험 점수화 로직                    |
+| 24   | [24-docker-compose-layering.md](24-docker-compose-layering.md)           | Compose 파일 5개 계층화 + Phase 3 통합 시 만난 4박스 문제 사례    |
 
 ## 사용 흐름
 

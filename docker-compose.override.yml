@@ -41,7 +41,7 @@ services:
     command: python -m uvicorn main:app --reload --host 0.0.0.0 --port 8080
     environment:
       - WATCHFILES_FORCE_POLLING=true # Windows/WSL2 호환
-      - USE_DUMMY_BROADCAST=true
+      - USE_DUMMY_BROADCAST=false
 
   inference:
     volumes:
