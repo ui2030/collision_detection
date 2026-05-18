@@ -76,6 +76,7 @@ hooks = React 상태 관리와 화면용 가공 담당.
 components = 화면 표시 담당.
 ```
 
+<<<<<<< HEAD
 ## 새 프론트 설정 기준
 
 새 `services/frontend`는 기존 프론트 코드를 직접 수정하는 방식이 아니라, 기존 프론트를 `services/frontend_legacy`로 보존한 뒤 새 Vite 기반 프론트를 다시 구성한다.
@@ -120,6 +121,8 @@ VITE_INFERENCE_HTTP_URL=http://localhost:8000
 ```
 
 
+=======
+>>>>>>> 4624ba0 (feat: 프론트 신규 작업공간 구성)
 ## 4. 통신 방식 구분
 
 새 프론트에서도 기존과 동일하게 3가지 통신 방식을 사용합니다.
@@ -338,6 +341,7 @@ CAM 01 같은 별도 표시명.
 실제 연동 단계에서 /api/cameras를 확장.
 ```
 
+<<<<<<< HEAD
 ### 카메라 관리 정책
 
 카메라 관리 팝업은 카메라 추가, 수정, 삭제 UI를 제공한다.
@@ -366,6 +370,8 @@ CAM 01 같은 별도 표시명.
 
 초기 구현에서는 프론트 mock 또는 기존 `GET /api/cameras` 응답을 사용한다. 이후 실제 저장이 필요하면 백엔드에 `POST /api/cameras`, `PUT /api/cameras/{camera_id}`, `DELETE /api/cameras/{camera_id}`를 추가한다.
 
+=======
+>>>>>>> 4624ba0 (feat: 프론트 신규 작업공간 구성)
 ### 7.3 중앙 실시간 CCTV 화면
 
 화면 요소입니다.
@@ -482,6 +488,7 @@ chart component에서 24시간 배열을 만들고 빈 시간대는 0으로 채�
 위험 점수는 0~1을 0~100으로 변환해 표시.
 ```
 
+<<<<<<< HEAD
 ### 시간대별 위험 추세 집계 기준
 
 시간대별 위험 추세는 30분 단위 bucket을 기준으로 집계한다.
@@ -516,6 +523,8 @@ GET /api/stats/risk-history?minutes=1440&interval=30
 GET /api/stats/detection-counts?hours=24&interval=30
 ```
 
+=======
+>>>>>>> 4624ba0 (feat: 프론트 신규 작업공간 구성)
 ### 7.5 최근 알림
 
 화면 요소입니다.
@@ -565,6 +574,7 @@ reason은 프론트에서 한국어 문구로 변환.
 실 사고 이력과는 분리해서 보여줌.
 ```
 
+<<<<<<< HEAD
 ### 최근 알림과 실 사고 분리 규칙
 
 최근 알림과 오늘 알림 수는 threshold 기반 위험 알림만 표시한다.
@@ -598,6 +608,8 @@ if (risk >= dangerThreshold) {
 }
 ```
 
+=======
+>>>>>>> 4624ba0 (feat: 프론트 신규 작업공간 구성)
 ### 7.6 오늘 알림 수
 
 화면 요소입니다.
@@ -703,6 +715,7 @@ Track.risk
 위치명은 selected camera의 name을 사용.
 ```
 
+<<<<<<< HEAD
 ### 객체 라벨과 지게차 번호 정책
 
 사람 라벨은 `사람`으로 표시한다.
@@ -737,6 +750,8 @@ Track.risk
 GET /api/stats/top-risk-object?date=today
 ```
 
+=======
+>>>>>>> 4624ba0 (feat: 프론트 신규 작업공간 구성)
 ### 7.9 단계별 대응
 
 사용자 결정입니다.
@@ -815,6 +830,7 @@ POST /api/actions/call-manager
 20. 변경 내용과 검증 결과 정리.
 ```
 
+<<<<<<< HEAD
 ## 구현 순서 수정안
 
 ```text
@@ -835,6 +851,8 @@ POST /api/actions/call-manager
 15. 변경 내용과 검증 결과를 문서화한다.
 ```
 
+=======
+>>>>>>> 4624ba0 (feat: 프론트 신규 작업공간 구성)
 ## 10. 삭제 전략
 
 기존 파일은 새 구조가 동작하기 전까지 삭제하지 않습니다.
