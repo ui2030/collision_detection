@@ -37,6 +37,6 @@ repos:
     hooks:
       - id: limit-files
         name: limit changed files
-        entry: python3 -c "import subprocess; files=subprocess.check_output(['git','diff','--cached','--name-only']).decode().splitlines(); exit(0 if len(files)<=5 else 1)"
+        entry: python -c "import subprocess; files=subprocess.check_output(['git','diff','--cached','--name-only']).decode().splitlines(); exit(0 if len(files)<=5 else 1)"
         language: system
         stages: [pre-commit]
