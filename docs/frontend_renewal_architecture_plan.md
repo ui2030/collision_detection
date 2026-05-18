@@ -76,6 +76,50 @@ hooks = React 상태 관리와 화면용 가공 담당.
 components = 화면 표시 담당.
 ```
 
+## 새 프론트 설정 기준
+
+새 `services/frontend`는 기존 프론트 코드를 직접 수정하는 방식이 아니라, 기존 프론트를 `services/frontend_legacy`로 보존한 뒤 새 Vite 기반 프론트를 다시 구성한다.
+
+```text
+services/frontend_legacy = 기존 프론트 백업 및 데이터 연결 참고용.
+services/frontend = 새 프론트 작업공간.
+```
+
+새 프론트는 다음 기준으로 구성한다.
+
+```text
+React 19.
+Vite 8.
+TypeScript 6.
+Node 22 기반 Docker build.
+Feature-based 구조.
+```
+개발 환경과 Docker 운영 환경의 프록시는 분리한다.
+
+```text
+개발 환경.
+  vite.config.ts가 /api, /ws, /stream 프록시 담당.
+
+Docker runtime 환경.
+  nginx.conf가 /api, /ws, /stream 프록시 담당.
+```
+
+vite.config.ts는 Docker Compose 기준 기본값을 유지한다.
+
+```text
+/api    -> http://backend:8080
+/ws     -> ws://backend:8080
+/stream -> http://inference:8000
+```
+
+Windows 로컬에서 npm run dev로 실행할 경우에는 .env.local로 localhost 값을 주입한다.
+```text
+VITE_BACKEND_HTTP_URL=http://localhost:8080
+VITE_BACKEND_WS_URL=ws://localhost:8080
+VITE_INFERENCE_HTTP_URL=http://localhost:8000
+```
+
+
 ## 4. 통신 방식 구분
 
 새 프론트에서도 기존과 동일하게 3가지 통신 방식을 사용합니다.
