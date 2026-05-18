@@ -1,0 +1,356 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1100" font-family="NanumGothic, 'Nanum Gothic', sans-serif">
+  <defs>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#374151"/>
+    </marker>
+    <marker id="m-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#9ca3af"/>
+    </marker>
+    <marker id="m-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#ea580c"/>
+    </marker>
+    <filter id="sh3" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+      <feOffset dx="0" dy="2"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.10"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <pattern id="grid3" x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.8" fill="#e5e7eb"/>
+    </pattern>
+  </defs>
+
+  <rect width="1600" height="1100" fill="#f9fafb"/>
+  <rect width="1600" height="1100" fill="url(#grid3)"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1600" height="84" fill="#0f172a"/>
+  <rect x="0" y="0" width="6" height="84" fill="#0ea5e9"/>
+  <text x="36" y="40" font-size="22" font-weight="700" fill="#ffffff">레퍼런스 아키텍처 · 4-Layer + 관리</text>
+  <text x="36" y="64" font-size="13" fill="#cbd5e1">AIoT 표준 레이어 모델을 collision_detection 에 매핑</text>
+  <text x="1564" y="40" font-size="12" fill="#94a3b8" text-anchor="end">page 2 / 3</text>
+  <text x="1564" y="64" font-size="11" fill="#64748b" text-anchor="end" font-style="italic">Sensing · Connectivity · Analytics · Service</text>
+
+  <!-- Subtitle -->
+  <rect x="40" y="100" width="1520" height="46" rx="8" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="60" y="124" font-size="12" font-weight="700" fill="#0f172a">왼쪽 칸 = 일반 모델의 책임,  오른쪽 칸 = collision_detection 의 실제 구현 (컨테이너 · 파일 경로)</text>
+  <text x="60" y="138" font-size="11" fill="#475569">→ 한 레이어 안에서 "이 책임이 우리 코드 어디에 있는가" 즉시 매칭 가능. 좌→우로 데이터 흐름,  우측 주황 열은 모든 레이어 가로지르는 운영 관심사.</text>
+
+  <!-- Data flow indicator -->
+  <g transform="translate(40,162)">
+    <text x="0" y="14" font-size="10" font-weight="700" fill="#64748b" letter-spacing="1.2">DATA FLOW</text>
+    <line x1="100" y1="10" x2="1180" y2="10" stroke="#cbd5e1" stroke-width="1.5"/>
+    <polygon points="1175,5 1190,10 1175,15" fill="#cbd5e1"/>
+    <text x="640" y="3" font-size="10" font-style="italic" fill="#94a3b8" text-anchor="middle">현실 세계의 영상 → 분석된 의사결정</text>
+  </g>
+
+  <!-- ============ LAYER 1: SENSING ============ -->
+  <g>
+    <rect x="40" y="190" width="290" height="660" rx="12" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh3)"/>
+    <rect x="40" y="190" width="290" height="56" rx="12" fill="#475569"/>
+    <rect x="40" y="234" width="290" height="12" fill="#475569"/>
+    <circle cx="68" cy="218" r="16" fill="#ffffff" fill-opacity="0.2"/>
+    <text x="68" y="223" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">1</text>
+    <text x="92" y="216" font-size="15" font-weight="700" fill="#ffffff">Sensing Layer</text>
+    <text x="92" y="232" font-size="10" font-weight="500" fill="#cbd5e1">데이터가 어디서 발생하는가</text>
+
+    <!-- Standard model row -->
+    <rect x="56" y="262" width="258" height="180" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="72" y="282" font-size="11" font-weight="700" fill="#0f172a">[ 표준 모델 ]</text>
+    <line x1="72" y1="290" x2="298" y2="290" stroke="#e5e7eb"/>
+    <text x="72" y="308" font-size="11" font-weight="700" fill="#374151">HW</text>
+    <text x="82" y="324" font-size="10" fill="#475569">물리 카메라 · 센서</text>
+    <text x="72" y="346" font-size="11" font-weight="700" fill="#374151">연계 시스템</text>
+    <text x="82" y="362" font-size="10" fill="#475569">기존 관제 / 운영 시스템</text>
+    <text x="72" y="384" font-size="11" font-weight="700" fill="#374151">타 플랫폼</text>
+    <text x="82" y="400" font-size="10" fill="#475569">외부 영상 데이터 플랫폼</text>
+    <text x="82" y="416" font-size="10" fill="#475569">공개 데이터셋</text>
+    <text x="72" y="434" font-size="9" fill="#94a3b8" font-style="italic">→ 데이터가 들어오는 소스 종류</text>
+
+    <!-- Project mapping row -->
+    <rect x="56" y="456" width="258" height="290" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+    <text x="72" y="478" font-size="11" font-weight="700" fill="#1e3a8a">[ collision_detection ]</text>
+    <line x1="72" y1="486" x2="298" y2="486" stroke="#bfdbfe"/>
+
+    <text x="72" y="504" font-size="11" font-weight="700" fill="#1e40af">현재 (Phase 1~2)</text>
+    <rect x="72" y="510" width="226" height="22" rx="4" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="82" y="525" font-size="10" fill="#1f2937">mock-camera (rtsp-simple-server)</text>
+    <text x="82" y="544" font-size="9" fill="#6b7280" font-style="italic">샘플 mp4 → RTSP, port 8554</text>
+    <rect x="72" y="552" width="226" height="22" rx="4" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="82" y="567" font-size="10" fill="#1f2937">data/raw/ · samples/*.mp4</text>
+    <text x="82" y="586" font-size="9" fill="#6b7280" font-style="italic">테스트 영상 (bind mount)</text>
+
+    <text x="72" y="610" font-size="11" font-weight="700" fill="#1e40af">학습 데이터셋</text>
+    <rect x="72" y="616" width="226" height="22" rx="4" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="82" y="631" font-size="10" fill="#1f2937">COCO · BDD100K · 자체 촬영</text>
+    <text x="82" y="650" font-size="9" fill="#6b7280" font-style="italic">data/datasets/ (DVC 추적 예정)</text>
+
+    <text x="72" y="674" font-size="11" font-weight="700" fill="#1e40af">향후 (Phase 3~4)</text>
+    <rect x="72" y="680" width="226" height="22" rx="4" fill="#fafafa" stroke="#d4d4d8" stroke-dasharray="3 2"/>
+    <text x="82" y="695" font-size="10" fill="#1f2937">실제 CCTV / 드론 RTSP</text>
+    <text x="82" y="714" font-size="9" fill="#6b7280" font-style="italic">교통관제 / 안전관제 연동</text>
+    <rect x="72" y="720" width="226" height="20" rx="4" fill="#fafafa" stroke="#d4d4d8" stroke-dasharray="3 2"/>
+    <text x="82" y="734" font-size="10" fill="#1f2937">차량 블랙박스 · 액션캠</text>
+
+    <text x="185" y="785" font-size="11" font-weight="700" text-anchor="middle" fill="#475569">담당 · 인프라 / 현장</text>
+    <text x="185" y="800" font-size="10" font-style="italic" text-anchor="middle" fill="#94a3b8">"데이터를 만들어내는 소스"</text>
+  </g>
+
+  <!-- ============ LAYER 2: CONNECTIVITY ============ -->
+  <g>
+    <rect x="345" y="190" width="290" height="660" rx="12" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh3)"/>
+    <rect x="345" y="190" width="290" height="56" rx="12" fill="#0d9488"/>
+    <rect x="345" y="234" width="290" height="12" fill="#0d9488"/>
+    <circle cx="373" cy="218" r="16" fill="#ffffff" fill-opacity="0.2"/>
+    <text x="373" y="223" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">2</text>
+    <text x="397" y="216" font-size="15" font-weight="700" fill="#ffffff">Connectivity Layer</text>
+    <text x="397" y="232" font-size="10" font-weight="500" fill="#a7f3d0">어떻게 가져와서 표준화하는가</text>
+
+    <rect x="361" y="262" width="258" height="180" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="377" y="282" font-size="11" font-weight="700" fill="#0f172a">[ 표준 모델 ]</text>
+    <line x1="377" y1="290" x2="603" y2="290" stroke="#e5e7eb"/>
+    <text x="377" y="308" font-size="11" font-weight="700" fill="#374151">정보 수집</text>
+    <text x="387" y="324" font-size="10" fill="#475569">스트림 인입 · 업로드 수신</text>
+    <text x="377" y="346" font-size="11" font-weight="700" fill="#374151">데이터 표준화</text>
+    <text x="387" y="362" font-size="10" fill="#475569">포맷 · 해상도 · 코덱 통일</text>
+    <text x="377" y="384" font-size="11" font-weight="700" fill="#374151">디바이스 / 연결 관리</text>
+    <text x="387" y="400" font-size="10" fill="#475569">카메라 ↔ 추론 라우팅</text>
+    <text x="387" y="416" font-size="10" fill="#475569">재연결 · 백오프</text>
+    <text x="377" y="434" font-size="9" fill="#94a3b8" font-style="italic">→ "어떻게" 받아서 통일하는가</text>
+
+    <rect x="361" y="456" width="258" height="290" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.3"/>
+    <text x="377" y="478" font-size="11" font-weight="700" fill="#064e3b">[ collision_detection ]</text>
+    <line x1="377" y1="486" x2="603" y2="486" stroke="#a7f3d0"/>
+
+    <text x="377" y="504" font-size="11" font-weight="700" fill="#047857">스트림 수신</text>
+    <rect x="377" y="510" width="226" height="22" rx="4" fill="#ffffff" stroke="#a7f3d0"/>
+    <text x="387" y="525" font-size="10" fill="#1f2937">FFmpeg + opencv (RTSP 디코딩)</text>
+    <text x="387" y="544" font-size="9" fill="#6b7280" font-style="italic">inference/src/io/rtsp.py</text>
+
+    <text x="377" y="566" font-size="11" font-weight="700" fill="#047857">프레임 정규화</text>
+    <rect x="377" y="572" width="226" height="22" rx="4" fill="#ffffff" stroke="#a7f3d0"/>
+    <text x="387" y="587" font-size="10" fill="#1f2937">1280×720 / 30fps / BGR→RGB</text>
+    <text x="387" y="606" font-size="9" fill="#6b7280" font-style="italic">inference/src/preprocess.py</text>
+
+    <text x="377" y="628" font-size="11" font-weight="700" fill="#047857">업로드 채널</text>
+    <rect x="377" y="634" width="226" height="22" rx="4" fill="#ffffff" stroke="#a7f3d0"/>
+    <text x="387" y="649" font-size="10" fill="#1f2937">POST /videos (mp4 배치)</text>
+    <text x="387" y="668" font-size="9" fill="#6b7280" font-style="italic">backend/src/routers/videos.py</text>
+
+    <text x="377" y="692" font-size="11" font-weight="700" fill="#047857">버퍼링 (실시간)</text>
+    <rect x="377" y="698" width="226" height="22" rx="4" fill="#ffffff" stroke="#a7f3d0"/>
+    <text x="387" y="713" font-size="10" fill="#1f2937">frame ring buffer (메모리)</text>
+    <text x="387" y="732" font-size="9" fill="#6b7280" font-style="italic">Redis 도입은 Phase 3</text>
+
+    <text x="490" y="785" font-size="11" font-weight="700" text-anchor="middle" fill="#0d9488">담당 · 백엔드 / 인프라</text>
+    <text x="490" y="800" font-size="10" font-style="italic" text-anchor="middle" fill="#94a3b8">"수신 · 디코딩 · 정규화"</text>
+  </g>
+
+  <!-- ============ LAYER 3: DATA ANALYTICS ============ -->
+  <g>
+    <rect x="650" y="190" width="290" height="660" rx="12" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh3)"/>
+    <rect x="650" y="190" width="290" height="56" rx="12" fill="#2563eb"/>
+    <rect x="650" y="234" width="290" height="12" fill="#2563eb"/>
+    <circle cx="678" cy="218" r="16" fill="#ffffff" fill-opacity="0.2"/>
+    <text x="678" y="223" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">3</text>
+    <text x="702" y="216" font-size="15" font-weight="700" fill="#ffffff">Data Analytics Layer</text>
+    <text x="702" y="232" font-size="10" font-weight="500" fill="#bfdbfe">데이터를 어떻게 자산화 · 모델화</text>
+
+    <rect x="666" y="262" width="258" height="180" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="682" y="282" font-size="11" font-weight="700" fill="#0f172a">[ 표준 모델 ]</text>
+    <line x1="682" y1="290" x2="908" y2="290" stroke="#e5e7eb"/>
+    <text x="682" y="308" font-size="11" font-weight="700" fill="#374151">데이터 거버넌스</text>
+    <text x="692" y="324" font-size="10" fill="#475569">저장 · 정책 · 품질</text>
+    <text x="682" y="346" font-size="11" font-weight="700" fill="#374151">데이터 가공</text>
+    <text x="692" y="362" font-size="10" fill="#475569">전처리 · 피처 · 변환</text>
+    <text x="682" y="384" font-size="11" font-weight="700" fill="#374151">분석 · 모델링</text>
+    <text x="692" y="400" font-size="10" fill="#475569">이상 감지 · 원인 · 예측</text>
+    <text x="682" y="434" font-size="9" fill="#94a3b8" font-style="italic">→ 학습 가능 상태로 만든다</text>
+
+    <rect x="666" y="456" width="258" height="290" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+    <text x="682" y="478" font-size="11" font-weight="700" fill="#1e3a8a">[ collision_detection ]</text>
+    <line x1="682" y1="486" x2="908" y2="486" stroke="#bfdbfe"/>
+
+    <text x="682" y="504" font-size="11" font-weight="700" fill="#1e40af">전처리 · 증강</text>
+    <rect x="682" y="510" width="226" height="22" rx="4" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="692" y="525" font-size="10" fill="#1f2937">resize · mosaic · HSV jitter</text>
+    <text x="692" y="544" font-size="9" fill="#6b7280" font-style="italic">notebooks/01_preprocess.ipynb</text>
+
+    <text x="682" y="566" font-size="11" font-weight="700" fill="#1e40af">피처 추출 · 트래킹</text>
+    <rect x="682" y="572" width="226" height="22" rx="4" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="692" y="587" font-size="10" fill="#1f2937">YOLO bbox + DeepSORT id</text>
+    <text x="692" y="606" font-size="9" fill="#6b7280" font-style="italic">inference/src/detector.py · tracker.py</text>
+
+    <text x="682" y="628" font-size="11" font-weight="700" fill="#1e40af">위험도 분석</text>
+    <rect x="682" y="634" width="226" height="22" rx="4" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="692" y="649" font-size="10" fill="#1f2937">TTC · IoU · 궤적 교차</text>
+    <text x="692" y="668" font-size="9" fill="#6b7280" font-style="italic">inference/src/risk_scorer.py</text>
+
+    <text x="682" y="688" font-size="11" font-weight="700" fill="#1e40af">데이터 자산 (저장)</text>
+
+    <!-- Two mini cake-shape cylinders for Data Lake / 학습 데이터 -->
+    <g transform="translate(682,696)">
+      <path d="M 0 8 L 0 54 A 50 8 0 0 0 100 54 L 100 8 Z" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+      <path d="M 0 54 A 50 8 0 0 0 100 54" fill="none" stroke="#1d4ed8" stroke-width="1.2"/>
+      <ellipse cx="50" cy="8" rx="50" ry="8" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.2"/>
+      <text x="50" y="11" font-size="9" font-weight="700" text-anchor="middle" fill="#1e3a8a">Data Lake</text>
+      <text x="50" y="32" font-size="9" text-anchor="middle" fill="#1e40af">raw 영상</text>
+      <text x="50" y="46" font-size="8" text-anchor="middle" fill="#6366f1" font-style="italic">data/raw/</text>
+    </g>
+    <g transform="translate(806,696)">
+      <path d="M 0 8 L 0 54 A 50 8 0 0 0 100 54 L 100 8 Z" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+      <path d="M 0 54 A 50 8 0 0 0 100 54" fill="none" stroke="#1d4ed8" stroke-width="1.2"/>
+      <ellipse cx="50" cy="8" rx="50" ry="8" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.2"/>
+      <text x="50" y="11" font-size="9" font-weight="700" text-anchor="middle" fill="#1e3a8a">학습 데이터</text>
+      <text x="50" y="32" font-size="9" text-anchor="middle" fill="#1e40af">curated</text>
+      <text x="50" y="46" font-size="8" text-anchor="middle" fill="#6366f1" font-style="italic">data/datasets/</text>
+    </g>
+
+    <text x="795" y="785" font-size="11" font-weight="700" text-anchor="middle" fill="#2563eb">담당 · ML / 데이터 엔지니어</text>
+    <text x="795" y="800" font-size="10" font-style="italic" text-anchor="middle" fill="#94a3b8">"학습과 추론의 핵심"</text>
+  </g>
+
+  <!-- ============ LAYER 4: SERVICE ============ -->
+  <g>
+    <rect x="955" y="190" width="290" height="660" rx="12" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh3)"/>
+    <rect x="955" y="190" width="290" height="56" rx="12" fill="#7c3aed"/>
+    <rect x="955" y="234" width="290" height="12" fill="#7c3aed"/>
+    <circle cx="983" cy="218" r="16" fill="#ffffff" fill-opacity="0.2"/>
+    <text x="983" y="223" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">4</text>
+    <text x="1007" y="216" font-size="15" font-weight="700" fill="#ffffff">Service Layer</text>
+    <text x="1007" y="232" font-size="10" font-weight="500" fill="#ddd6fe">사용자가 마주하는 면</text>
+
+    <rect x="971" y="262" width="258" height="180" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="987" y="282" font-size="11" font-weight="700" fill="#0f172a">[ 표준 모델 ]</text>
+    <line x1="987" y1="290" x2="1213" y2="290" stroke="#e5e7eb"/>
+    <text x="987" y="308" font-size="11" font-weight="700" fill="#374151">관제 / 시각화</text>
+    <text x="997" y="324" font-size="10" fill="#475569">UI · 영상 · 이벤트</text>
+    <text x="987" y="346" font-size="11" font-weight="700" fill="#374151">추론 (Inference)</text>
+    <text x="997" y="362" font-size="10" fill="#475569">학습 결과 저장 · 추론</text>
+    <text x="987" y="384" font-size="11" font-weight="700" fill="#374151">운영 / 관제 DB</text>
+    <text x="997" y="400" font-size="10" fill="#475569">이벤트 영속화 · 검색</text>
+    <text x="987" y="434" font-size="9" fill="#94a3b8" font-style="italic">→ 결과를 사람에게 전달</text>
+
+    <rect x="971" y="456" width="258" height="290" rx="8" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.3"/>
+    <text x="987" y="478" font-size="11" font-weight="700" fill="#4c1d95">[ collision_detection ]</text>
+    <line x1="987" y1="486" x2="1213" y2="486" stroke="#ddd6fe"/>
+
+    <text x="987" y="504" font-size="11" font-weight="700" fill="#6d28d9">관제 대시보드</text>
+    <rect x="987" y="510" width="226" height="22" rx="4" fill="#ffffff" stroke="#ddd6fe"/>
+    <text x="997" y="525" font-size="10" fill="#1f2937">React 18 + Recharts</text>
+    <text x="997" y="544" font-size="9" fill="#6b7280" font-style="italic">frontend/ · host :8501</text>
+
+    <text x="987" y="566" font-size="11" font-weight="700" fill="#6d28d9">추론 서빙</text>
+    <rect x="987" y="572" width="226" height="22" rx="4" fill="#ffffff" stroke="#ddd6fe"/>
+    <text x="997" y="587" font-size="10" fill="#1f2937">FastAPI + YOLO + DeepSORT</text>
+    <text x="997" y="606" font-size="9" fill="#6b7280" font-style="italic">inference/ container · port 8000</text>
+
+    <text x="987" y="628" font-size="11" font-weight="700" fill="#6d28d9">API 게이트웨이</text>
+    <rect x="987" y="634" width="226" height="22" rx="4" fill="#ffffff" stroke="#ddd6fe"/>
+    <text x="997" y="649" font-size="10" fill="#1f2937">FastAPI (REST + WS)</text>
+    <text x="997" y="668" font-size="9" fill="#6b7280" font-style="italic">backend/ container · port 8080</text>
+
+    <text x="987" y="688" font-size="11" font-weight="700" fill="#6d28d9">운영 DB</text>
+
+    <!-- Mini cake cylinder for postgres -->
+    <g transform="translate(1010,696)">
+      <path d="M 0 8 L 0 50 A 90 8 0 0 0 180 50 L 180 8 Z" fill="#ffedd5" stroke="#c2410c" stroke-width="1.2"/>
+      <path d="M 0 50 A 90 8 0 0 0 180 50" fill="none" stroke="#c2410c" stroke-width="1.2"/>
+      <ellipse cx="90" cy="8" rx="90" ry="8" fill="#fb923c" stroke="#c2410c" stroke-width="1.2"/>
+      <text x="90" y="11" font-size="10" font-weight="700" text-anchor="middle" fill="#ffffff">PostgreSQL 16</text>
+      <text x="90" y="30" font-size="9" text-anchor="middle" fill="#7c2d12">events · alerts</text>
+      <text x="90" y="44" font-size="8" text-anchor="middle" fill="#9a3412" font-style="italic">pg_data named volume</text>
+    </g>
+
+    <text x="1100" y="785" font-size="11" font-weight="700" text-anchor="middle" fill="#7c3aed">담당 · 백엔드 / 프론트</text>
+    <text x="1100" y="800" font-size="10" font-style="italic" text-anchor="middle" fill="#94a3b8">"사용자가 보는 결과"</text>
+  </g>
+
+  <!-- ============ MANAGEMENT (right column) ============ -->
+  <g>
+    <rect x="1260" y="190" width="300" height="660" rx="12" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh3)"/>
+    <rect x="1260" y="190" width="300" height="56" rx="12" fill="#ea580c"/>
+    <rect x="1260" y="234" width="300" height="12" fill="#ea580c"/>
+    <text x="1278" y="216" font-size="15" font-weight="700" fill="#ffffff">관리 (Management)</text>
+    <text x="1278" y="232" font-size="10" font-weight="500" fill="#fed7aa">모든 레이어를 가로지르는 운영 관심사</text>
+
+    <!-- CI/CD -->
+    <rect x="1276" y="262" width="268" height="170" rx="8" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="1292" y="282" font-size="12" font-weight="700" fill="#7c2d12">CI/CD 모듈</text>
+    <line x1="1292" y1="290" x2="1528" y2="290" stroke="#fed7aa"/>
+    <text x="1292" y="308" font-size="11" fill="#1f2937">Image Hub  DockerHub</text>
+    <text x="1292" y="324" font-size="11" fill="#1f2937">Repo 관리  GitHub (main 보호)</text>
+    <text x="1292" y="340" font-size="11" fill="#1f2937">코드 형상  semver · tag · squash</text>
+    <text x="1292" y="356" font-size="11" fill="#1f2937">Log 관리  loguru · rotating</text>
+    <rect x="1292" y="368" width="160" height="22" rx="11" fill="#fed7aa"/>
+    <text x="1372" y="383" font-size="10" font-weight="700" text-anchor="middle" fill="#7c2d12">Jenkins (Jenkinsfile · 자체 호스팅)</text>
+    <text x="1292" y="408" font-size="9" fill="#9a3412" font-style="italic">.pre-commit-config.yaml · ruff · black · mypy</text>
+    <text x="1292" y="422" font-size="9" fill="#9a3412" font-style="italic">tests/ · pytest --cov</text>
+
+    <!-- 버전 관리 -->
+    <rect x="1276" y="446" width="268" height="190" rx="8" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="1292" y="466" font-size="12" font-weight="700" fill="#7c2d12">버전 관리</text>
+    <line x1="1292" y1="474" x2="1528" y2="474" stroke="#fed7aa"/>
+
+    <!-- Drift mini-flow -->
+    <g transform="translate(1292,484)">
+      <rect x="0" y="0" width="76" height="34" rx="6" fill="#ffffff" stroke="#ea580c"/>
+      <text x="38" y="15" font-size="10" font-weight="700" text-anchor="middle" fill="#9a3412">Drift</text>
+      <text x="38" y="28" font-size="8" text-anchor="middle" fill="#7c2d12">감지</text>
+      <line x1="76" y1="17" x2="86" y2="17" stroke="#ea580c" stroke-width="1.5" marker-end="url(#m-o)"/>
+      <rect x="86" y="0" width="76" height="34" rx="6" fill="#ffffff" stroke="#ea580c"/>
+      <text x="124" y="15" font-size="10" font-weight="700" text-anchor="middle" fill="#9a3412">재학습</text>
+      <text x="124" y="28" font-size="8" text-anchor="middle" fill="#7c2d12">retrain</text>
+      <line x1="162" y1="17" x2="172" y2="17" stroke="#ea580c" stroke-width="1.5" marker-end="url(#m-o)"/>
+      <rect x="172" y="0" width="76" height="34" rx="6" fill="#ffffff" stroke="#ea580c"/>
+      <text x="210" y="15" font-size="10" font-weight="700" text-anchor="middle" fill="#9a3412">재배포</text>
+      <text x="210" y="28" font-size="8" text-anchor="middle" fill="#7c2d12">deploy</text>
+    </g>
+
+    <text x="1292" y="544" font-size="11" fill="#1f2937">모델 버전관리  yolo-vX.Y-YYYYMM</text>
+    <text x="1292" y="560" font-size="11" fill="#1f2937">End-point 관리  URL · 인증키</text>
+    <text x="1292" y="576" font-size="11" fill="#1f2937">데이터셋 버전  DVC</text>
+    <text x="1292" y="592" font-size="11" fill="#1f2937">실험 추적  Weights &amp; Biases</text>
+    <text x="1292" y="616" font-size="9" fill="#9a3412" font-style="italic">"어느 버전이 운영중인가, 롤백 가능한가"</text>
+
+    <!-- 보안 -->
+    <rect x="1276" y="650" width="268" height="118" rx="8" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="1292" y="670" font-size="12" font-weight="700" fill="#7c2d12">보안</text>
+    <line x1="1292" y1="678" x2="1528" y2="678" stroke="#fed7aa"/>
+    <text x="1292" y="696" font-size="11" fill="#1f2937">인증 · 인가  JWT · OAuth</text>
+    <text x="1292" y="712" font-size="11" fill="#1f2937">시크릿 관리  GH Secrets · Vault</text>
+    <text x="1292" y="728" font-size="11" fill="#1f2937">영상 PII 마스킹  얼굴 블러</text>
+    <text x="1292" y="744" font-size="11" fill="#1f2937">Network policy · TLS</text>
+    <text x="1292" y="760" font-size="9" fill="#9a3412" font-style="italic">.env · gitignore · pre-commit secrets check</text>
+
+    <text x="1410" y="795" font-size="11" font-weight="700" text-anchor="middle" fill="#ea580c">담당 · DevOps · 보안</text>
+    <text x="1410" y="810" font-size="10" font-style="italic" text-anchor="middle" fill="#94a3b8">"운영을 가능하게 하는 기반"</text>
+  </g>
+
+  <!-- ===== Horizontal data flow arrows between layers ===== -->
+  <g>
+    <path d="M 330 540 L 345 540" stroke="#94a3b8" stroke-width="2.5" fill="none" marker-end="url(#m-g)"/>
+    <path d="M 635 540 L 650 540" stroke="#94a3b8" stroke-width="2.5" fill="none" marker-end="url(#m-g)"/>
+    <path d="M 940 540 L 955 540" stroke="#94a3b8" stroke-width="2.5" fill="none" marker-end="url(#m-g)"/>
+  </g>
+
+  <!-- Management feedback (orange dashed) -->
+  <g stroke="#ea580c" stroke-width="1.3" fill="none" stroke-dasharray="4 3" opacity="0.55">
+    <path d="M 1260 380 C 1252 380, 1245 380, 1245 380" marker-end="url(#m-o)"/>
+    <path d="M 1260 540 C 1100 540, 950 600, 940 600" marker-end="url(#m-o)"/>
+    <path d="M 1260 720 C 1100 720, 850 760, 635 760" marker-end="url(#m-o)"/>
+  </g>
+  <text x="1080" y="535" font-size="9" fill="#ea580c" font-style="italic">버전 · 정책 · 시크릿 주입</text>
+  <text x="900" y="755" font-size="9" fill="#ea580c" font-style="italic">CI/CD 가 각 레이어로 배포</text>
+
+  <!-- ===== Footer band ===== -->
+  <rect x="40" y="880" width="1520" height="110" rx="10" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="60" y="906" font-size="12" font-weight="700" fill="#0f172a">이 그림을 언제 쓰면 좋은가</text>
+  <text x="60" y="926" font-size="11" fill="#475569">프로젝트 첫 슬라이드 — 시스템이 어떤 책임을 갖는지 30초 안에 설명할 때. C4 다이어그램(page 1)보다 추상적이라 비기술 청중에게 잘 먹힘.</text>
+  <text x="60" y="944" font-size="11" fill="#475569">신규 팀원 온보딩 — "어디서부터 코드 읽지" 가이드. 우측 칸 파일경로([collision_detection] 박스 안)를 따라가면 그대로 코드 위치가 됨.</text>
+  <text x="60" y="962" font-size="11" fill="#475569">갭 분석 — 각 레이어에 빠진 책임을 찾아낼 때. 예: "Sensing 은 있는데 데이터 거버넌스 칸이 비어있네, DVC 도입 필요."</text>
+  <text x="60" y="980" font-size="11" fill="#475569">제안서 · 발표 — 의사결정자에게 "왜 이 구조인가"를 설명할 때.  관리 열 덕분에 "운영 관점도 챙겼다" 신호가 자동으로 전달됨.</text>
+
+  <text x="1564" y="1085" font-size="10" fill="#9ca3af" text-anchor="end" font-style="italic">v3 · 프로젝트 매핑 강화</text>
+</svg>

@@ -1,7 +1,90 @@
 # Architecture
 
-> 마지막 업데이트: 2026-05-14
+> 마지막 업데이트: 2026-05-18
 > 실제 동작 중인 서비스 기준. Phase 3(실추론) 연결 전까지는 inference 가 더미 데이터를 생성.
+
+## 다이어그램 (Mermaid)
+
+> GitHub / VS Code (Mermaid 확장) 에서 자동 렌더링. mermaid.live 에 붙여 PNG/SVG 추출 가능.
+
+### 전체 시스템
+
+```mermaid
+flowchart TB
+    User([사용자 브라우저])
+
+    subgraph Docker["Docker network: cd-net"]
+        Mock["mock-camera<br/>(mediamtx)<br/>:8554"]
+        Infer["inference<br/>FastAPI + OpenCV<br/>(Phase 3: + YOLO + DeepSORT)<br/>:8000"]
+        Backend["backend<br/>FastAPI<br/>:8080"]
+        Frontend["frontend<br/>Nginx + React<br/>:80"]
+        Postgres[("postgres:16<br/>collision_events<br/>:5432")]
+    end
+
+    subgraph Volumes["Host volumes"]
+        DataDir["./data"]
+        ModelsDir["./models"]
+        PgVol["pg_data (named)"]
+    end
+
+    User -- "HTTP/WS<br/>host :8501" --> Frontend
+    Frontend -- "/api/* (REST)<br/>/ws/detect (WS)" --> Backend
+    Mock -. "RTSP stream<br/>rtsp://mock-camera:8554/test-cam" .-> Infer
+    Infer -- "WS push<br/>/internal/ingest<br/>DetectionFrame JSON" --> Backend
+    Infer -. "/stream/{cam_id}.mjpg<br/>(MJPEG)" .-> Frontend
+    Backend -- "broadcast<br/>/ws/detect" --> Frontend
+    Backend -- "asyncpg + SQLAlchemy<br/>INSERT alerts" --> Postgres
+
+    Postgres --- PgVol
+    Backend -. "/app/data" .- DataDir
+    Infer -. "/app/data" .- DataDir
+    Infer -. "/app/models" .- ModelsDir
+
+    classDef container fill:#e3f2fd,stroke:#1976d2,stroke-width:2px,color:#000
+    classDef db fill:#fff3e0,stroke:#e65100,stroke-width:2px,color:#000
+    classDef volume fill:#f3e5f5,stroke:#6a1b9a,stroke-width:1px,color:#000
+    classDef user fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#000
+    class Mock,Infer,Backend,Frontend container
+    class Postgres db
+    class DataDir,ModelsDir,PgVol volume
+    class User user
+```
+
+### 데이터 흐름 (시나리오별)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as 사용자 브라우저
+    participant F as Frontend (React)
+    participant B as Backend (FastAPI)
+    participant I as Inference (YOLO+DeepSORT)
+    participant C as Camera (RTSP)
+    participant P as PostgreSQL
+
+    Note over C,I: 실시간 스트림 (상시)
+    C->>I: RTSP frames
+    I->>I: YOLO 검출 → DeepSORT 추적<br/>→ TTC risk 계산
+    I->>B: WS push /internal/ingest<br/>(DetectionFrame, N프레임마다 1회)
+    B->>F: WS broadcast /ws/detect
+    B->>P: alerts INSERT<br/>(risk ≥ 임계값)
+
+    Note over U,P: 대시보드 조회
+    U->>F: 페이지 열기
+    F->>B: GET /events, /stats/*, /cameras
+    B->>P: SELECT
+    P-->>B: rows
+    B-->>F: JSON
+    F-->>U: 화면 렌더링
+
+    Note over U,P: 배치 영상 업로드
+    U->>F: mp4 업로드
+    F->>B: POST /videos
+    B->>I: 분석 요청 (background)
+    B-->>F: { video_id, status: "queued" }
+    F->>B: GET /videos/{id} (폴링)
+    B-->>F: events 결과
+```
 
 ## 서비스 구성 (5개 컨테이너)
 

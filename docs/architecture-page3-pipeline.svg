@@ -1,0 +1,427 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1100" font-family="NanumGothic, 'Nanum Gothic', sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#374151"/>
+    </marker>
+    <marker id="a-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#9ca3af"/>
+    </marker>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+      <feOffset dx="0" dy="2"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.10"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <pattern id="g2" x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.8" fill="#e5e7eb"/>
+    </pattern>
+  </defs>
+
+  <rect width="1600" height="1100" fill="#f9fafb"/>
+  <rect width="1600" height="1100" fill="url(#g2)"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1600" height="84" fill="#0f172a"/>
+  <rect x="0" y="0" width="6" height="84" fill="#7c3aed"/>
+  <text x="36" y="40" font-size="22" font-weight="700" fill="#ffffff">AI / Data Pipeline</text>
+  <text x="36" y="64" font-size="13" fill="#cbd5e1">데이터 수집 → 전처리 → 학습 → 배포 → 추론 · Layered Pipeline View</text>
+  <text x="1564" y="40" font-size="12" fill="#94a3b8" text-anchor="end">page 3 / 3</text>
+  <text x="1564" y="64" font-size="11" fill="#64748b" text-anchor="end" font-style="italic">5-stage ML lifecycle</text>
+
+  <!-- ==== Top band: tool chips ==== -->
+  <rect x="40" y="108" width="1520" height="76" rx="10" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="60" y="132" font-size="11" font-weight="700" fill="#6b7280" letter-spacing="1.5">ML / CV TOOL STACK</text>
+  <g font-size="11">
+    <g transform="translate(60,142)">
+      <rect width="170" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" font-weight="700" fill="#0f172a">PyTorch</text>
+      <text x="14" y="33" font-size="9" fill="#6b7280">cuda · mps · cpu</text>
+    </g>
+    <g transform="translate(240,142)">
+      <rect width="170" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" font-weight="700" fill="#0f172a">Ultralytics YOLO</text>
+      <text x="14" y="33" font-size="9" fill="#6b7280">v8 · v11 (.pt)</text>
+    </g>
+    <g transform="translate(420,142)">
+      <rect width="170" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" font-weight="700" fill="#0f172a">DeepSORT</text>
+      <text x="14" y="33" font-size="9" fill="#6b7280">deep-sort-realtime</text>
+    </g>
+    <g transform="translate(600,142)">
+      <rect width="170" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" font-weight="700" fill="#0f172a">OpenCV</text>
+      <text x="14" y="33" font-size="9" fill="#6b7280">영상 입출력</text>
+    </g>
+    <g transform="translate(780,142)">
+      <rect width="170" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" font-weight="700" fill="#0f172a">FFmpeg</text>
+      <text x="14" y="33" font-size="9" fill="#6b7280">RTSP · 트랜스코딩</text>
+    </g>
+    <g transform="translate(960,142)">
+      <rect width="170" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" font-weight="700" fill="#0f172a">FastAPI</text>
+      <text x="14" y="33" font-size="9" fill="#6b7280">추론 서빙</text>
+    </g>
+    <g transform="translate(1140,142)">
+      <rect width="190" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" font-weight="700" fill="#0f172a">React + Recharts</text>
+      <text x="14" y="33" font-size="9" fill="#6b7280">대시보드 시각화</text>
+    </g>
+    <g transform="translate(1340,142)">
+      <rect width="200" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="14" y="22" font-weight="700" fill="#0f172a">PostgreSQL · DVC · W&amp;B</text>
+      <text x="14" y="33" font-size="9" fill="#6b7280">데이터·실험 추적</text>
+    </g>
+  </g>
+
+  <!-- ==== Stage headers (with number badges) ==== -->
+  <g font-size="13" font-weight="700">
+    <!-- Stage 1 -->
+    <rect x="40" y="210" width="290" height="44" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.5"/>
+    <circle cx="64" cy="232" r="14" fill="#0f766e"/>
+    <text x="64" y="237" font-size="13" font-weight="800" text-anchor="middle" fill="#ffffff">1</text>
+    <text x="86" y="231" fill="#0f172a">데이터 수집 · 전처리</text>
+    <text x="86" y="246" font-size="10" font-weight="500" fill="#64748b">Data Collection</text>
+
+    <!-- Stage 2 -->
+    <rect x="345" y="210" width="290" height="44" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <circle cx="369" cy="232" r="14" fill="#1d4ed8"/>
+    <text x="369" y="237" font-size="13" font-weight="800" text-anchor="middle" fill="#ffffff">2</text>
+    <text x="391" y="231" fill="#0f172a">모델 학습 · 검증</text>
+    <text x="391" y="246" font-size="10" font-weight="500" fill="#64748b">Train &amp; Evaluate</text>
+
+    <!-- Stage 3 -->
+    <rect x="650" y="210" width="290" height="44" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5"/>
+    <circle cx="674" cy="232" r="14" fill="#7c3aed"/>
+    <text x="674" y="237" font-size="13" font-weight="800" text-anchor="middle" fill="#ffffff">3</text>
+    <text x="696" y="231" fill="#0f172a">모델 배포 (CI/CD)</text>
+    <text x="696" y="246" font-size="10" font-weight="500" fill="#64748b">Build &amp; Release</text>
+
+    <!-- Stage 4 -->
+    <rect x="955" y="210" width="290" height="44" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="1.5"/>
+    <circle cx="979" cy="232" r="14" fill="#ea580c"/>
+    <text x="979" y="237" font-size="13" font-weight="800" text-anchor="middle" fill="#ffffff">4</text>
+    <text x="1001" y="231" fill="#0f172a">실시간 추론 (Serving)</text>
+    <text x="1001" y="246" font-size="10" font-weight="500" fill="#64748b">Inference</text>
+
+    <!-- Stage 5 -->
+    <rect x="1260" y="210" width="300" height="44" rx="10" fill="#ffffff" stroke="#be185d" stroke-width="1.5"/>
+    <circle cx="1284" cy="232" r="14" fill="#be185d"/>
+    <text x="1284" y="237" font-size="13" font-weight="800" text-anchor="middle" fill="#ffffff">5</text>
+    <text x="1306" y="231" fill="#0f172a">클라이언트 / 사용자</text>
+    <text x="1306" y="246" font-size="10" font-weight="500" fill="#64748b">Clients</text>
+  </g>
+
+  <!-- Horizontal stage arrows (subtle) -->
+  <g stroke-width="2">
+    <line x1="332" y1="232" x2="343" y2="232" stroke="#9ca3af" marker-end="url(#a-l)"/>
+    <line x1="637" y1="232" x2="648" y2="232" stroke="#9ca3af" marker-end="url(#a-l)"/>
+    <line x1="942" y1="232" x2="953" y2="232" stroke="#9ca3af" marker-end="url(#a-l)"/>
+    <line x1="1247" y1="232" x2="1258" y2="232" stroke="#9ca3af" marker-end="url(#a-l)"/>
+  </g>
+
+  <!-- ============ Stage 1 column ============ -->
+  <g font-size="11">
+    <!-- Sub-card 1 -->
+    <rect x="40" y="270" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="40" y="270" width="4" height="85" fill="#0f766e"/>
+    <text x="58" y="291" font-size="12" font-weight="700" fill="#0f172a">데이터 소스</text>
+    <text x="58" y="310" fill="#374151">· COCO · BDD100K · 자체 촬영</text>
+    <text x="58" y="326" fill="#374151">· CCTV 영상 (mp4)</text>
+    <text x="58" y="346" font-size="10" fill="#9ca3af">.mp4 · .jpg</text>
+
+    <!-- Sub-card 2 -->
+    <rect x="40" y="370" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="40" y="370" width="4" height="85" fill="#0f766e"/>
+    <text x="58" y="391" font-size="12" font-weight="700" fill="#0f172a">라벨링</text>
+    <text x="58" y="410" fill="#374151">· CVAT · LabelImg</text>
+    <text x="58" y="426" fill="#374151">· YOLO bbox 포맷</text>
+    <text x="58" y="446" font-size="10" fill="#9ca3af">classes.txt · *.txt</text>
+
+    <!-- Sub-card 3 -->
+    <rect x="40" y="470" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="40" y="470" width="4" height="85" fill="#0f766e"/>
+    <text x="58" y="491" font-size="12" font-weight="700" fill="#0f172a">전처리 · 증강</text>
+    <text x="58" y="510" fill="#374151">· resize · normalize</text>
+    <text x="58" y="526" fill="#374151">· mosaic · flip · HSV jitter</text>
+    <text x="58" y="546" font-size="10" fill="#9ca3af">albumentations</text>
+
+    <!-- Sub-card 4 -->
+    <rect x="40" y="570" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="40" y="570" width="4" height="85" fill="#0f766e"/>
+    <text x="58" y="591" font-size="12" font-weight="700" fill="#0f172a">데이터셋 분할</text>
+    <text x="58" y="610" fill="#374151">· train / val / test</text>
+    <text x="58" y="626" fill="#374151">· data.yaml config</text>
+    <text x="58" y="646" font-size="10" fill="#9ca3af">7 : 2 : 1</text>
+
+    <!-- Storage at bottom: cake-shape DB cylinder -->
+    <path d="M 80 690 L 80 768 A 105 14 0 0 0 290 768 L 290 690 Z" fill="#d1fae5" stroke="#0f766e" stroke-width="1.5"/>
+    <path d="M 80 768 A 105 14 0 0 0 290 768" fill="none" stroke="#0f766e" stroke-width="1.5"/>
+    <ellipse cx="185" cy="690" rx="105" ry="14" fill="#a7f3d0" stroke="#0f766e" stroke-width="1.5"/>
+    <text x="185" y="693" font-size="12" font-weight="700" text-anchor="middle" fill="#064e3b">Dataset Storage</text>
+    <text x="185" y="722" font-size="10" text-anchor="middle" fill="#1f2937">NAS · S3</text>
+    <text x="185" y="740" font-size="10" text-anchor="middle" fill="#1f2937">DVC 버전관리</text>
+    <text x="185" y="755" font-size="9" font-style="italic" text-anchor="middle" fill="#0f766e">data/datasets/</text>
+
+    <text x="185" y="805" font-size="10" font-style="italic" text-anchor="middle" fill="#0f766e">담당 · 데이터 엔지니어</text>
+  </g>
+
+  <!-- Stage 1 vertical connectors -->
+  <g stroke="#0f766e" stroke-width="1.5" fill="none">
+    <line x1="185" y1="355" x2="185" y2="368" marker-end="url(#a)"/>
+    <line x1="185" y1="455" x2="185" y2="468" marker-end="url(#a)"/>
+    <line x1="185" y1="555" x2="185" y2="568" marker-end="url(#a)"/>
+    <line x1="185" y1="655" x2="185" y2="675" marker-end="url(#a)"/>
+  </g>
+
+  <!-- ============ Stage 2 column ============ -->
+  <g font-size="11">
+    <rect x="345" y="270" width="290" height="95" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="345" y="270" width="4" height="95" fill="#1d4ed8"/>
+    <text x="363" y="291" font-size="12" font-weight="700" fill="#0f172a">학습 실행</text>
+    <text x="363" y="310" fill="#374151">yolo train data=data.yaml</text>
+    <text x="363" y="326" fill="#374151">model=yolo11n.pt epochs=100</text>
+    <rect x="363" y="335" width="100" height="20" rx="10" fill="#dbeafe"/>
+    <text x="413" y="349" font-size="10" font-weight="700" text-anchor="middle" fill="#1e40af">GPU · CUDA/MPS</text>
+
+    <rect x="345" y="380" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="345" y="380" width="4" height="85" fill="#1d4ed8"/>
+    <text x="363" y="401" font-size="12" font-weight="700" fill="#0f172a">하이퍼파라미터 튜닝</text>
+    <text x="363" y="420" fill="#374151">· Optuna · grid search</text>
+    <text x="363" y="436" fill="#374151">· lr · batch · img-size · anchor</text>
+    <text x="363" y="456" font-size="10" fill="#9ca3af">Bayesian opt 옵션</text>
+
+    <rect x="345" y="480" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="345" y="480" width="4" height="85" fill="#1d4ed8"/>
+    <text x="363" y="501" font-size="12" font-weight="700" fill="#0f172a">실험 추적</text>
+    <text x="363" y="520" fill="#374151">· Weights &amp; Biases</text>
+    <text x="363" y="536" fill="#374151">· 메트릭 · 학습곡선 · 비교</text>
+    <text x="363" y="556" font-size="10" fill="#9ca3af">artifact 자동 로깅</text>
+
+    <rect x="345" y="580" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="345" y="580" width="4" height="85" fill="#1d4ed8"/>
+    <text x="363" y="601" font-size="12" font-weight="700" fill="#0f172a">검증 · 평가</text>
+    <text x="363" y="620" fill="#374151">· mAP@0.5 · mAP@0.5:0.95</text>
+    <text x="363" y="636" fill="#374151">· precision · recall · FPS</text>
+    <text x="363" y="656" font-size="10" fill="#9ca3af">test set 격리</text>
+
+    <rect x="345" y="680" width="290" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" filter="url(#sh)"/>
+    <rect x="345" y="680" width="4" height="100" fill="#b45309"/>
+    <text x="490" y="706" font-size="12" font-weight="700" text-anchor="middle" fill="#7c2d12">학습 결과물</text>
+    <text x="490" y="724" font-size="11" text-anchor="middle" fill="#1f2937">best.pt / last.pt</text>
+    <text x="490" y="740" font-size="11" text-anchor="middle" fill="#1f2937">+ ONNX / TensorRT 옵션</text>
+    <text x="490" y="762" font-size="10" font-style="italic" text-anchor="middle" fill="#b45309">→ Model Registry</text>
+
+    <text x="490" y="805" font-size="10" font-style="italic" text-anchor="middle" fill="#1d4ed8">담당 · ML 엔지니어</text>
+  </g>
+
+  <g stroke="#1d4ed8" stroke-width="1.5" fill="none">
+    <line x1="490" y1="365" x2="490" y2="378" marker-end="url(#a)"/>
+    <line x1="490" y1="465" x2="490" y2="478" marker-end="url(#a)"/>
+    <line x1="490" y1="565" x2="490" y2="578" marker-end="url(#a)"/>
+    <line x1="490" y1="665" x2="490" y2="678" marker-end="url(#a)"/>
+  </g>
+
+  <!-- ============ Stage 3 column ============ -->
+  <g font-size="11">
+    <rect x="650" y="270" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="650" y="270" width="4" height="85" fill="#7c3aed"/>
+    <text x="668" y="291" font-size="12" font-weight="700" fill="#0f172a">GitHub Repository</text>
+    <text x="668" y="310" fill="#374151">· 소스 + Dockerfile + Jenkinsfile</text>
+    <text x="668" y="326" fill="#374151">· main 브랜치 보호</text>
+    <text x="668" y="346" font-size="10" fill="#9ca3af">Trunk-based · Squash PR</text>
+
+    <rect x="650" y="370" width="290" height="95" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="650" y="370" width="4" height="95" fill="#7c3aed"/>
+    <text x="668" y="391" font-size="12" font-weight="700" fill="#0f172a">Jenkins · CI/CD Orchestrator</text>
+    <text x="668" y="410" fill="#374151">· Jenkinsfile (declarative)</text>
+    <text x="668" y="426" fill="#374151">· stages: lint · test · build · push</text>
+    <text x="668" y="442" fill="#374151">· agent: docker · 자체 호스팅</text>
+    <text x="668" y="458" font-size="10" fill="#9ca3af">webhook: GitHub push · PR merge</text>
+
+    <rect x="650" y="480" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="650" y="480" width="4" height="85" fill="#7c3aed"/>
+    <text x="668" y="501" font-size="12" font-weight="700" fill="#0f172a">Container Registry</text>
+    <text x="668" y="520" fill="#374151">· DockerHub (private repo)</text>
+    <text x="668" y="536" fill="#374151">· backend · inference · frontend</text>
+    <text x="668" y="556" font-size="10" fill="#9ca3af">tag: git SHA + semver</text>
+
+    <rect x="650" y="580" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="650" y="580" width="4" height="85" fill="#7c3aed"/>
+    <text x="668" y="601" font-size="12" font-weight="700" fill="#0f172a">Model Registry</text>
+    <text x="668" y="620" fill="#374151">· 버전 태깅 · 체크섬</text>
+    <text x="668" y="636" fill="#374151">· 예: yolo-v0.3-2026-05</text>
+    <text x="668" y="656" font-size="10" fill="#9ca3af">S3 / W&amp;B Artifact</text>
+
+    <rect x="650" y="680" width="290" height="100" rx="10" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.5" filter="url(#sh)"/>
+    <rect x="650" y="680" width="4" height="100" fill="#5b21b6"/>
+    <text x="795" y="704" font-size="12" font-weight="700" text-anchor="middle" fill="#4c1d95">CD · 배포 (Jenkins 트리거)</text>
+    <text x="795" y="722" font-size="11" text-anchor="middle" fill="#1f2937">deploy stage: ssh + docker compose</text>
+    <text x="795" y="738" font-size="11" text-anchor="middle" fill="#1f2937">pull · up -d · health check</text>
+    <text x="795" y="762" font-size="10" font-style="italic" text-anchor="middle" fill="#5b21b6">blue-green / rolling 옵션</text>
+
+    <text x="795" y="805" font-size="10" font-style="italic" text-anchor="middle" fill="#7c3aed">담당 · DevOps</text>
+  </g>
+
+  <g stroke="#7c3aed" stroke-width="1.5" fill="none">
+    <line x1="795" y1="355" x2="795" y2="368" marker-end="url(#a)"/>
+    <line x1="795" y1="465" x2="795" y2="478" marker-end="url(#a)"/>
+    <line x1="795" y1="565" x2="795" y2="578" marker-end="url(#a)"/>
+    <line x1="795" y1="665" x2="795" y2="678" marker-end="url(#a)"/>
+  </g>
+
+  <!-- ============ Stage 4 column ============ -->
+  <g font-size="11">
+    <rect x="955" y="270" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="955" y="270" width="4" height="85" fill="#ea580c"/>
+    <text x="973" y="291" font-size="12" font-weight="700" fill="#0f172a">영상 입력</text>
+    <text x="973" y="310" fill="#374151">· RTSP (mock-camera / CCTV)</text>
+    <text x="973" y="326" fill="#374151">· 업로드 mp4 (배치)</text>
+    <text x="973" y="346" font-size="10" fill="#9ca3af">FFmpeg 디코딩</text>
+
+    <rect x="955" y="370" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="955" y="370" width="4" height="85" fill="#ea580c"/>
+    <text x="973" y="391" font-size="12" font-weight="700" fill="#0f172a">YOLO 검출</text>
+    <text x="973" y="410" fill="#374151">· bbox + class + score</text>
+    <text x="973" y="426" fill="#374151">· car · person · cyclist ...</text>
+    <text x="973" y="446" font-size="10" fill="#9ca3af">conf ≥ 0.4 · NMS 0.5</text>
+
+    <rect x="955" y="470" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="955" y="470" width="4" height="85" fill="#ea580c"/>
+    <text x="973" y="491" font-size="12" font-weight="700" fill="#0f172a">DeepSORT 트래킹</text>
+    <text x="973" y="510" fill="#374151">· track_id 부여 · Kalman</text>
+    <text x="973" y="526" fill="#374151">· 속도 벡터 추정</text>
+    <text x="973" y="546" font-size="10" fill="#9ca3af">re-ID feature</text>
+
+    <rect x="955" y="570" width="290" height="85" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="955" y="570" width="4" height="85" fill="#ea580c"/>
+    <text x="973" y="591" font-size="12" font-weight="700" fill="#0f172a">위험도 산출</text>
+    <text x="973" y="610" fill="#374151">· TTC (Time-To-Collision)</text>
+    <text x="973" y="626" fill="#374151">· IoU · 궤적 교차 휴리스틱</text>
+    <text x="973" y="646" font-size="10" fill="#9ca3af">risk ∈ [0, 1]</text>
+
+    <rect x="955" y="670" width="290" height="55" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="955" y="670" width="4" height="55" fill="#ea580c"/>
+    <text x="973" y="691" font-size="12" font-weight="700" fill="#0f172a">결과 송신</text>
+    <text x="973" y="710" fill="#374151">WS → backend · DetectionFrame JSON</text>
+
+    <!-- PostgreSQL cake-shape cylinder -->
+    <path d="M 1000 745 L 1000 787 A 100 11 0 0 0 1200 787 L 1200 745 Z" fill="#ffedd5" stroke="#b45309" stroke-width="1.3"/>
+    <path d="M 1000 787 A 100 11 0 0 0 1200 787" fill="none" stroke="#b45309" stroke-width="1.3"/>
+    <ellipse cx="1100" cy="745" rx="100" ry="11" fill="#fed7aa" stroke="#b45309" stroke-width="1.3"/>
+    <text x="1100" y="748" font-size="11" font-weight="700" text-anchor="middle" fill="#7c2d12">PostgreSQL</text>
+    <text x="1100" y="775" font-size="10" text-anchor="middle" fill="#1f2937">events · alerts</text>
+
+    <text x="1100" y="810" font-size="10" font-style="italic" text-anchor="middle" fill="#ea580c">담당 · 백엔드</text>
+  </g>
+
+  <g stroke="#ea580c" stroke-width="1.5" fill="none">
+    <line x1="1100" y1="355" x2="1100" y2="368" marker-end="url(#a)"/>
+    <line x1="1100" y1="455" x2="1100" y2="468" marker-end="url(#a)"/>
+    <line x1="1100" y1="555" x2="1100" y2="568" marker-end="url(#a)"/>
+    <line x1="1100" y1="655" x2="1100" y2="668" marker-end="url(#a)"/>
+    <line x1="1100" y1="725" x2="1100" y2="734" marker-end="url(#a)"/>
+  </g>
+
+  <!-- ============ Stage 5 column ============ -->
+  <g font-size="11">
+    <rect x="1260" y="270" width="300" height="120" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="1260" y="270" width="4" height="120" fill="#be185d"/>
+    <text x="1278" y="294" font-size="13" font-weight="700" fill="#0f172a">관제 대시보드</text>
+    <text x="1278" y="310" font-size="10" fill="#6b7280">React + Recharts</text>
+    <line x1="1278" y1="320" x2="1540" y2="320" stroke="#f3f4f6"/>
+    <text x="1278" y="338" fill="#374151">· 실시간 영상 + bbox 오버레이</text>
+    <text x="1278" y="354" fill="#374151">· 위험 이벤트 타임라인</text>
+    <text x="1278" y="370" fill="#374151">· 통계 / 트렌드 그래프</text>
+    <text x="1278" y="384" font-size="9" fill="#9ca3af" font-style="italic">/dashboard · /events · /stats</text>
+
+    <rect x="1260" y="405" width="300" height="105" rx="10" fill="#ffffff" stroke="#e5e7eb" filter="url(#sh)"/>
+    <rect x="1260" y="405" width="4" height="105" fill="#be185d"/>
+    <text x="1278" y="429" font-size="13" font-weight="700" fill="#0f172a">알림 채널 (Push)</text>
+    <line x1="1278" y1="439" x2="1540" y2="439" stroke="#f3f4f6"/>
+    <text x="1278" y="457" fill="#374151">· Slack Webhook</text>
+    <text x="1278" y="473" fill="#374151">· Email (SMTP) · SMS</text>
+    <text x="1278" y="493" font-size="10" fill="#9ca3af" font-style="italic">risk ≥ 임계값 시 발화</text>
+
+    <rect x="1260" y="525" width="300" height="105" rx="10" fill="#fafafa" stroke="#d4d4d8" stroke-dasharray="5 3" filter="url(#sh)"/>
+    <rect x="1260" y="525" width="4" height="105" fill="#be185d" opacity="0.5"/>
+    <text x="1278" y="549" font-size="13" font-weight="700" fill="#0f172a">모바일 (향후)</text>
+    <line x1="1278" y1="559" x2="1540" y2="559" stroke="#f3f4f6"/>
+    <text x="1278" y="577" fill="#374151">· React Native / FCM</text>
+    <text x="1278" y="593" fill="#374151">· 현장 작업자용 알림</text>
+    <text x="1278" y="613" font-size="9" fill="#9ca3af" font-style="italic">Phase 3 로드맵</text>
+
+    <rect x="1260" y="645" width="300" height="105" rx="10" fill="#fafafa" stroke="#d4d4d8" stroke-dasharray="5 3" filter="url(#sh)"/>
+    <rect x="1260" y="645" width="4" height="105" fill="#be185d" opacity="0.5"/>
+    <text x="1278" y="669" font-size="13" font-weight="700" fill="#0f172a">외부 API 연동 (향후)</text>
+    <line x1="1278" y1="679" x2="1540" y2="679" stroke="#f3f4f6"/>
+    <text x="1278" y="697" fill="#374151">· 교통관제 시스템</text>
+    <text x="1278" y="713" fill="#374151">· REST · Webhook</text>
+    <text x="1278" y="733" font-size="9" fill="#9ca3af" font-style="italic">B2G 시나리오</text>
+
+    <text x="1410" y="800" font-size="10" font-style="italic" text-anchor="middle" fill="#be185d">담당 · 프론트 · 운영</text>
+  </g>
+
+  <!-- ============ Bottom: infra strip ============ -->
+  <rect x="40" y="870" width="1520" height="118" rx="10" fill="#0f172a"/>
+  <rect x="40" y="870" width="6" height="118" fill="#22c55e"/>
+  <text x="62" y="894" font-size="11" font-weight="700" fill="#cbd5e1" letter-spacing="1.5">INFRASTRUCTURE &amp; OPS</text>
+
+  <g font-size="11">
+    <g transform="translate(62,908)">
+      <rect width="170" height="68" rx="10" fill="#1e293b" stroke="#334155"/>
+      <text x="14" y="24" font-weight="700" fill="#f1f5f9">Docker Compose</text>
+      <text x="14" y="42" font-size="9" fill="#94a3b8">개발 · 단일 호스트</text>
+      <text x="14" y="56" font-size="9" fill="#64748b">cd-net · 5 services</text>
+    </g>
+    <g transform="translate(242,908)">
+      <rect width="170" height="68" rx="10" fill="#1e293b" stroke="#334155"/>
+      <text x="14" y="24" font-weight="700" fill="#f1f5f9">Kubernetes</text>
+      <text x="14" y="42" font-size="9" fill="#94a3b8">프로덕션 (옵션)</text>
+      <text x="14" y="56" font-size="9" fill="#64748b">Helm · ArgoCD</text>
+    </g>
+    <g transform="translate(422,908)">
+      <rect width="170" height="68" rx="10" fill="#1e293b" stroke="#334155"/>
+      <text x="14" y="24" font-weight="700" fill="#f1f5f9">Nginx</text>
+      <text x="14" y="42" font-size="9" fill="#94a3b8">리버스 프록시</text>
+      <text x="14" y="56" font-size="9" fill="#64748b">TLS · /api · /ws</text>
+    </g>
+    <g transform="translate(602,908)">
+      <rect width="170" height="68" rx="10" fill="#1e293b" stroke="#334155"/>
+      <text x="14" y="24" font-weight="700" fill="#f1f5f9">Prometheus + Grafana</text>
+      <text x="14" y="42" font-size="9" fill="#94a3b8">메트릭 (옵션)</text>
+      <text x="14" y="56" font-size="9" fill="#64748b">scrape · alert</text>
+    </g>
+    <g transform="translate(782,908)">
+      <rect width="170" height="68" rx="10" fill="#1e293b" stroke="#334155"/>
+      <text x="14" y="24" font-weight="700" fill="#f1f5f9">loguru</text>
+      <text x="14" y="42" font-size="9" fill="#94a3b8">로그 · rotating sink</text>
+      <text x="14" y="56" font-size="9" fill="#64748b">./logs bind mount</text>
+    </g>
+    <g transform="translate(962,908)">
+      <rect width="170" height="68" rx="10" fill="#1e293b" stroke="#334155"/>
+      <text x="14" y="24" font-weight="700" fill="#f1f5f9">pre-commit</text>
+      <text x="14" y="42" font-size="9" fill="#94a3b8">ruff · black · mypy</text>
+      <text x="14" y="56" font-size="9" fill="#64748b">5-file limit hook</text>
+    </g>
+    <g transform="translate(1142,908)">
+      <rect width="170" height="68" rx="10" fill="#fbbf24" stroke="#d97706"/>
+      <text x="14" y="24" font-weight="700" fill="#1f2937">Jenkins</text>
+      <text x="14" y="42" font-size="9" fill="#78350f">CI/CD orchestrator</text>
+      <text x="14" y="56" font-size="9" fill="#92400e">자체 호스팅 · Jenkinsfile</text>
+    </g>
+    <g transform="translate(1322,908)">
+      <rect width="216" height="68" rx="10" fill="#1e293b" stroke="#334155"/>
+      <text x="14" y="24" font-weight="700" fill="#f1f5f9">GPU Host (CUDA / MPS)</text>
+      <text x="14" y="42" font-size="9" fill="#94a3b8">추론 · 학습 공용</text>
+      <text x="14" y="56" font-size="9" fill="#64748b">torch device 자동 분기</text>
+    </g>
+  </g>
+
+  <!-- Footer notes -->
+  <text x="40" y="1010" font-size="11" fill="#6b7280">읽는 순서  ①데이터 → ②학습 → ③배포 → ④추론 → ⑤사용자.  위/아래 띠는 각 단계가 공통으로 쓰는 도구 스택과 인프라.</text>
+  <text x="40" y="1028" font-size="11" fill="#6b7280">점선 박스 = 미구현 / 향후 로드맵.  실선 박스 = 현재 진행 또는 결정된 항목.</text>
+  <text x="40" y="1046" font-size="11" fill="#6b7280">담당 라벨은 큰 팀의 R&amp;R 구분용 — 소규모 팀에서는 한 사람이 여러 스테이지를 겸함.</text>
+  <text x="1564" y="1085" font-size="10" fill="#9ca3af" text-anchor="end" font-style="italic">v2 · clean redesign</text>
+</svg>

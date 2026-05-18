@@ -95,7 +95,24 @@ local/
 .ci-smoke.Dockerfile
 .ci-python-lint.Dockerfile
 
+# --- Notebooks (개인 작업 디렉토리) ---------------------------------
 notebooks/seungbo/my
 notebooks/seungbo/runs
 notebooks/seungbo/src/collision_detection/runs
 notebooks/seungbo/data
+
+# --- Office / 설계 참고 자료 -------------------------------------------
+# 외부에서 받은 예시/참고 자료 (Markdown 으로 옮긴 뒤 원본은 추적 제외)
+# 설계 문서는 docs/ 안에 .md 로 작성. xlsx 가 꼭 필요하면 docs/ 에 두고
+# 이 패턴에서 명시적으로 제외해라.
+*.xlsx
+*.xlsm
+*.xls
+
+# 발표/문서 원본은 추적 안 함 (수정 시 binary diff 불가, repo 크기 증가)
+# PDF/SVG 같은 공유 결과물만 추적.
+*.pptx
+*.ppt
+
+# data/ 는 컨테이너 runtime volume — export 결과물이 실수로 들어와도 제외
+data/svg/
