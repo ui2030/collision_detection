@@ -19,9 +19,6 @@ services:
       # CI에서는 PostgreSQL 컨테이너를 테스트 DB로 사용.
       - DATABASE_URL=postgresql+asyncpg://collision:collision@postgres:5432/collision
 
-      # 기본 CI에서는 backend 자체 기동과 DB 연결을 검증.
-      - USE_DUMMY_BROADCAST=false
-
       # 기본 CI에서는 inference 컨테이너를 실행하지 않음.
       # backend가 시작 시점에 실제 inference 호출을 하지 않는지 확인하는 목적.
       - INFERENCE_URL=http://inference:8000

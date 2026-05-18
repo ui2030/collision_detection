@@ -45,10 +45,6 @@ services:
     ports: !override []
 
     environment:
-      # 통합 테스트에서는 backend 자체 dummy broadcast를 끈다.
-      # inference가 /internal/ingest로 실제 push하는 흐름을 검증하기 위해서다.
-      - USE_DUMMY_BROADCAST=false
-
       # backend가 inference를 호출할 때 사용하는 내부 네트워크 주소.
       - INFERENCE_URL=http://inference:8000
 

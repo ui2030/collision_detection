@@ -46,7 +46,6 @@ services:
     environment:
       - DATABASE_URL=postgresql+asyncpg://collision:collision@postgres:5432/collision
       - INFERENCE_URL=http://inference:8000
-      - USE_DUMMY_BROADCAST=false
     depends_on:
       postgres:
         condition: service_healthy
