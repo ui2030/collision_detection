@@ -113,8 +113,11 @@ while cap.isOpened():
             cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
             name = "Forklift" if cls == CLS_FORKLIFT else "Person"
 
-            # [3] forklift + 신뢰 검출 → reachable zone
-            if cls == CLS_FORKLIFT and conf >= STRICT_CONF:
+            # [3] forklift 인 경우 zone 그림.
+            #   화이트리스트(confirmed_ids) 에 있으면 conf 떨어져도 zone 유지.
+            #   → 약한 검출 [P] 구간에서도 화살표·pulse 끊김 없음. Lost [L] 와 일관성.
+            #   신규 약한 검출(화이트리스트 X)은 여전히 skip → 오탐 차단.
+            if cls == CLS_FORKLIFT and (conf >= STRICT_CONF or obj_id in confirmed_ids):
                 strack = strack_by_id.get(obj_id)
                 if strack is not None and strack.mean is not None:
                     vx, vy = float(strack.mean[4]), float(strack.mean[5])
