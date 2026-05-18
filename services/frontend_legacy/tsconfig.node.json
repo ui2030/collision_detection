@@ -1,0 +1,14 @@
+{
+  // vite.config.ts 같은 빌드 도구 설정 파일용 TypeScript 설정.
+  // 앱 코드(src/) 와 환경(브라우저 vs Node) 이 다르기 때문에 분리.
+  // tsconfig.json 의 references 가 이 파일을 가리키는 monorepo-style 패턴 — Vite 공식 템플릿 그대로.
+  "compilerOptions": {
+    "composite": true,
+    "skipLibCheck": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowSyntheticDefaultImports": true,
+    "strict": true
+  },
+  "include": ["vite.config.ts"]
+}

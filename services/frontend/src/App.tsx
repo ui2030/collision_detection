@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 // 대시보드 최상위 컴포넌트 — 최종 도안 기준 레이아웃.
 //
 // 비율 (화면 크기 무관하게 퍼센테이지로 고정):
@@ -46,8 +47,13 @@ export default function App() {
 
   const dateStr = now.toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' })
   const timeStr = now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+=======
+// 지게차 충돌 방지 모니터링 프론트의 최상위 앱 컴포넌트
+>>>>>>> c595dd7 (feat: 프론트 신규 작업공간 구성)
 
+function App() {
   return (
+<<<<<<< HEAD
     <div className="app">
       <header className="app-header">
         <div className="app-header__left">
@@ -96,4 +102,12 @@ export default function App() {
       </div>
     </div>
   )
+=======
+    <main>
+      <h1>지게차 충돌 방지 모니터링 시스템</h1>
+    </main>
+  );
+>>>>>>> c595dd7 (feat: 프론트 신규 작업공간 구성)
 }
+
+export default App;

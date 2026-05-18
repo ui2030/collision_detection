@@ -1,92 +1,106 @@
-/* 전역 스타일 — main.tsx 에서 import. */
-/* 다크 테마 기반 모니터링 대시보드 */
+/* 지게차 충돌 방지 대시보드 전역 스타일과 디자인 토큰을 정의하는 CSS */
 
-:root {
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    'Apple SD Gothic Neo',
-    'Malgun Gothic',
-    sans-serif;
-  line-height: 1.4;
-  color: #e5e7eb;
-  background-color: #0f1117;
-}
-
-*, *::before, *::after {
+/* 모든 요소 크기 계산 기준 통일 */
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
+/* 브라우저 기본 여백 제거 */
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  margin: 0;
+}
+
+/* 1920x1080 관제 화면 기준의 어두운 배경 설정 */
 body {
-  margin: 0;
-  min-width: 320px;
   min-height: 100vh;
-  background: #0f1117;
+  overflow: hidden;
+  font-family:
+    Inter, Pretendard, "Noto Sans KR", system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  color: var(--color-text-primary);
+  background:
+    radial-gradient(circle at 20% 10%, rgba(28, 75, 128, 0.32), transparent 34%),
+    radial-gradient(circle at 80% 0%, rgba(11, 99, 92, 0.26), transparent 30%),
+    linear-gradient(135deg, #07111f 0%, #0a1726 42%, #08111c 100%);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-h1, h2, h3, h4 {
-  margin: 0;
-  color: #f3f4f6;
+/* 대시보드 색상과 공통 수치 토큰 */
+:root {
+  --color-bg: #07111f;
+  --color-panel: rgba(12, 24, 39, 0.86);
+  --color-panel-strong: rgba(15, 31, 51, 0.94);
+  --color-panel-soft: rgba(255, 255, 255, 0.06);
+  --color-border: rgba(156, 184, 214, 0.18);
+
+  --color-text-primary: #f4f8ff;
+  --color-text-secondary: #a8b6c7;
+  --color-text-muted: #718197;
+
+  --color-accent: #38bdf8;
+  --color-accent-strong: #0ea5e9;
+  --color-success: #22c55e;
+  --color-caution: #facc15;
+  --color-warning: #fb923c;
+  --color-danger: #ef4444;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+
+  --shadow-panel: 0 18px 60px rgba(0, 0, 0, 0.34);
+  --shadow-glow: 0 0 30px rgba(56, 189, 248, 0.18);
+
+  --layout-gap: 16px;
+  --header-height: 72px;
 }
 
-p {
-  margin: 0;
+/* 버튼과 입력 요소 폰트 통일 */
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
-ul, ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+/* 관제 UI 버튼 기본값 초기화 */
 button {
-  border-radius: 6px;
-  border: 1px solid #374151;
-  padding: 0.5em 1em;
-  font-size: 0.875rem;
-  font-weight: 500;
-  background-color: #1f2937;
-  color: #e5e7eb;
+  border: 0;
   cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
 }
 
-button:hover:not(:disabled) {
-  border-color: #3b82f6;
-  background-color: #263245;
+/* 이미지와 SVG가 부모 영역을 넘지 않도록 제한 */
+img,
+svg {
+  display: block;
+  max-width: 100%;
 }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+/* 링크 기본 스타일 초기화 */
+a {
+  color: inherit;
+  text-decoration: none;
 }
 
-/* 공통 유틸 */
-.loading-msg {
-  font-size: 0.8rem;
-  color: #6b7280;
-  padding: 0.25rem 0;
-}
-
-.error-msg {
-  font-size: 0.8rem;
-  color: #f87171;
-  padding: 0.25rem 0;
-}
-
-/* 스켈레톤 로딩 */
-.skeleton {
-  display: inline-block;
-  width: 4em;
-  height: 1em;
-  background: linear-gradient(90deg, #1f2937 25%, #374151 50%, #1f2937 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.2s infinite;
-  border-radius: 4px;
-}
-
-@keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+/* 접근성용 숨김 텍스트 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip: rect(0, 0, 0, 0);
 }
