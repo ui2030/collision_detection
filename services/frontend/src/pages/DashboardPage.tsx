@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { MdForklift, MdPerson, MdSpeed } from "react-icons/md";
-import { FaRegBell, FaBell } from "react-icons/fa";
-import { PiSirenDuotone, PiMegaphoneDuotone } from "react-icons/pi";
+import { FaRegBell, FaBell, FaCog, FaShieldAlt, FaWalking } from "react-icons/fa";
+import { PiSirenDuotone, PiMegaphoneDuotone, PiWarningDuotone } from "react-icons/pi";
 import './DashboardPage.css';
 
 type CameraItem = {
@@ -60,7 +60,7 @@ function DashboardPage() {
     <div className="dashboard-container">
       <header className="dashboard-header">
         <div className="header-logo">
-          <span className="logo-icon">🛡️</span>
+          <span className="logo-icon"><FaShieldAlt /></span>
           <h1>지게차 충돌 방지 모니터링 시스템</h1>
         </div>
         <div className="header-info">
@@ -98,7 +98,7 @@ function DashboardPage() {
               ))}
             </div>
           </div>
-          <button className="manage-btn" type="button">⚙️ 카메라 관리</button>
+          <button className="manage-btn" type="button"><FaCog viewBox="0 0 512 420"/> 카메라 관리</button>
         </aside>
 
         <main className="main-video-stream">
@@ -115,7 +115,7 @@ function DashboardPage() {
             <div className="video-dim-layer" />
 
             <div className="bbox bbox-person">
-              <span className="bbox-label"><MdPerson viewBox="0 0 24 16" size={19}/> 사람</span>
+              <span className="bbox-label"><FaWalking viewBox="0 0 320 500" size={19}/> 사람</span>
             </div>
 
             <div className="bbox bbox-forklift">
@@ -222,7 +222,7 @@ function DashboardPage() {
           <div className="log-list-scroll">
             {logs.map((log) => (
               <div key={`${log.loc}-${log.time}`} className="log-row">
-                <span className={`log-type-col ${log.className}`}>⚠️ {log.type}</span>
+                <span className={`log-type-col ${log.className}`}><PiWarningDuotone viewBox="0 0 256 200" size={14} color='#ffbb00'/> {log.type}</span>
                 <span className="log-loc-col">{log.loc}</span>
                 <span className="log-msg-col">{log.msg}</span>
                 <span className="log-time-col">{log.time}</span>
