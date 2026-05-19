@@ -33,7 +33,6 @@ select {
   font: inherit;
 }
 
-/* 관제 UI 버튼 기본값 초기화 */
 button {
   cursor: pointer;
 }
