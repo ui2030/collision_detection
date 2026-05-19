@@ -3,8 +3,8 @@
 # Production uses only docker-compose.yml (without this file).
 
 services:
-  # 가짜 RTSP 카메라 — dev 전용. data/video/test.mp4 를 무한 반복 스트리밍.
-  # 접속 주소: rtsp://mock-camera:8554/test-cam
+  # 가짜 RTSP 카메라 — dev 전용. data/video/ 의 mp4 들을 RTSP 로 무한 반복 스트리밍.
+  # 접속 주소: rtsp://mock-camera:8554/test-cam, rtsp://mock-camera:8554/test-cam2
   mock-camera:
     build:
       context: . # 프로젝트 루트 — Dockerfile 이 data/video/ 와 infra/mediamtx/ 에 모두 접근 가능
@@ -12,6 +12,11 @@ services:
     container_name: cd-mock-camera
     ports:
       - "8554:8554" # RTSP 포트 (호스트에서도 확인하려면 필요)
+    # 호스트 data/video/ 를 컨테이너 /video/ 로 bind-mount.
+    # → mp4 파일 교체 시 rebuild 불필요. data/video/ 에 새 파일 두고 restart 만 하면 됨.
+    # Dockerfile 의 COPY 도 같은 경로라 prod 빌드는 image 안에 박힌 mp4 사용 — 양쪽 호환.
+    volumes:
+      - ./data/video:/video:ro
     networks:
       - cd-net
     restart: unless-stopped

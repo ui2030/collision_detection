@@ -49,6 +49,22 @@ docker compose down -v   # 볼륨까지 삭제 → DB 초기화
 docker compose up --build
 ```
 
+**mock-camera 영상 교체 (한 곳만 만지면 됨):**
+
+dev 환경은 `data/video/` 가 컨테이너 `/video/` 로 bind-mount 됨 → mp4 교체 시 **rebuild 불필요**.
+
+```bash
+# 1) 호스트 data/video/ 에 mp4 두기 (덮어쓰기 OK)
+cp ~/Downloads/새영상.mp4 data/video/test5.mp4
+
+# 2) mock-camera 만 재시작 — 다른 컨테이너 영향 없음
+docker compose restart mock-camera
+```
+
+어느 mp4 가 어느 카메라에 매핑되는지 바꾸려면 [infra/mediamtx/mediamtx.yml](infra/mediamtx/mediamtx.yml) 의 `runOnInit` 의 `-i /video/XXX.mp4` 만 수정 (Dockerfile 안 만짐).
+
+**카메라 1대 vs 2대 토글:** [docker-compose.yml](docker-compose.yml) 의 `RTSP_URLS` 줄을 주석 처리 / 해제. 변경 후 `docker compose up -d inference` (inference 재시작).
+
 **포트 충돌 / 기타 오류** → [docs/first-run.md](docs/first-run.md) 트러블슈팅 섹션 참고
 
 ---

@@ -9,6 +9,12 @@ FROM alpine:3.19
 RUN apk add --no-cache ffmpeg
 COPY --from=bluenviron/mediamtx:latest /mediamtx /mediamtx
 COPY infra/mediamtx/mediamtx.yml /mediamtx.yml
-COPY data/video/test.mp4 /video/test.mp4
-COPY data/video/test3.mp4 /video/test3.mp4
+
+# data/video/ 의 모든 mp4 를 image 의 /video/ 로 복사.
+# 와일드카드 — 어떤 mp4 든 (test5.mp4, test6.mp4 등) 자동 포함.
+# dev: docker-compose.override.yml 의 bind-mount 가 이걸 덮어쓰니 무관.
+# prod: 이 COPY 가 image 안에 mp4 영구 박음 (image 만으로 자기완결적 배포).
+# 빌드 시점에 data/video/ 안에 mp4 가 최소 1개는 있어야 함 (없으면 빌드 실패 — 의도된 가드).
+COPY data/video/*.mp4 /video/
+
 ENTRYPOINT ["/mediamtx"]
