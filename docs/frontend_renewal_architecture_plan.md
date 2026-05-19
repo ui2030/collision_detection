@@ -338,6 +338,34 @@ CAM 01 같은 별도 표시명.
 실제 연동 단계에서 /api/cameras를 확장.
 ```
 
+### 카메라 관리 정책
+
+카메라 관리 팝업은 카메라 추가, 수정, 삭제 UI를 제공한다.
+
+관리자가 직접 입력하는 값은 다음으로 제한한다.
+
+- 카메라 표시명
+- 카메라 위치
+- 원본 카메라 주소
+- 사용 여부
+- 설명
+
+관리자가 직접 입력하지 않는 값은 다음과 같다.
+
+- 내부 camera_id
+- 프론트 표시용 stream_url
+- WebSocket 연결 경로
+- inference 서버 내부 매핑 경로
+
+`camera_id`와 `stream_url`은 시스템이 자동 생성한다.
+
+예시.
+
+- camera_id: `cam-01`
+- stream_url: `/stream/cam-01.mjpg`
+
+초기 구현에서는 프론트 mock 또는 기존 `GET /api/cameras` 응답을 사용한다. 이후 실제 저장이 필요하면 백엔드에 `POST /api/cameras`, `PUT /api/cameras/{camera_id}`, `DELETE /api/cameras/{camera_id}`를 추가한다.
+
 ### 7.3 중앙 실시간 CCTV 화면
 
 화면 요소입니다.
@@ -454,6 +482,40 @@ chart component에서 24시간 배열을 만들고 빈 시간대는 0으로 채�
 위험 점수는 0~1을 0~100으로 변환해 표시.
 ```
 
+### 시간대별 위험 추세 집계 기준
+
+시간대별 위험 추세는 30분 단위 bucket을 기준으로 집계한다.
+
+그래프 X축의 큰 라벨은 기존처럼 간단하게 유지한다.
+
+예시.
+
+- 00:00
+- 06:00
+- 12:00
+- 18:00
+- 24:00
+
+하지만 실제 데이터 포인트와 툴팁은 30분 단위로 표시한다.
+
+예상 데이터 형태.
+
+```ts
+type RiskTrendPoint = {
+  time: string;
+  riskScoreAvg: number;
+  detectionCount: number;
+};
+```
+
+
+향후 API 확장 후보
+
+```text
+GET /api/stats/risk-history?minutes=1440&interval=30
+GET /api/stats/detection-counts?hours=24&interval=30
+```
+
 ### 7.5 최근 알림
 
 화면 요소입니다.
@@ -501,6 +563,39 @@ EventItem.episode_id
 카메라와 위치는 초기에는 더미 매핑 또는 기본 문구 사용.
 reason은 프론트에서 한국어 문구로 변환.
 실 사고 이력과는 분리해서 보여줌.
+```
+
+### 최근 알림과 실 사고 분리 규칙
+
+최근 알림과 오늘 알림 수는 threshold 기반 위험 알림만 표시한다.
+
+최근 알림에는 실제 충돌 사고 또는 실 사고 기록을 표시하지 않는다.
+
+실제 사고는 `incidents` feature에서 별도로 관리한다.
+
+- 최근 알림: 주의, 경고, 위험 threshold alert
+- 오늘 알림 수: threshold alert 총합
+- 실 사고 건수: 실제 사고 incident 총합
+- 사고 이력 모달: 실제 사고 incident 목록
+
+따라서 실제 사고가 발생해도 오늘 알림 수에 자동 포함하지 않는다.
+
+### Threshold 알림 생성 규칙
+
+위험 점수가 여러 threshold를 동시에 만족하더라도 알림은 최종 등급 하나만 생성한다.
+
+예시.
+
+```ts
+if (risk >= dangerThreshold) {
+  level = '위험';
+} else if (risk >= warningThreshold) {
+  level = '경고';
+} else if (risk >= cautionThreshold) {
+  level = '주의';
+} else {
+  level = '정상';
+}
 ```
 
 ### 7.6 오늘 알림 수
@@ -608,6 +703,40 @@ Track.risk
 위치명은 selected camera의 name을 사용.
 ```
 
+### 객체 라벨과 지게차 번호 정책
+
+사람 라벨은 `사람`으로 표시한다.
+
+지게차 라벨은 초기에는 `track_id`를 사용해 `지게차 #7`처럼 표시한다.
+
+단, `track_id`는 추적 알고리즘이 부여하는 임시 추적 번호이므로 화면 밖으로 오래 사라지거나 탐지가 끊기면 바뀔 수 있다.
+
+운영 수준에서 지게차 번호를 안정적으로 유지하려면 `forklift_asset_id` 또는 `forklift_code`가 별도로 필요하다.
+
+프론트 라벨 표시 우선순위는 다음과 같다.
+
+```text
+1. `asset_id`가 있으면 `지게차 F-07`로 표시한다.
+2. `asset_id`가 없으면 `지게차 #track_id`로 표시한다.
+3. 사람은 항상 `사람`으로 표시한다.
+```
+
+### 실시간 위험 점수와 최고 위험 객체 기준
+
+실시간 위험 점수는 현재 선택된 카메라의 최신 DetectionFrame을 기준으로 계산한다.
+
+카메라가 바뀌면 실시간 위험 점수도 선택된 카메라 기준으로 다시 계산한다.
+
+최고 위험 객체는 현재 프레임 기준이 아니라 오늘 발생한 상황 중 가장 위험했던 객체와 상황 정보를 보여준다.
+
+초기 구현에서는 events 목록에서 risk가 가장 높은 항목을 골라 표시한다.
+
+향후 API 확장 후보.
+
+```text
+GET /api/stats/top-risk-object?date=today
+```
+
 ### 7.9 단계별 대응
 
 사용자 결정입니다.
@@ -684,6 +813,26 @@ POST /api/actions/call-manager
 18. 기존 불필요 컴포넌트와 훅 정리.
 19. `npm run build` 또는 `npm run typecheck` 실행.
 20. 변경 내용과 검증 결과 정리.
+```
+
+## 구현 순서 수정안
+
+```text
+1. 작업 전 브랜치와 워크트리 상태를 확인한다.
+2. 작업 계획, checklist, context-notes를 먼저 작성한다.
+3. 기존 임시 프론트의 `useFetch`, `useStats`, `useEvents`, `useSystem`, `useDetectionStream`, `types/api.ts`, `types/detection.ts`를 확인한다.
+4. 기존 API와 WebSocket 연결 흐름을 새 feature-based 구조에 맞게 매핑한다.
+5. `shared/api/httpClient.ts`를 생성한다.
+6. `shared/hooks/usePollingQuery.ts`를 생성한다.
+7. `features/cameras`의 type, api, hook을 생성한다.
+8. `features/stats`의 type, api, hook을 생성한다.
+9. `features/alerts`의 type, api, hook을 생성한다.
+10. `features/monitoring`의 type, stream, hook을 생성한다.
+11. `npm run build` 또는 `npm run typecheck`로 데이터 레이어만 먼저 검증한다.
+12. 이후 `DashboardPage` 메인 레이아웃을 구현한다.
+13. 카메라 관리 팝업은 mock 기반 UI로 먼저 구현하고, 이후 카메라 CRUD API와 연결한다.
+14. 실 사고 건수와 사고 이력 모달은 `incidents` feature에서 더미데이터로 먼저 구현한다.
+15. 변경 내용과 검증 결과를 문서화한다.
 ```
 
 ## 10. 삭제 전략
