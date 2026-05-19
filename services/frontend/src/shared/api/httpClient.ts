@@ -1,3 +1,8 @@
+// fetch로 REST API를 호출합니다.
+// query parameter를 붙입니다.
+// HTTP 404, 500 같은 실패 응답을 에러로 바꿉니다.
+// JSON 응답을 TypeScript 타입으로 반환합니다.
+
 // REST API 요청과 JSON 응답 처리를 공통으로 담당하는 클라이언트
 
 export type QueryValue = string | number | boolean | null | undefined;

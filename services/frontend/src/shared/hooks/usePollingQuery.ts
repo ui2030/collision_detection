@@ -1,3 +1,8 @@
+// data 상태를 관리합니다.
+// loading 상태를 관리합니다.
+// error 상태를 관리합니다.
+// 일정 시간마다 API를 다시 호출합니다.
+
 // 일정 주기로 비동기 데이터를 다시 가져오는 공통 React 훅
 import { useCallback, useEffect, useState } from 'react';
 
