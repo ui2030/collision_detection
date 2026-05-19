@@ -91,9 +91,8 @@ track_ids 가 항상 2개인 이유:
 - services/frontend/src/types/detection.ts ← TS 미러. 이 파일과 1:1 동기화.
 - services/backend/main.py                 ← REST 엔드포인트 (Batch 사용)
 - services/backend/streaming.py            ← WebSocket 핸들러 (Streaming 사용)
-- services/backend/dummy_data.py           ← 더미 DetectionFrame 생성 (개발/테스트)
-- (예정) services/inference/schemas.py     ← inference 가 정의할 streaming schema.
-                                            현재는 backend 에 임시로 둠.
+- services/inference/schemas.py            ← inference 미러 (producer 가 정의).
+                                            dummy/real 양쪽 모두 inference 가 생성.
 """
 
 from datetime import datetime
@@ -268,6 +267,11 @@ class DetectionFrame(BaseModel):
         - frontend 가 alerts 만 따로 모아 배너 표시 시 효율적
     """
 
+    cam_id: str = Field(
+        ...,
+        description="카메라 식별자 (예: 'cam-01', 'cam-02'). inference 가 RTSP_URLS 순서대로 부여. "
+        "frontend 가 cam_id 별 overlay/DB 조회 라우팅에 사용. 한 메시지 = 한 카메라 한 프레임.",
+    )
     frame_id: int = Field(..., ge=0)
     timestamp: int = Field(..., description="unix epoch milliseconds (절대 시각)")
     tracks: list[Track] = Field(default_factory=list)

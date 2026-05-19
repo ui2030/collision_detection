@@ -141,30 +141,30 @@ docker compose logs inference # 해당 서비스 에러 로그 확인
 
 ---
 
-## inference 없이 프론트엔드 + DB만 테스트하기
+## dummy / real 모드 토글
 
-YOLO 추론 파이프라인이 아직 연결 안 된 상황에서 프론트엔드 UI와 PostgreSQL 적재 흐름만
-검증하고 싶을 때 사용하는 더미 모드.
+`docker compose up` 기본값은 **dummy 모드** (inference 가 가짜 트랙 2개 생성 → backend fan-out → frontend overlay + DB 적재). 모델 파일 없어도 즉시 동작.
 
-`docker-compose.override.yml` 의 backend 섹션에 아래 환경변수를 추가하거나:
+**실 모드 켜기** (학습된 YOLO 모델 사용):
 
-```yaml
-environment:
-  - USE_DUMMY_BROADCAST=true
-```
+1. `./models/forklift_v1.pt` 에 학습된 모델 배치 (Seungbo 에게 받기)
+2. 다음 셋 중 하나:
 
-또는 실행 시 직접 주입:
+   ```bash
+   # 방법 A — .env 파일 (영구, gitignored)
+   echo "USE_REAL_INFERENCE=true" >> .env
+   docker compose up
 
-```bash
-USE_DUMMY_BROADCAST=true docker compose up -d backend
-```
+   # 방법 B — 인라인 (일회성)
+   USE_REAL_INFERENCE=true docker compose up
 
-켜진 상태에서 백엔드만 재기동:
+   # 방법 C — shell export (현 세션 영구)
+   export USE_REAL_INFERENCE=true
+   docker compose up
+   ```
 
-```bash
-docker compose up -d --force-recreate backend
-```
+inference 로그에 `TrackerState 초기화 완료` 가 뜨면 실 모델 로드 성공.
+모델 파일이 없거나 ultralytics 미설치 시 warning + 자동 dummy fallback.
 
-이 모드가 켜지면 backend 가 1초 간격으로 가짜 충돌 알림 JSON 을 WebSocket 으로 보내고,
-alert 데이터는 PostgreSQL `collision_events` 테이블에 자동 적재된다.
-inference 가 없어도 프론트엔드 박스 오버레이와 DB row 삽입을 동시에 확인할 수 있다.
+> Phase 2 시절엔 backend 자체 dummy 생성기(`USE_DUMMY_BROADCAST`) 가 별도로 있었으나
+> Phase 3 통합 시 redundancy 로 제거됨. 이제 dummy/real 토글은 inference 한 곳에서.

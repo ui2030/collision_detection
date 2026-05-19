@@ -32,8 +32,6 @@ services:
       - DATA_DIR=${DATA_DIR:-/app/data}
       # 로그 레벨은 환경변수로 바꿀 수 있게 유지.
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      # true 로 켜면 inference 없이 backend dummy generator 로 /ws/detect + DB 저장 검증 가능.
-      - USE_DUMMY_BROADCAST=${USE_DUMMY_BROADCAST:-false}
       # PostgreSQL 접속 URL (SQLAlchemy + asyncpg 드라이버).
       # 컨테이너 내부 DNS 로 'postgres' 서비스명 해석. 외부 호스트에서 접근 시
       # ports 매핑 (${POSTGRES_PORT:-5432}:5432) 으로 localhost 사용 가능.
@@ -103,7 +101,13 @@ services:
       - BACKEND_WS_URL=${BACKEND_WS_URL:-ws://backend:8080/internal/ingest}
       # 쉼표 구분 RTSP URL 목록. 카메라 추가 시 여기에 URL 추가.
       # cam_id 는 순서 기준 ("1"→첫 번째, "2"→두 번째, ...) → /stream/1.mjpg, /stream/2.mjpg
-      - RTSP_URLS=${RTSP_URLS:-rtsp://mock-camera:8554/test-cam,rtsp://mock-camera:8554/test-cam2}
+      #- RTSP_URLS=${RTSP_URLS:-rtsp://mock-camera:8554/test-cam,rtsp://mock-camera:8554/test-cam2}
+      - RTSP_URLS=${RTSP_URLS:-rtsp://mock-camera:8554/test-cam}
+      # 실추론 사용 여부 (기본 false = dummy). true 로 켜려면 .env 에 USE_REAL_INFERENCE=true 추가
+      # + MODEL_PATH 의 best.pt 파일 존재. 모델 없으면 자동으로 dummy fallback.
+      - USE_REAL_INFERENCE=${USE_REAL_INFERENCE:-false}
+      # 학습된 YOLO 모델 (best.pt) 경로. 호스트의 ./models 가 /app/models 로 mount 됨.
+      - MODEL_PATH=${MODEL_PATH:-/app/models/forklift_v1.pt}
     volumes:
       # 테스트 데이터 또는 샘플 영상 저장 위치.
       - ./data:/app/data

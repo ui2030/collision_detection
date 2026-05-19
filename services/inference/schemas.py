@@ -125,6 +125,11 @@ class DetectionFrame(BaseModel):
     1개 메시지만 받아도 정확한 상태 복원 가능 → 단순함이 큰 장점.
     """
 
+    cam_id: str = Field(
+        ...,
+        description="카메라 식별자 (예: 'cam-01'). inference 가 RTSP_URLS 순서대로 부여. "
+        "frontend 가 cam_id 별 overlay 라우팅에 사용. backend/schemas.py 와 동기화.",
+    )
     frame_id: int = Field(..., ge=0)
     timestamp: int = Field(..., description="unix epoch milliseconds (절대 시각)")
     tracks: list[Track] = Field(default_factory=list)

@@ -283,25 +283,34 @@ docker-compose.yml:36:      - USE_DUMMY_BROADCAST=${USE_DUMMY_BROADCAST:-false}
 
 ---
 
-## 6. 정리되지 않은 것 (deferred cleanup)
+## 6. 사후 정리 — 완전 제거 (2026-05-18, 본 PR 후속 commit)
 
-### backend 의 dummy 생성기는 이제 redundant
+위 4박스 fix 직후 같은 PR 안에서 **`USE_DUMMY_BROADCAST` 변수와 backend dummy 생성기를 완전 제거** 했다.
 
-`services/backend/dummy_data.py` 는 Phase 2 임시방편이었다. inference 가 자체 dummy 를 갖춘 지금:
+### 제거 범위
 
-- ✅ env 분기 (`USE_DUMMY_BROADCAST`) 는 살리는 게 좋음 — "inference 없이 frontend 만 띄우고 싶을 때" 의 비상용 킬-스위치
-- ⚠ dummy_data.py 코드 자체는 더 이상 호출되지 않을 가능성 — 향후 grep 으로 사용처 확인 후 결정
+- `services/backend/dummy_data.py` — 파일 자체 삭제 (DummyFrameGenerator 클래스 379줄)
+- `services/backend/streaming.py` — `_broadcast_loop` / `start_broadcast_loop` / `stop_broadcast_loop` 함수 삭제
+- `services/backend/main.py` — env var lookup + 조건부 task 시작 제거
+- 5개 `docker-compose*.yml` — `USE_DUMMY_BROADCAST` 줄 모두 제거
 
-**왜 즉시 삭제 안 하나**:
-1. CI / integration test 에서 사용하는지 확인 필요
-2. 다른 팀원 환경에 영향 없는지 검증 후
-3. 별도 cleanup PR 로 처리 (한 PR = 한 목적 원칙)
+### 왜 즉시 제거했나
 
-### 향후 작업 후보
+처음엔 "deferred cleanup" 으로 분류했지만 본인(Jun)이 짚어주신 대로:
+- env 변수가 두 개(`USE_DUMMY_BROADCAST` + `USE_REAL_INFERENCE`) 공존하면 dev 가 매번 두 곳 토글해야 함 → 혼란
+- 신규 팀원 onboarding 시 "이 변수 뭐야?" 질문 양산
+- dead code 379줄을 안 보이는 곳에 두면 미래 누군가 또 켜서 사고
 
-- [ ] `services/backend/dummy_data.py` 사용처 확인 (`grep -r "dummy_data" services/`)
-- [ ] 안 쓰면 deprecate 주석 추가 → 다음 sprint 에 삭제
-- [ ] 또는 살릴 거면 `USE_DUMMY_BROADCAST` 동작 조건 명시 (예: inference 응답 timeout 시 fallback)
+→ 한 변수 (`USE_REAL_INFERENCE`) 로 통일. dummy/real 토글은 inference 한 곳에서.
+
+### 그래서 이 학습문서 위쪽의 `USE_DUMMY_BROADCAST` 예시는?
+
+이 변수는 이제 **존재하지 않지만** 사례 자체는 학습 가치 있음:
+- compose 파일 layering 함정의 좋은 예
+- "Phase 사이 잔재가 redundancy 로 남아 버그 유발" 시나리오
+- 다음에 비슷한 상황(예: deprecated env 정리) 시 참고
+
+문서의 예시는 historical case study 로 유지.
 
 ---
 

@@ -41,7 +41,6 @@ services:
     command: python -m uvicorn main:app --reload --host 0.0.0.0 --port 8080
     environment:
       - WATCHFILES_FORCE_POLLING=true # Windows/WSL2 호환
-      - USE_DUMMY_BROADCAST=false
 
   inference:
     volumes:
@@ -50,3 +49,5 @@ services:
     command: python -m uvicorn server:app --reload --host 0.0.0.0 --port 8000
     environment:
       - WATCHFILES_FORCE_POLLING=true
+      # 실추론 켜려면 .env 에 USE_REAL_INFERENCE=true (호스트 env 도 동일).
+      # docker-compose.yml 의 base default 가 false 라 모델 없는 환경도 안전.

@@ -28,13 +28,18 @@ function useClockTick() {
 }
 
 export default function App() {
-  const { latestFrame, connected } = useDetectionStream()
+  const { frames, connected } = useDetectionStream()
   const [selectedCam, setSelectedCam] = useState<string>('cam-01')
   const now = useClockTick()
 
-  // "cam-01" → "1", "cam-02" → "2" — inference 스트림 URL 에서 쓰는 cam_id 는 숫자만.
-  const camIdx = selectedCam.replace(/^cam-0*/, '') || '1'
-  const streamUrl = `/stream/${camIdx}.mjpg`
+  // 선택된 카메라의 최신 frame 만 조회 — 다른 카메라 frame 이 화면을 덮어쓰지 않음.
+  // 아직 도착 안 한 카메라면 undefined → null 로 통일해 컴포넌트가 빈 화면 처리.
+  // 타입은 hook 의 frames Record 에서 자동 추론 (DetectionFrame | undefined → | null).
+  const latestFrame = frames[selectedCam] ?? null
+
+  // inference 의 cam_id 와 stream URL 식별자가 같은 형식 (cam-XX) — 변환 불필요.
+  // 예: selectedCam='cam-01' → /stream/cam-01.mjpg
+  const streamUrl = `/stream/${selectedCam}.mjpg`
 
   const hasAlert = (latestFrame?.alerts?.length ?? 0) > 0
   const maxRisk = latestFrame && latestFrame.alerts.length > 0

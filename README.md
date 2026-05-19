@@ -31,7 +31,7 @@ docker compose up --build
 | DB 직접 접속 | `localhost:5432` (user/pw: `collision`) |
 
 - 파일 저장 → 서버 자동 재시작 (hot-reload). 재빌드 불필요.
-- 더미 충돌 이벤트가 1초마다 DB에 자동 적재됨 (`USE_DUMMY_BROADCAST=true` 기본값).
+- 기본은 inference 의 dummy DetectionFrame 이 `/ws/detect` 로 broadcast + DB 적재. 실 모델 쓰려면 `.env` 에 `USE_REAL_INFERENCE=true` 추가 (모델은 `./models/forklift_v1.pt` 위치).
 - DB 조회: `docker exec -it collision_detection-postgres-1 psql -U collision -d collision`
 
 **특정 서비스만 재빌드할 때:**
