@@ -2,7 +2,7 @@
 import { getJson } from '../../../shared/api/httpClient';
 import type {
   RiskHistoryResponse,
-  StatsHourlyResponse,
+  StatsDetectionCountsResponse,
   StatsSummaryResponse,
 } from '../types/stats';
 
@@ -11,10 +11,10 @@ export function getStatsSummary() {
   return getJson<StatsSummaryResponse>('/api/stats/summary');
 }
 
-export function getStatsHourly(hours = 24) {
-  // 시간대별 감지 건수 조회
-  return getJson<StatsHourlyResponse>('/api/stats/hourly', {
-    query: { hours },
+export function getDetectionCounts(hours = 24, intervalMinutes = 30) {
+  // 시간대별 위험 추세에서 사용할 지정 간격 감지 건수 조회
+  return getJson<StatsDetectionCountsResponse>('/api/stats/detection-counts', {
+    query: { hours, interval_minutes: intervalMinutes },
   });
 }
 

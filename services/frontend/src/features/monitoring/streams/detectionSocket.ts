@@ -1,5 +1,6 @@
 // 실시간 DetectionFrame WebSocket 연결과 메시지 파싱을 담당하는 모듈
 import type { DetectionFrame } from '../types/detection';
+import { normalizeDetectionFrame } from '../utils/detectionFrame';
 
 export interface DetectionSocketHandlers {
   onOpen?: () => void;
@@ -22,11 +23,11 @@ export function createDetectionSocket(
 
   socket.onmessage = (event) => {
     try {
-      // backend에서 내려온 JSON 문자열을 DetectionFrame으로 변환
-      const frame = JSON.parse(event.data) as DetectionFrame;
+      // backend JSON 또는 추론팀 JSON을 우선 unknown으로 받고 정규화 단계에서 형태를 맞춤
+      const message = JSON.parse(event.data) as unknown;
 
-      // 최신 프레임을 React hook으로 전달
-      handlers.onFrame?.(frame);
+      // tracks/alerts와 objects/collisions 차이를 여기서 흡수
+      handlers.onFrame?.(normalizeDetectionFrame(message));
     } catch (error) {
       // 한 프레임 파싱 실패는 다음 프레임 수신으로 회복 가능
       handlers.onError?.(error instanceof Error ? error.message : 'DetectionFrame 파싱 실패');

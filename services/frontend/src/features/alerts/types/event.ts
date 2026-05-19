@@ -83,3 +83,26 @@ export interface EventsResponse {
   // pagination 시작 위치
   offset: number;
 }
+
+export interface RecentAlertItemData {
+  // React key와 상세 팝업 연결에 사용할 이벤트 ID
+  id: number;
+
+  // 화면 표시용 위험 단계
+  level: RiskLevel;
+
+  // CSS 상태 클래스에 사용할 위험 단계
+  levelType: 'caution' | 'warning' | 'danger';
+
+  // 화면 표시용 카메라 이름. backend에 없으면 기본 문구 사용
+  camera: string;
+
+  // 화면 표시용 위치명. backend에 없으면 기본 문구 사용
+  location: string;
+
+  // 사용자에게 보여줄 한국어 알림 문장
+  message: string;
+
+  // 화면 표시용 발생 시각
+  time: string;
+}
