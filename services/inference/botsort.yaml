@@ -10,7 +10,7 @@ tracker_type: botsort
 track_high_thresh: 0.3   # 트래커가 물체를 믿어주는 하한선을 낮춤
 track_low_thresh: 0.01   # 아주 희미한 예측값도 다 내보냄
 new_track_thresh: 0.4    # ID 부여 문턱을 조금 낮춤
-track_buffer: 60         # 60 프레임(약 2초) 동안 끈질기게 예측 — 가림 복원용
+track_buffer: 30         # 30 프레임(약 1초) 동안 예측 유지 — 가림 복원. 이전 60 은 잘못된 검출의 ghost 박스가 2초간 살아남아 화면 어지러웠음.
 match_thresh: 0.8        # 위치가 많이 달라도 ID 유지. 낮추면 객체 ID 자주 바뀜.
 fuse_score: False        # True 일 때 추적 끊김 발생 → False 로 안정화
 gmc_method: none         # 고정 카메라이므로 Global Motion Compensation 불필요

@@ -160,8 +160,10 @@ DETECTION_QUEUE_MAXSIZE = 50
 
 # inference 가 backend 로 송출하는 빈도 (Hz). 30fps RTSP 에서 매 프레임 보내면
 # 30 메시지/초 — frontend 가 부담스럽고 검증 가독성도 나쁨. 1/N 샘플링.
-# 30fps 에서 PUSH_EVERY_N_FRAMES=6 → 5 메시지/초.
-PUSH_EVERY_N_FRAMES = 6
+# 30fps 에서 PUSH_EVERY_N_FRAMES=2 → 15 메시지/초. (이전 6 = 5 msg/sec 였는데
+# 박스 이동이 시각적으로 끊겨 보여 2 로 낮춤. 부드러운 움직임 우선.)
+# CPU 부담 ↑ 시 다시 3~4 로 올려 절충 가능 (Windows 팀원 환경 모니터링).
+PUSH_EVERY_N_FRAMES = 2
 
 # 더미 DetectionFrame 의 영상 해상도 — frontend App.tsx 의 VIDEO_WIDTH/HEIGHT 와 일치 필요.
 # 일치 안 하면 박스가 영상 위가 아닌 엉뚱한 위치에 그려짐.

@@ -64,8 +64,9 @@ DETECT_CONF = 0.1
 DETECT_IOU = 0.45
 
 # vid_stride: N 프레임마다 1회 실제 추론. 사이는 트래커 Kalman 예측만.
-# 2 = 30fps 에서 15 회/초 실추론. 추론 비용 절반 + 일관된 추적 유지.
-VID_STRIDE = 2
+# 1 = 매 프레임 추론 (30fps → 30 회/초). Kalman 보간 점프 줄어들어 박스 위치 정확.
+# (이전 2 = 15 회/초 였는데 박스 이동이 살짝 jump 해서 1 로. CPU 100% 치면 다시 2 로.)
+VID_STRIDE = 1
 
 # 학습된 YOLO 모델의 클래스 라벨 매핑 (Seungbo 학습 시 순서: 0=forklift).
 # 다른 모델 쓰려면 이 dict 만 갱신.
