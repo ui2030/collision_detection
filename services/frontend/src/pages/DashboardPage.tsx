@@ -126,61 +126,67 @@ function DashboardPage() {
         </main>
 
         <section className="sidebar-widgets">
-          <div className="metrics-row">
-            <div className="metric-card alert-card">
+
+          <div className="metric-card alert-card">
+            <div className="alert-summary-content">
               <span className="metric-icon">🔔</span>
-              <div className="metric-body">
                 <p className="metric-label">오늘 알림 수</p>
                 <p className="metric-value value-amber">37 <span className="unit">건</span></p>
-                <div className="metric-sub-stats">
-                  <span className="sub-red">위험 3</span>
-                  <span>|</span>
-                  <span className="sub-amber">경고 24</span>
-                  <span>|</span>
-                  <span>주의 10</span>
-                </div>
-              </div>
             </div>
-
-            <div className="metric-card incident-card">
-              <span className="metric-icon">🚨</span>
-              <div className="metric-body">
-                <p className="metric-label">실 사고 건수</p>
-                <p className="metric-value value-red">5 <span className="unit">건</span></p>
-                <button className="history-link" type="button">오늘 발생한 사고 이력 &gt;</button>
+            <div>
+              <div className="metric-sub-stats">
+                <span className="sub-red">위험 3</span>
+                <span>|</span>
+                <span className="sub-amber">경고 24</span>
+                <span>|</span>
+                <span>주의 10</span>
               </div>
             </div>
           </div>
 
-          <div className="risk-score-box">
-            <div className="gauge-section">
-              <h4 className="section-title">실시간 위험 점수</h4>
-              <div className="gauge-wrapper">
-                <div className="gauge-semi-circle">
-                  <div className="gauge-bg-track" />
-                  <div className="gauge-color-fill" />
-                </div>
-                <div className="gauge-text-center">
-                  <p className="score-num">78 <span className="score-max">/100</span></p>
-                  <span className="status-badge-high">높음</span>
-                </div>
-                <span className="gauge-tick tick-left">0</span>
-                <span className="gauge-tick tick-mid">50</span>
-                <span className="gauge-tick tick-right">100</span>
-              </div>
+          <div className="metric-card incident-card">
+            <span className="metric-icon">🚨</span>
+            <div className="metric-body">
+              <p className="metric-label">실 사고 건수</p>
+              <p className="metric-value value-red">5 <span className="unit">건</span></p>
+              <button className="history-link" type="button">오늘 발생한 사고 이력 &gt;</button>
             </div>
           </div>
-
-          <div className="top-danger-object">
-            <div className="object-info-left">
-              <span className="object-icon">🚜</span>
-              <div>
-                <p className="object-label">최고 위험 객체</p>
-                <p className="object-name">지게차 #7 (F-07)</p>
-                <p className="object-time">1층 입구-북측 | 14:32:40</p>
+          
+          <div className="risk-object-card">
+            <div className="risk-score-box">
+              <div className="gauge-section">
+                <h4 className="section-title">실시간 위험 점수</h4>
+                <div className="gauge-wrapper">
+                  <div className="gauge-semi-circle">
+                    <div className="gauge-bg-track" />
+                    <div className="gauge-color-fill" />
+                  </div>
+                  <div className="gauge-text-center">
+                    <p className="score-num">78 <span className="score-max">/100</span></p>
+                    <span className="status-badge-high">높음</span>
+                  </div>
+                  <span className="gauge-tick tick-left">0</span>
+                  <span className="gauge-tick tick-mid">50</span>
+                  <span className="gauge-tick tick-right">100</span>
+                </div>
               </div>
             </div>
-            <p className="object-score">92<span className="score-max">/100</span></p>
+
+            <div className="top-danger-object">
+              <p>최고 위험 객체</p>
+              <div className="object-info">
+                <div className="object-info-left">
+                  <span className="object-icon">🚜</span>
+                  <div>
+                    <p className="object-label">최고 위험 객체</p>
+                    <p className="object-name">지게차 #7 (F-07)</p>
+                    <p className="object-time">1층 입구-북측 | 14:32:40</p>
+                  </div>
+                </div>
+                <p className="object-score">92<span className="score-max">/100</span></p>
+              </div>
+            </div>
           </div>
         </section>
       </section>
