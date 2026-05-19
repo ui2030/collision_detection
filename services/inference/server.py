@@ -205,9 +205,11 @@ def _load_camera_urls() -> dict[str, str]:
     raw = os.getenv("RTSP_URLS", "").strip()
     if raw:
         urls = [u.strip() for u in raw.split(",") if u.strip()]
-        return {str(i + 1): url for i, url in enumerate(urls)}
+        # cam_id 형식: "cam-01", "cam-02", ... (2자리 0 패딩)
+        # frontend selector / 로그 / DB 가 같은 식별자 사용 (Phase 3 통일).
+        return {f"cam-{i + 1:02d}": url for i, url in enumerate(urls)}
     default = os.getenv("RTSP_URL", "rtsp://mock-camera:8554/test-cam")
-    return {"1": default}
+    return {"cam-01": default}
 
 
 # {cam_id: RTSP URL} — 컨테이너 시작 시 한 번 읽음.
@@ -375,7 +377,9 @@ def _get_or_init_tracker(cam_id: str) -> TrackerState | None:
     return state
 
 
-def _build_real_detection_frame(frame, frame_id: int, state: TrackerState) -> DetectionFrame:
+def _build_real_detection_frame(
+    frame, frame_id: int, cam_id: str, state: TrackerState
+) -> DetectionFrame:
     """실 YOLO+BoT-SORT 추론 결과로 DetectionFrame 생성.
 
     호출 흐름:
@@ -422,6 +426,7 @@ def _build_real_detection_frame(frame, frame_id: int, state: TrackerState) -> De
 
     # 3) DetectionFrame 패키징 — backend 가 받는 WebSocket 메시지 모양
     return DetectionFrame(
+        cam_id=cam_id,
         frame_id=frame_id,
         timestamp=int(time.time() * 1000),  # epoch milliseconds (스키마 약속)
         tracks=tracks,
@@ -455,18 +460,18 @@ def _build_detection_frame(frame, frame_id: int, cam_id: str) -> DetectionFrame:
         state = _get_or_init_tracker(cam_id)
         if state is not None:
             try:
-                return _build_real_detection_frame(frame, frame_id, state)
+                return _build_real_detection_frame(frame, frame_id, cam_id, state)
             except Exception as e:  # noqa: BLE001 — 광범위 catch 의도: task 격리
                 # logger.exception = ERROR 레벨 + 자동으로 stack trace 첨부
                 # (logger.error 와 달리 traceback 까지 로그에 포함)
                 logger.exception("[cam %s] 실추론 실패: %s — dummy fallback", cam_id, e)
-    return _build_dummy_detection_frame(frame_id)
+    return _build_dummy_detection_frame(frame_id, cam_id)
 
 
 # ── 더미 DetectionFrame 생성 (실추론 비활성/실패 시 fallback) ──────────────
 
 
-def _build_dummy_detection_frame(frame_id: int) -> DetectionFrame:
+def _build_dummy_detection_frame(frame_id: int, cam_id: str) -> DetectionFrame:
     """frame_id 를 받아 시각적으로 움직이는 dummy DetectionFrame 생성.
 
     트랙 2개가 서로 반대 방향으로 천천히 이동하다 중앙 부근에서 만나면
@@ -536,6 +541,7 @@ def _build_dummy_detection_frame(frame_id: int) -> DetectionFrame:
         )
 
     return DetectionFrame(
+        cam_id=cam_id,
         frame_id=frame_id,
         timestamp=int(time.time() * 1000),
         tracks=[t1, t2],

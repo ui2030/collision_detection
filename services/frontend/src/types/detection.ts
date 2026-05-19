@@ -141,6 +141,7 @@ export interface CollisionAlert {
 //   - alert 가 없는 프레임이 대부분 → tracks 안에 null 필드로 두면 낭비
 //   - frontend 가 alerts 만 따로 모아 배너 표시 시 효율적
 export interface DetectionFrame {
+  cam_id: string                // 카메라 식별자 ('cam-01', 'cam-02', ...). useDetectionStream 이 cam_id 별 frame 라우팅에 사용.
   frame_id: number
   timestamp: number             // unix epoch ms
   tracks: Track[]
