@@ -21,24 +21,27 @@ export interface StatsSummaryResponse {
   latest_risk: number | null;
 }
 
-export interface HourlyBucket {
-  // 기존 backend 기준 시간 bucket 값
-  hour: string;
+export interface DetectionCountBucket {
+  // /stats/detection-counts 기준 지정 간격 bucket 시작 시각
+  bucket_start: string;
 
-  // 해당 시간대 감지 건수
+  // 해당 bucket의 감지 건수
   count: number;
 }
 
-export interface StatsHourlyResponse {
-  // 시간대별 감지 건수 목록
-  buckets: HourlyBucket[];
+export interface StatsDetectionCountsResponse {
+  // 30분 등 지정 간격 단위 감지 건수 목록
+  buckets: DetectionCountBucket[];
 
   // 요청한 조회 시간 범위
   hours: number;
+
+  // backend가 실제로 사용한 집계 간격
+  interval_minutes: number;
 }
 
 export interface RiskHistoryPoint {
-  // 위험 점수가 집계된 시각
+  // 위험 점수가 기록된 시각
   timestamp: string;
 
   // backend 기준 0~1 위험 점수
@@ -57,9 +60,12 @@ export interface RiskTrendPoint {
   // 그래프 tooltip에 표시할 30분 단위 시각
   time: string;
 
+  // 데이터 병합 기준 bucket 시작 시각
+  bucketStart: string;
+
   // 30분 bucket의 평균 위험 점수
   riskScoreAvg: number | null;
 
   // 30분 bucket의 감지 건수
-  detectionCount: number | null;
+  detectionCount: number;
 }
