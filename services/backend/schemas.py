@@ -221,6 +221,12 @@ class Track(BaseModel):
         default_factory=list,
         description="미래 N 프레임의 예측 좌표 리스트. frontend 가 점선으로 시각화.",
     )
+    state: Literal["active", "predict", "lost"] | None = None
+    """트래커 내부 상태 — frontend 가 박스 스타일 분기에 사용.
+    active: 이번 프레임에서 YOLO 검출됨 → 실선 박스.
+    predict: 검출 안 됐지만 tracker 가 위치 외삽 중 → 점선 박스 (occlusion 회복 대기).
+    lost: tracker 가 곧 삭제 예정 (max_age 임박) → 투명/흐림 표시.
+    None: inference 가 상태 분류 안 한 구버전 호환 — frontend 는 active 로 fallback."""
 
 
 class CollisionAlert(BaseModel):
@@ -262,6 +268,12 @@ class CollisionAlert(BaseModel):
     prediction_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     """예측 자체의 신뢰도. 관측 프레임 수가 적거나 궤적이 불규칙하면 낮음.
     risk 와 다른 개념: risk = '얼마나 위험한가', prediction_confidence = '예측 자체가 얼마나 정확한가'."""
+
+    distance_px: float | None = Field(default=None, ge=0.0)
+    """두 객체 bbox 중심 간 현재 픽셀 거리.
+    inference 가 TTC/risk 계산 시 사용한 raw 거리값을 그대로 노출 — frontend 는
+    '왜 이 알람이 위험한지' 상세 설명/디버깅에 사용.
+    None: inference 가 미계산. 픽셀→실세계(미터) 환산은 카메라 캘리브레이션 이후 작업."""
 
 
 class DetectionFrame(BaseModel):

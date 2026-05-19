@@ -10,26 +10,40 @@
 | `camera_id`                                        | `cam_id` (snake_case)                              | ✅ 있음. 이름만 다름 (`camera_id` vs `cam_id`)                                            |
 | `frame_idx`                                        | `frame_id`                                         | ✅ 있음 (이름만 다름)                                                                     |
 | `timestamp_sec` (초)                               | `timestamp` (epoch ms)                             | ⚠ **단위 다름** — 초 vs 밀리초                                                            |
-| `frame_size: { w, h }`                             | ❌ 없음                                            | ⚠ **추가 필요** — bbox 스케일링 필수                                                      |
+| `frame_size: { w, h }`                             | `frame_size: { w, h }`                             | ✅ **완료 (PR #56)** — bbox 스케일링 정확도 보장                                          |
 | `objects[]`                                        | `tracks[]`                                         | ✅ 있음 (배열 이름만 다름)                                                                |
 | `objects[].id`                                     | `tracks[].track_id`                                | ✅ 있음 (이름만 다름)                                                                     |
 | `objects[].class`                                  | `tracks[].class_name`                              | ✅ 있음. 값 = `"forklift"` / `"person"` (소문자)                                          |
 | `objects[].bbox: [x1, y1, x2, y2]`                 | `tracks[].bbox: { x, y, width, height }`           | ⚠ **포맷 다름** — xyxy 배열 vs xywh 객체                                                  |
 | `objects[].conf`                                   | `tracks[].confidence`                              | ✅ 있음 (이름만 다름)                                                                     |
-| `objects[].state: "active" \| "predict" \| "lost"` | ❌ 명시 필드 없음                                  | ⚠ **추가 필요**. 현재는 `confidence == 0.0` 이 Lost (암묵)                                |
+| `objects[].state: "active" \| "predict" \| "lost"` | `tracks[].state` (이번 PR 추가)                    | 🟡 **이번 PR 진행 중**. 값 `"predict"` (현재진행형) 으로 확정                              |
 | `objects[].velocity: { vx, vy }`                   | `tracks[].direction: { vx, vy }`                   | ✅ 있음. **단위 = px/frame** (px/sec 아님 주의)                                           |
-| `objects[].asset_id` / `forklift_code`             | ❌ 없음                                            | ⚠ inference 는 모름. **backend 가 track_id → asset_id 매핑** 권장                         |
+| `objects[].asset_id` / `forklift_code`             | ❌ 없음 (track_id 와 별개)                         | ⏸ **보류** — 영구 유지 ID 가 필요한 요청. track_id 는 재검출 시 새 번호 부여돼 부적합. 자산관리 시스템 도입 시 추가                  |
 | `collisions[]`                                     | `alerts[]`                                         | ✅ 있음 (배열 이름만 다름)                                                                |
-| `collisions[].fk_id`, `ps_id`                      | `alerts[].track_ids: [a, b]` (tuple)               | ⚠ **포맷 다름**. 현재는 클래스 정보 없이 ID 쌍만. **`track_classes` 신규 필드 추가 제안** |
+| `collisions[].fk_id`, `ps_id`                      | `alerts[].track_ids: [a, b]` (tuple)               | ⏸ **보류** — forklift 측 영구 식별 (`asset_id`) 가 선결조건. 자산관리 시스템 도입 시 forklift 한쪽 식별로 추가 |
 | `collisions[].ttc_sec`                             | `alerts[].ttc_seconds`                             | ✅ 있음 (이름만 다름)                                                                     |
 | `collisions[].collision_point: [x, y]`             | `alerts[].predicted_point: { x, y, frame_offset }` | ✅ 있음 (frame_offset 추가로 가짐)                                                        |
-| `collisions[].distance_px`                         | ❌ 없음                                            | ⚠ **추가 가능** — bbox 중심 거리 계산해 채움                                              |
-| `collisions[].detected_by`                         | `alerts[].reason`                                  | ✅ 있음. 값 = `"fast_approach"` / `"collision_path"` / `"sudden_stop"` / `"collision"`    |
+| `collisions[].distance_px`                         | `alerts[].distance_px` (이번 PR 추가)              | 🟡 **이번 PR 진행 중** — bbox 중심 간 픽셀 거리. inference 가 TTC/risk 계산 시 사용한 raw 값 노출 |
+| `collisions[].detected_by` (cpa/zone 구분)         | `alerts[].reason` (트리거 사유)                    | ⏸ **보류** — Zone(위험구역) 로직 미구현. 현재 reason 은 fast_approach/collision_path 등 트리거 사유 (detector 구분과 다름) |
 
 ## 범례
 
-- ✅ 있음 — 그대로 매핑 가능 (이름/포맷만 다를 수 있음)
-- ⚠ 추가/변경 필요 — 다음 PR 에서 처리
+- ✅ 완료 — 그대로 매핑 가능 (이름/포맷만 다를 수 있음)
+- 🟡 진행 중 — 이번 PR 에서 추가
+- ⏸ 보류 — 필요 인프라 없음 (자산관리 시스템, Zone 로직 등). 시스템 도입 시 재검토
+- ❌ 없음 / ⚠ 변경 필요 — 검토 단계
+
+## ⚠ track_id 의 한계 (영구 ID 가 필요한 경우 주의)
+
+inference 가 보내는 `tracks[].track_id` 는 BoT-SORT 가 객체별로 임의 부여하는 ID — **영구 유지 보장 안 됨**. 다음 경우 같은 객체에 새 번호가 부여됨:
+
+- 객체가 화면 밖으로 나갔다가 다시 들어옴
+- 다른 객체에 가려져 (occlusion) 몇 프레임 추적 끊김
+- inference / mock-camera 컨테이너 재시작 (영상 처음부터 다시 재생)
+
+→ **track_id 는 "한 세션 내 일시적 식별자"**. DB 에 저장해서 "어제 사고 낸 그 지게차" 처럼 추적하는 용도엔 부적합.
+
+영구 ID 가 필요하면 위 매핑표의 `asset_id` 보류 항목 참고 — 자산관리 시스템 (장비대장) 도입 후에야 backend 가 `track_id → asset_id` 매핑해서 제공 가능.
 
 ## inference 가 추가로 제공하는 필드 (요청엔 없지만 활용 가능)
 
@@ -57,14 +71,30 @@
 → SVG `<path>` + `marker-end` 로 화살표 그리거나, `<circle>` 동심원으로 zone 표시 가능.
 → 정지 트랙 (`v_mag < 1.0 px/frame`) 은 `[]` 빈 배열 (예측 의미 없음).
 
-## 다음 작업 (inference 측 추가 예정)
+## 다음 작업 — 진행 상태
 
-1. `frame_size: { w, h }` — `DetectionFrame` 에 신규 필드
-2. `tracks[].state: "active" \| "predict" \| "lost"` — 명시 필드
-3. `alerts[].track_classes: [str, str]` — 충돌 쌍의 클래스 명시
-4. `alerts[].distance_px` — bbox 중심 거리 (옵션)
+### ✅ 완료
 
-위 4개를 한 PR 로 묶어 처리 예정 (`feat(schema): frame_size + state + track_classes + distance_px`).
+| # | 항목 | PR |
+|---|------|-----|
+| 1 | `frame_size: { w, h }` — `DetectionFrame` 에 신규 필드 | #56 |
+
+### 🟡 진행 중 (이번 PR)
+
+| # | 항목 | 비고 |
+|---|------|------|
+| 2 | `tracks[].state: "active" \| "predict" \| "lost"` | tracker 가 이미 상태 알고 있음 → 즉시 채울 수 있음 |
+| 3 | `alerts[].distance_px: float` | bbox 중심 간 픽셀 거리 한 줄 계산 |
+
+### ⏸ 보류 (필요 인프라 없음 — Phase 5+)
+
+| # | 항목 | 보류 사유 |
+|---|------|----------|
+| 4 | `tracks[].asset_id` (지게차 운영번호 "FK-007" 등) | **영구 유지 unique ID** 가 필요한 요청. 현재 track_id 는 재검출/재시작 시 새 번호 부여돼 영구성 보장 못 함 (위 ⚠ 섹션 참고). 진짜 운영번호는 **자산관리 시스템 (장비대장)** 의 매핑 테이블 필요 → backend 가 `track_id → asset_id` 매핑해서 채울 예정. |
+| 5 | `alerts[].detected_by: "cpa" \| "zone"` | Zone (위험구역) 로직 미구현 — 현재는 CPA (속도 외삽) 하나만. 둘 다 있을 때 의미 있는 구분 필드. |
+| 6 | `alerts[].track_classes: [str, str]` | forklift 측 영구 식별 (`asset_id`) 가 선결조건. 현업 관례상 forklift 는 등록 자산, 사람은 익명 — forklift 한쪽 식별만으로 충분. 자산관리 시스템 도입 시 같이 추가. |
+
+> ⚠ 4·5·6 은 schema 에 빈 필드 박아두지 않음 — 항상 `None` 만 들어가는 필드는 직렬화 비용·문서 노이즈만 늘림. **필요해질 때 schema 와 채우는 로직을 동시에** 추가.
 
 ## 단위 / 명명 합의 필요
 
@@ -107,7 +137,6 @@
   "alerts": [
     {
       "track_ids": [7, 12],
-      "track_classes": ["forklift", "person"],
       "risk": 0.87,
       "reason": "fast_approach",
       "ttc_seconds": 1.42,

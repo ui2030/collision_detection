@@ -109,6 +109,12 @@ export interface Track {
   // 미래 N 프레임의 예측 좌표 리스트 (시간순). frontend 가 점선으로 시각화.
   // 백엔드 default_factory=list 라 항상 배열 (빈 배열 가능).
   predicted_path: PredictedPoint[]
+  // 트래커 내부 상태. 박스 스타일 분기에 사용.
+  //   active  → 이번 프레임 YOLO 검출됨. 실선 박스.
+  //   predict → 검출 안 됐지만 tracker 가 외삽 중. 점선 박스 (occlusion 회복 대기).
+  //   lost    → 곧 삭제 예정 (max_age 임박). 흐림/투명 처리.
+  //   null/undefined → 구버전 호환. active 로 fallback 권장.
+  state?: 'active' | 'predict' | 'lost' | null
 }
 
 // 두 객체 간 충돌 위험 알림 — 임계값 초과 시 inference 가 채워서 내보냄.
@@ -134,6 +140,11 @@ export interface CollisionAlert {
   predicted_point?: PredictedPoint
   // 예측 자체의 신뢰도 (0.0 ~ 1.0). 관측 프레임 적거나 궤적 불규칙하면 낮음.
   prediction_confidence?: number
+  // 두 객체 bbox 중심 간 현재 픽셀 거리.
+  // inference 가 TTC/risk 계산 시 사용한 raw 거리값을 그대로 노출.
+  // 용도: "왜 이 알람이 위험한지" 상세 설명 / 디버깅 패널.
+  // 미계산 시 undefined. 픽셀→미터 환산은 카메라 캘리브레이션 이후 작업.
+  distance_px?: number
 }
 
 // WebSocket 한 메시지 = 한 프레임 전체 상태.

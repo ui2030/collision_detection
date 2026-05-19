@@ -42,6 +42,8 @@ CI lint/test 가 잡지 못함 — 코드 리뷰에서 셋 다 묶어서 변경�
 - services/inference/server.py                ← 이 schemas 사용처 (DetectionFrame 생성)
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -109,6 +111,10 @@ class Track(BaseModel):
     confidence: float
     risk: float | None = None
     predicted_path: list[PredictedPoint] = Field(default_factory=list)
+    state: Literal["active", "predict", "lost"] | None = None
+    """트래커 내부 상태 — frontend 가 박스 스타일 분기에 사용.
+    active=실선, predict=점선(외삽), lost=흐림(삭제 임박). None=구버전 호환 (active fallback).
+    backend/schemas.py 와 동기화."""
 
 
 class CollisionAlert(BaseModel):
@@ -123,6 +129,9 @@ class CollisionAlert(BaseModel):
     ttc_seconds: float | None = None
     predicted_point: PredictedPoint | None = None
     prediction_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    distance_px: float | None = Field(default=None, ge=0.0)
+    """두 객체 bbox 중심 간 현재 픽셀 거리. TTC/risk 계산의 raw 입력값을 노출.
+    frontend 가 상세 설명/디버깅에 사용. backend/schemas.py 와 동기화."""
 
 
 class DetectionFrame(BaseModel):
