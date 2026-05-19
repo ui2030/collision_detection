@@ -16,6 +16,7 @@
 ```bash
 git clone https://github.com/leon4study/collision_detection
 cd collision_detection
+cp .env.example .env       # 본인 환경에 맞게 값 수정 (선택)
 docker compose up --build
 ```
 

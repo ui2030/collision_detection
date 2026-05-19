@@ -101,7 +101,15 @@ from extrapolation import compute_predicted_path
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from schemas import BBox, CollisionAlert, DetectionFrame, Direction, PredictedPoint, Track
+from schemas import (
+    BBox,
+    CollisionAlert,
+    DetectionFrame,
+    Direction,
+    FrameSize,
+    PredictedPoint,
+    Track,
+)
 from tracker import TrackerState, init_tracker, run_tracking
 from websockets.exceptions import ConnectionClosed
 
@@ -380,7 +388,12 @@ def _get_or_init_tracker(cam_id: str) -> TrackerState | None:
 
 
 def _build_real_detection_frame(
-    frame, frame_id: int, cam_id: str, state: TrackerState
+    frame,
+    frame_id: int,
+    cam_id: str,
+    frame_w: int,
+    frame_h: int,
+    state: TrackerState,
 ) -> DetectionFrame:
     """실 YOLO+BoT-SORT 추론 결과로 DetectionFrame 생성.
 
@@ -431,12 +444,15 @@ def _build_real_detection_frame(
         cam_id=cam_id,
         frame_id=frame_id,
         timestamp=int(time.time() * 1000),  # epoch milliseconds (스키마 약속)
+        frame_size=FrameSize(w=frame_w, h=frame_h),
         tracks=tracks,
         alerts=[],  # 다음 PR — TTC + risk + CollisionAlert 묶음으로 같이 추가
     )
 
 
-def _build_detection_frame(frame, frame_id: int, cam_id: str) -> DetectionFrame:
+def _build_detection_frame(
+    frame, frame_id: int, cam_id: str, frame_w: int, frame_h: int
+) -> DetectionFrame:
     """USE_REAL_INFERENCE 플래그에 따라 real / dummy 경로 분기.
 
     rtsp_loop 가 매 N 프레임마다 이 함수만 호출 — real/dummy 선택 로직을
@@ -462,18 +478,20 @@ def _build_detection_frame(frame, frame_id: int, cam_id: str) -> DetectionFrame:
         state = _get_or_init_tracker(cam_id)
         if state is not None:
             try:
-                return _build_real_detection_frame(frame, frame_id, cam_id, state)
+                return _build_real_detection_frame(frame, frame_id, cam_id, frame_w, frame_h, state)
             except Exception as e:  # noqa: BLE001 — 광범위 catch 의도: task 격리
                 # logger.exception = ERROR 레벨 + 자동으로 stack trace 첨부
                 # (logger.error 와 달리 traceback 까지 로그에 포함)
                 logger.exception("[cam %s] 실추론 실패: %s — dummy fallback", cam_id, e)
-    return _build_dummy_detection_frame(frame_id, cam_id)
+    return _build_dummy_detection_frame(frame_id, cam_id, frame_w, frame_h)
 
 
 # ── 더미 DetectionFrame 생성 (실추론 비활성/실패 시 fallback) ──────────────
 
 
-def _build_dummy_detection_frame(frame_id: int, cam_id: str) -> DetectionFrame:
+def _build_dummy_detection_frame(
+    frame_id: int, cam_id: str, frame_w: int, frame_h: int
+) -> DetectionFrame:
     """frame_id 를 받아 시각적으로 움직이는 dummy DetectionFrame 생성.
 
     트랙 2개가 서로 반대 방향으로 천천히 이동하다 중앙 부근에서 만나면
@@ -546,6 +564,7 @@ def _build_dummy_detection_frame(frame_id: int, cam_id: str) -> DetectionFrame:
         cam_id=cam_id,
         frame_id=frame_id,
         timestamp=int(time.time() * 1000),
+        frame_size=FrameSize(w=frame_w, h=frame_h),
         tracks=[t1, t2],
         alerts=alerts,
     )
@@ -631,6 +650,14 @@ async def rtsp_loop(
             continue
 
         print(f"[cam] RTSP 연결 성공: {url}")
+
+        # 원본 해상도 — 연결 직후 한 번 읽어두고 DetectionFrame.frame_size 채울 때 사용.
+        # cv2 가 frame width/height 못 가져오면 (mp4/RTSP 메타 누락 등) DUMMY_VIDEO_* 로 fallback.
+        # frontend SVG viewBox 가 이 값 기준으로 설정 → 박스 위치 정확.
+        cap_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or DUMMY_VIDEO_WIDTH
+        cap_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or DUMMY_VIDEO_HEIGHT
+        logger.info("[cam %s] frame size: %dx%d", cam_id, cap_w, cap_h)
+
         try:
             while True:
                 ret, frame = cap.read()
@@ -649,7 +676,9 @@ async def rtsp_loop(
                 # USE_REAL_INFERENCE=true + 모델 파일 존재 → 실 YOLO+BoT-SORT.
                 # 그 외(기본) → dummy. _build_detection_frame() 안에서 자동 분기.
                 if frame_count % PUSH_EVERY_N_FRAMES == 0:
-                    detection_frame = _build_detection_frame(frame, frame_count, cam_id)
+                    detection_frame = _build_detection_frame(
+                        frame, frame_count, cam_id, cap_w, cap_h
+                    )
 
                     # ── ring_buf 에 이번 프레임 스냅샷 추가 ──────────────────
                     # ring_buf 는 deque(maxlen=N). 꽉 차면 가장 오래된 항목 자동 제거.

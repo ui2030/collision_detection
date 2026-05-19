@@ -15,8 +15,6 @@ import { DualTrendChart } from './components/DualTrendChart'
 import { RecentAlertsList } from './components/RecentAlertsList'
 import { QuickActions } from './components/QuickActions'
 
-const VIDEO_WIDTH = 1280
-const VIDEO_HEIGHT = 720
 
 function useClockTick() {
   const [now, setNow] = useState(new Date())
@@ -72,8 +70,6 @@ export default function App() {
         <div className="app-center">
           <div className="app-video-area">
             <VideoPanel
-              videoWidth={VIDEO_WIDTH}
-              videoHeight={VIDEO_HEIGHT}
               latestFrame={latestFrame}
               connected={connected}
               hasAlert={hasAlert}

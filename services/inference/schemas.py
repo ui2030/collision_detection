@@ -68,6 +68,13 @@ class BBox(BaseModel):
     height: float
 
 
+class FrameSize(BaseModel):
+    """프레임 원본 해상도 (px). bbox 좌표가 이 좌표계 기준 — frontend SVG viewBox 용."""
+
+    w: int
+    h: int
+
+
 class Direction(BaseModel):
     """객체 진행방향 — DeepSORT 가 추정한 속도 벡터 (px/frame).
 
@@ -132,5 +139,9 @@ class DetectionFrame(BaseModel):
     )
     frame_id: int = Field(..., ge=0)
     timestamp: int = Field(..., description="unix epoch milliseconds (절대 시각)")
+    frame_size: FrameSize = Field(
+        ...,
+        description="원본 해상도. bbox 좌표가 이 좌표계 기준. frontend 가 viewBox 설정에 사용.",
+    )
     tracks: list[Track] = Field(default_factory=list)
     alerts: list[CollisionAlert] = Field(default_factory=list)

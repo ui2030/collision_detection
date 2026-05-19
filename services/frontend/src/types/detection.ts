@@ -50,6 +50,14 @@ export interface BBox {
   height: number  // bbox 높이 (px)
 }
 
+// 프레임 원본 해상도 (px). bbox 좌표가 이 좌표계 기준.
+// SVG viewBox = "0 0 {w} {h}" 로 두면 영상 컨테이너 크기와 무관하게 박스 위치 정확.
+// 카메라마다 해상도 다를 수 있어 매 DetectionFrame 에 동봉.
+export interface FrameSize {
+  w: number   // frame width (px)
+  h: number   // frame height (px)
+}
+
 // DeepSORT 가 추정한 진행방향 — 픽셀/프레임 단위 속도 벡터.
 // 화살표 각도 = atan2(vy, vx). 길이는 magnitude 에 비례 (DetectionOverlay ARROW_SCALE).
 // 초당 속도가 아닌 이유: fps 환경마다 달라서 frame 단위가 환경 무관함.
@@ -144,6 +152,7 @@ export interface DetectionFrame {
   cam_id: string                // 카메라 식별자 ('cam-01', 'cam-02', ...). useDetectionStream 이 cam_id 별 frame 라우팅에 사용.
   frame_id: number
   timestamp: number             // unix epoch ms
+  frame_size: FrameSize         // 원본 해상도. App.tsx 의 viewBox 동적 설정에 사용.
   tracks: Track[]
   alerts: CollisionAlert[]      // 비어있을 수 있음 ([])
 }

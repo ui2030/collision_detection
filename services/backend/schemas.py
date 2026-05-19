@@ -134,6 +134,21 @@ class BBox(BaseModel):
     height: float  # 박스 높이 (px)
 
 
+class FrameSize(BaseModel):
+    """프레임의 원본 해상도 (픽셀 단위). bbox 좌표가 이 좌표계 기준.
+
+    frontend 가 SVG viewBox 또는 영상 컨테이너 크기에 맞춰 박스를 그릴 때 사용.
+    하드코딩 1280x720 가정 없이 카메라/영상 해상도가 다양해도 정확히 표시.
+
+    예시:
+        FrameSize(w=1920, h=1080)  # FHD
+        FrameSize(w=640, h=480)    # mp4 다운샘플링 등
+    """
+
+    w: int  # frame width (px)
+    h: int  # frame height (px)
+
+
 class Direction(BaseModel):
     """객체 진행방향 — DeepSORT 가 추정한 속도 벡터 (px/frame).
 
@@ -274,6 +289,12 @@ class DetectionFrame(BaseModel):
     )
     frame_id: int = Field(..., ge=0)
     timestamp: int = Field(..., description="unix epoch milliseconds (절대 시각)")
+    frame_size: FrameSize = Field(
+        ...,
+        description="이 프레임의 원본 해상도 (픽셀). bbox 좌표가 이 좌표계 기준. "
+        "frontend 가 SVG viewBox 설정 / 화면 크기 변환에 사용. "
+        "다양한 카메라/영상 해상도 대응 — 하드코딩 1280x720 가정 X.",
+    )
     tracks: list[Track] = Field(default_factory=list)
     alerts: list[CollisionAlert] = Field(default_factory=list)
     ring_buffer: list[dict] | None = Field(

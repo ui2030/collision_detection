@@ -1,14 +1,14 @@
 import type { DetectionFrame } from '../types/detection'
 
 interface Props {
-  videoWidth: number
-  videoHeight: number
   latestFrame: DetectionFrame | null
   connected: boolean
   hasAlert: boolean
   selectedCam: string
   streamUrl: string
 }
+// 영상 해상도는 latestFrame.frame_size 에서 직접 읽음 (inference 가 매 frame 동봉).
+// frame_size 없으면 overlay 자체를 안 그림 — 잘못된 fallback 좌표계로 박스 어긋남 방지.
 
 const CLASS_COLORS: Record<string, string> = {
   person: '#60a5fa',
@@ -20,8 +20,6 @@ function trackColor(cls: string): string {
 }
 
 export function VideoPanel({
-  videoWidth,
-  videoHeight,
   latestFrame,
   connected,
   hasAlert,
@@ -52,10 +50,11 @@ export function VideoPanel({
           }}
         />
 
-        {latestFrame && latestFrame.tracks.length > 0 && (
+        {/* frame_size 가 있을 때만 SVG overlay 렌더 — 좌표계 명확 */}
+        {latestFrame?.frame_size && latestFrame.tracks.length > 0 && (
           <svg
             className="video-panel__overlay"
-            viewBox={`0 0 ${videoWidth} ${videoHeight}`}
+            viewBox={`0 0 ${latestFrame.frame_size.w} ${latestFrame.frame_size.h}`}
             preserveAspectRatio="xMidYMid meet"
           >
             {latestFrame.tracks.map(track => {
