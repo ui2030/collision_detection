@@ -1,106 +1,38 @@
-/* 지게차 충돌 방지 대시보드 전역 스타일과 디자인 토큰을 정의하는 CSS */
-
-/* 모든 요소 크기 계산 기준 통일 */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-/* 브라우저 기본 여백 제거 */
-html,
-body,
-#root {
-  width: 100%;
-  min-width: 0;
-  min-height: 100%;
-  margin: 0;
-}
-
-/* 1920x1080 관제 화면 기준의 어두운 배경 설정 */
-body {
-  min-height: 100vh;
-  overflow: hidden;
-  font-family:
-    Inter, Pretendard, "Noto Sans KR", system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
-  color: var(--color-text-primary);
-  background:
-    radial-gradient(circle at 20% 10%, rgba(28, 75, 128, 0.32), transparent 34%),
-    radial-gradient(circle at 80% 0%, rgba(11, 99, 92, 0.26), transparent 30%),
-    linear-gradient(135deg, #07111f 0%, #0a1726 42%, #08111c 100%);
+/* 프론트 전체 화면의 기본 여백과 대시보드 전역 색상을 정의하는 스타일 */
+:root {
+  font-family: 'Segoe UI', 'Malgun Gothic', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #f8fbff;
+  background: #07111e;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* 대시보드 색상과 공통 수치 토큰 */
-:root {
-  --color-bg: #07111f;
-  --color-panel: rgba(12, 24, 39, 0.86);
-  --color-panel-strong: rgba(15, 31, 51, 0.94);
-  --color-panel-soft: rgba(255, 255, 255, 0.06);
-  --color-border: rgba(156, 184, 214, 0.18);
-
-  --color-text-primary: #f4f8ff;
-  --color-text-secondary: #a8b6c7;
-  --color-text-muted: #718197;
-
-  --color-accent: #38bdf8;
-  --color-accent-strong: #0ea5e9;
-  --color-success: #22c55e;
-  --color-caution: #facc15;
-  --color-warning: #fb923c;
-  --color-danger: #ef4444;
-
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
-
-  --shadow-panel: 0 18px 60px rgba(0, 0, 0, 0.34);
-  --shadow-glow: 0 0 30px rgba(56, 189, 248, 0.18);
-
-  --layout-gap: 16px;
-  --header-height: 72px;
+* {
+  box-sizing: border-box;
 }
 
-/* 버튼과 입력 요소 폰트 통일 */
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #07111e;
+}
+
 button,
 input,
-select,
-textarea {
+textarea,
+select {
   font: inherit;
 }
 
-/* 관제 UI 버튼 기본값 초기화 */
 button {
-  border: 0;
   cursor: pointer;
-}
-
-/* 이미지와 SVG가 부모 영역을 넘지 않도록 제한 */
-img,
-svg {
-  display: block;
-  max-width: 100%;
-}
-
-/* 링크 기본 스타일 초기화 */
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-/* 접근성용 숨김 텍스트 */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  border: 0;
-  clip: rect(0, 0, 0, 0);
 }
