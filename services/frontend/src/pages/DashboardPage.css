@@ -61,7 +61,8 @@
   font-size: 14px;
 }
 
-.header-bell {
+.header-icon {
+  display: contents;
   font-size: 20px;
 }
 
@@ -176,7 +177,7 @@
   gap: 10px;
   color: #ffffff;
   font-size: 17px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .cam-dot {
@@ -339,17 +340,23 @@
 
 .alert-overlay-banner {
   position: absolute;
+  display: flex;
+  gap: 8px;
   bottom: 26px;
   left: 50%;
   transform: translateX(-50%);
   background-color: rgba(127, 22, 22, 0.96);
   border: 1px solid rgba(248, 113, 113, 0.7);
-  color: #ff5b50;
+  color: #fde2d7;
   font-size: 24px;
   font-weight: 900;
   padding: 12px 24px;
   border-radius: 10px;
   box-shadow: 0 12px 22px rgba(0, 0, 0, 0.48);
+}
+
+.alert-icon {
+  display: contents;
 }
 
 .sidebar-widgets {
@@ -368,8 +375,7 @@
 }
 
 .metric-card,
-.risk-score-box,
-.top-danger-object {
+.risk-object-card {
   border: 1px solid rgba(47, 112, 185, 0.42);
   border-radius: 12px;
   background: linear-gradient(180deg, rgba(7, 24, 45, 0.96), rgba(4, 16, 31, 0.96));
@@ -379,10 +385,19 @@
 .metric-card {
   display: flex;
   align-items: center;
+  justify-content: space-evenly;
+  gap: 12px;
+}
+
+.alert-summary-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   gap: 12px;
 }
 
 .metric-icon {
+  display: contents;
   font-size: 80px;
 }
 
@@ -449,7 +464,7 @@
 .gauge-wrapper {
   position: relative;
   min-height: 118px;
-  margin-top: 10px;
+  margin-top: 40px;
   display: flex;
   justify-content: center;
 }
@@ -514,29 +529,37 @@
 }
 
 .tick-left {
-  left: 24%;
+  left: 11%;
 }
 
 .tick-mid {
-  top: 12px;
+  top: -18%;
   left: 50%;
   transform: translateX(-50%);
 }
 
 .tick-right {
-  right: 24%;
+  right: 9%;
 }
 
 .top-danger-object {
+  margin-top: 15px;
+  border-top: 1px solid white;
+  padding: 16px 18px;
+}
+
+.object-info {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: space-around;
+  gap: 12px;
 }
 
 .object-info-left {
   display: flex;
-  align-items: center;
   gap: 12px;
+  align-items: center;
+  justify-content: space-around;
 }
 
 .object-icon {

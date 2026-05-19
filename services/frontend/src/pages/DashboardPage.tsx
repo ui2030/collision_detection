@@ -1,6 +1,9 @@
 // 지게차 충돌 방지 관제 대시보드의 정적 메인 레이아웃을 구성하는 페이지
 import { useState } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { MdForklift, MdPerson, MdSpeed } from "react-icons/md";
+import { FaRegBell, FaBell } from "react-icons/fa";
+import { PiSirenDuotone, PiMegaphoneDuotone } from "react-icons/pi";
 import './DashboardPage.css';
 
 type CameraItem = {
@@ -62,10 +65,10 @@ function DashboardPage() {
         </div>
         <div className="header-info">
           <span className="server-time">2025-05-20 14:32:45</span>
-          <span className="header-bell">🔔</span>
-          <button className="mode-toggle-btn" type="button">🌙 야간 모드</button>
+          <span className="header-icon header-bell"><FaRegBell /></span>
           <div className="user-profile">
-            <span>👤 운영자</span>
+            <span className='header-icon header-person'><MdPerson size={23}/></span>
+            <span className="user-name">운영자</span>
             <span className="dropdown-arrow">▼</span>
           </div>
         </div>
@@ -112,28 +115,29 @@ function DashboardPage() {
             <div className="video-dim-layer" />
 
             <div className="bbox bbox-person">
-              <span className="bbox-label">🏃 사람</span>
+              <span className="bbox-label"><MdPerson viewBox="0 0 24 16" size={19}/> 사람</span>
             </div>
 
             <div className="bbox bbox-forklift">
-              <span className="bbox-label">⚠️ 지게차</span>
+              <span className="bbox-label"><MdForklift viewBox="0 0 24 16" size={19} /> 지게차</span>
             </div>
 
             <div className="danger-zone-beam" />
 
-            <div className="alert-overlay-banner">🚨 충돌 위험 감지</div>
+            <div className="alert-overlay-banner">
+              <div className="alert-icon"><PiSirenDuotone viewBox="0 0 256 200" size={30} color='#fff8d2'/></div>
+              충돌 위험 감지
+            </div>
           </div>
         </main>
 
         <section className="sidebar-widgets">
 
           <div className="metric-card alert-card">
+            <span className="metric-icon"><FaBell color='#f3ef10'/></span>
             <div className="alert-summary-content">
-              <span className="metric-icon">🔔</span>
-                <p className="metric-label">오늘 알림 수</p>
-                <p className="metric-value value-amber">37 <span className="unit">건</span></p>
-            </div>
-            <div>
+              <p className="metric-label">오늘 알림 수</p>
+              <p className="metric-value value-amber">37 <span className="unit">건</span></p>
               <div className="metric-sub-stats">
                 <span className="sub-red">위험 3</span>
                 <span>|</span>
@@ -145,7 +149,7 @@ function DashboardPage() {
           </div>
 
           <div className="metric-card incident-card">
-            <span className="metric-icon">🚨</span>
+            <span className="metric-icon"><PiSirenDuotone color='red'/></span>
             <div className="metric-body">
               <p className="metric-label">실 사고 건수</p>
               <p className="metric-value value-red">5 <span className="unit">건</span></p>
@@ -174,13 +178,13 @@ function DashboardPage() {
             </div>
 
             <div className="top-danger-object">
-              <p>최고 위험 객체</p>
+              <h4 className="section-title">최고 위험 객체</h4>
               <div className="object-info">
                 <div className="object-info-left">
-                  <span className="object-icon">🚜</span>
+                  <span className="object-icon"><MdForklift color='yellow' size={"6rem"} viewBox="0 0 25 20"/></span>
                   <div>
                     <p className="object-label">최고 위험 객체</p>
-                    <p className="object-name">지게차 #7 (F-07)</p>
+                    <p className="object-name">지게차</p>
                     <p className="object-time">1층 입구-북측 | 14:32:40</p>
                   </div>
                 </div>
@@ -233,19 +237,19 @@ function DashboardPage() {
           <div className="step-action-grid">
             <div className="step-card card-step1">
               <span className="step-badge badge-step1">1단계</span>
-              <span className="step-icon">🚨</span>
+              <span className="step-icon"><PiMegaphoneDuotone color='#ffffff' viewBox="0 0 256 240" size={"4rem"}/></span>
               <p className="step-title">긴급 방송</p>
               <p className="step-desc">현장 경고 및 방송 송출</p>
             </div>
             <div className="step-card card-step2">
               <span className="step-badge badge-step2">2단계</span>
-              <span className="step-icon">📢</span>
+              <span className="step-icon"><MdSpeed color='#ffffff' viewBox="0 0 24 20" size={"4rem"}/></span>
               <p className="step-title">지게차 속도 제한</p>
               <p className="step-desc">지게차 최고 속도 제한</p>
             </div>
             <div className="step-card card-step3">
               <span className="step-badge badge-step3">3단계</span>
-              <span className="step-icon">👤</span>
+              <span className="step-icon"><MdPerson color='#ffffff' viewBox="0 0 24 20" size={"4rem"}/></span>
               <p className="step-title">관리자 호출</p>
               <p className="step-desc">관리자에게 긴급 알림</p>
             </div>
