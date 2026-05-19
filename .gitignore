@@ -116,3 +116,6 @@ notebooks/seungbo/data
 
 # data/ 는 컨테이너 runtime volume — export 결과물이 실수로 들어와도 제외
 data/svg/
+
+
+handoff_nonlinear.md

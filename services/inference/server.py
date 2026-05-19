@@ -97,9 +97,9 @@ from pathlib import Path
 
 import cv2
 import websockets
-from extrapolation import compute_predicted_path
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
+from nonlinear import Predictor, make_predictor
 from pydantic import BaseModel
 from schemas import (
     BBox,
@@ -170,6 +170,13 @@ MODEL_PATH = os.getenv("MODEL_PATH", "/app/models/forklift_v1.pt")
 # 실 카메라 fps 는 환경 의존. mock-camera 기준 30 으로 기본값 설정.
 # 향후 cv2.VideoCapture.get(cv2.CAP_PROP_FPS) 로 자동 감지 가능.
 MOCK_VIDEO_FPS = int(os.getenv("MOCK_VIDEO_FPS", "30"))
+
+# 미래 위치 예측기 선택. "linear" = 기존 직선 외삽 (default, 동작 변경 0).
+# "imm" = IMM 비선형 예측 (commit 2 에서 추가). 운영 중 사고 시 linear 로 즉시 롤백 가능.
+# nonlinear 패키지의 factory 가 미지원 이름이면 ValueError → 환경변수 오타 즉시 발견.
+PREDICTOR_NAME = os.getenv("PREDICTOR", "linear")
+PREDICTOR: Predictor = make_predictor(PREDICTOR_NAME)
+logger.info("Predictor = %s (%s)", PREDICTOR_NAME, type(PREDICTOR).__name__)
 
 # DetectionFrame 큐 사이즈. 라이브 스트리밍 정책 — 가득 차면 새 프레임은 drop
 # (최신 정보가 오래된 정보보다 가치 있음). 너무 작으면 burst 시 잦은 drop.
@@ -438,9 +445,12 @@ def _build_real_detection_frame(
             # BBox 는 좌상단(x,y) + width/height 형태 → 중심 좌표 계산
             cx = track.bbox.x + track.bbox.width / 2
             cy = track.bbox.y + track.bbox.height / 2
-            # compute_predicted_path 반환값을 track 객체의 predicted_path 에 in-place 대입
-            # (Pydantic 모델은 mutable 이라 직접 수정 가능)
-            track.predicted_path = compute_predicted_path(
+            # 모듈 레벨 PREDICTOR (linear / imm) 가 동일 인터페이스로 미래 위치 반환.
+            # stateful 구현(IMM, commit 2)은 track_id 로 객체별 EKF 상태를 관리 — 인터페이스 동일.
+            # PREDICTOR=linear (기본) 경로에선 LinearPredictor → compute_predicted_path 위임 → 동작 변경 0.
+            # Pydantic 모델 mutable 이라 in-place 대입 가능.
+            track.predicted_path = PREDICTOR.predict(
+                track_id=track.track_id,
                 cx=cx,
                 cy=cy,
                 vx=track.direction.vx,
