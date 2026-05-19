@@ -113,6 +113,15 @@ from schemas import (
 from tracker import TrackerState, init_tracker, run_tracking
 from websockets.exceptions import ConnectionClosed
 
+# `docker logs` 에 INFO 레벨까지 보이게 명시 설정.
+# uvicorn 은 access/error 만 자체 핸들러로 설정하고 application logger 는 손대지 않아서,
+# basicConfig 없으면 root logger 가 WARNING 이상만 통과 → logger.info(...) 출력이 묵음 처리됨.
+# LOG_LEVEL env 로 런타임 조정 (docker-compose.yml 에서 주입).
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s %(name)s | %(message)s",
+)
+
 logger = logging.getLogger(__name__)
 
 # ── 설정 ──────────────────────────────────────────────────────────────────

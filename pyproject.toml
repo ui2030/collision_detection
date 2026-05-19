@@ -29,6 +29,9 @@ inference = [
     "opencv-python-headless>=4.9",
     "deep-sort-realtime>=1.3",
     "numpy>=1.26",
+    # BoT-SORT 의 Hungarian assignment 의존성. 사전 설치 안 하면 ultralytics 가 매 컨테이너
+    # 기동 시 자동 설치 시도하며 "Restart runtime" 경고를 띄움. 빌드 시점에 박아두면 깨끗.
+    "lap>=0.5",
 ]
 
 # 백엔드 서비스용 (backend 컨테이너).
