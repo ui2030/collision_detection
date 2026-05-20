@@ -11,7 +11,8 @@ import { RecentAlertList } from '../features/alerts/components/RecentAlertList';
 import { RiskTrendChart } from '../features/stats/components/RiskTrendChart';
 import { QuickActions } from '../features/actions/components/QuickActions';
 import { VideoMonitor } from '../features/monitoring/components/VideoMonitor';
-import { MdForklift, MdPerson } from "react-icons/md";
+import { RiskScoreCard } from '../features/monitoring/components/RiskScoreCard';
+import { MdPerson } from "react-icons/md";
 import { FaRegBell, FaShieldAlt } from "react-icons/fa";
 import './DashboardPage.css';
 
@@ -60,75 +61,7 @@ function DashboardPage() {
             onOpenHistory={() => setIsIncidentHistoryOpen(true)}
           />
           
-          <div className="risk-object-card">
-            <div className="risk-score-box">
-              <div className="gauge-section">
-                <h4 className="section-title">실시간 위험 점수</h4>
-                <div className="gauge-wrapper">
-
-                  {/* viewBox "0 0 200 130"로 자체 고정 비율(비례 좌표계)을 생성 */}
-                  <svg viewBox="0 0 200 130" className="gauge-svg">
-                    <defs>
-                      {/* 해결 1: 색상 지정 문제 완벽 해결 (여기서 색상과 영역 비율 마음대로 조절 가능) */}
-                      <linearGradient id="riskGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#22c55e" />   {/* 0점~ 구역: 초록 */}
-                        <stop offset="50%" stopColor="#facc15" />  {/* 중간 구역: 노랑 */}
-                        <stop offset="100%" stopColor="#ef4444" /> {/* 100점 구역: 빨강 */}
-                      </linearGradient>
-                    </defs>
-
-                    {/* 배경 회색 트랙 */}
-                    <path
-                      d="M 20 100 A 80 80 0 0 1 180 100"
-                      fill="none"
-                      stroke="#1e293b"
-                      strokeWidth="18"
-                      strokeLinecap="round"
-                    />
-
-                    {/* 컬러 게이지 트랙 */}
-                    {/* 팁: React 상태(State)와 연동할 때 
-                        점수가 N점이라면 strokeDashoffset을 `251.2 * (1 - (N / 100))` 로 설정하면 게이지가 움직입니다. */}
-                    <path
-                      d="M 20 100 A 80 80 0 0 1 180 100"
-                      fill="none"
-                      stroke="url(#riskGrad)"
-                      strokeWidth="18"
-                      strokeLinecap="round"
-                      strokeDasharray="251.2" /* 전체 궤도 길이: 2 * π * 80 * (180/360) = 약 251.2 */
-                      strokeDashoffset="62.8" /* 75점 예시: 251.2 * (1 - 0.75) = 62.8 */
-                    />
-
-                    {/* 해결 2: SVG 좌표계 내부에 텍스트를 박제하여 해상도가 변해도 게이지 궤도 주변에 절대 고정 */}
-                    <text x="20" y="125" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">0</text>
-                    <text x="31" y="32.5" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">25</text>
-                    <text x="100" y="9.5" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">50</text>
-                    <text x="173" y="32.5" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">75</text>
-                    <text x="180" y="125" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">100</text>
-                  </svg>
-                  
-                  <div className="gauge-text-center">
-                    <p className="score-num">75 <span className="score-max">/100</span></p>
-                    <span className="status-badge-high">높음</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="top-danger-object">
-              <h4 className="section-title">최고 위험 객체</h4>
-              <div className="object-info">
-                <div className="object-info-left">
-                  <span className="object-icon"><MdForklift color='orange' className='responsive-forklift-icon'/></span>
-                  <div>
-                    <p className="object-name">지게차</p>
-                    <p className="object-time">1층 입구-북측 | 14:32:40</p>
-                  </div>
-                </div>
-                <p className="object-score">92<span className="score-max">/100</span></p>
-              </div>
-            </div>
-          </div>
+          <RiskScoreCard selectedCameraId={selectedCameraId} />
         </section>
       </section>
 
