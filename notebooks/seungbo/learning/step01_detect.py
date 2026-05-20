@@ -29,8 +29,8 @@ MODEL_PATH = (
     / "weights"
     / "best.pt"
 )
-VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main2.mp4"
-OUTPUT_PATH = HERE / "step01_output.mp4"
+VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main6.mp4"
+OUTPUT_PATH = HERE / "main6.mp4"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -89,12 +89,13 @@ def load_first_frame(video_path: Path):
     return frame
 
 
-def detect_one_frame(model, frame, conf_threshold: float = 0.3):
+def detect_one_frame(model, frame, conf_threshold: float = 0.5, iou_threshold: float = 0.45):
     """한 frame 에 대해 검출 추론.
 
     하는 일:
-        1. model.predict(source=frame, conf=conf_threshold)
-           → conf 이상의 박스만 반환
+        1. model.predict(source=frame, conf=..., iou=...)
+           - conf: 이 값 이상의 박스만 반환 (낮으면 약한 검출도 받음)
+           - iou:  NMS 임계 (낮을수록 적극적으로 중복 박스 합침)
         2. results[0] = 이 한 frame 의 결과 (Results 객체)
 
     반환:
@@ -103,7 +104,7 @@ def detect_one_frame(model, frame, conf_threshold: float = 0.3):
         - .boxes.cls   : (N,)    클래스 id
         - .boxes.conf  : (N,)    검출 신뢰도
     """
-    results = model.predict(source=frame, conf=conf_threshold, verbose=False)
+    results = model.predict(source=frame, conf=conf_threshold, iou=iou_threshold, verbose=False)
     return results[0]
 
 
@@ -130,7 +131,13 @@ def print_detections(result, class_names: dict):
 # ═══════════════════════════════════════════════════════════════
 # 3단계 — 영상 전체 처리 + 결과 영상 저장
 # ═══════════════════════════════════════════════════════════════
-def run_on_video(model, video_path: Path, output_path: Path, conf_threshold: float = 0.3):
+def run_on_video(
+    model,
+    video_path: Path,
+    output_path: Path,
+    conf_threshold: float = 0.5,
+    iou_threshold: float = 0.45,
+):
     """영상의 모든 frame 에 추론을 돌려서 박스 그려진 mp4 로 저장.
 
     하는 일:
@@ -172,7 +179,7 @@ def run_on_video(model, video_path: Path, output_path: Path, conf_threshold: flo
             frame_idx += 1
 
             # 추론 + 박스 자동 그리기 (ultralytics 가 OpenCV 사용)
-            result = detect_one_frame(model, frame, conf_threshold)
+            result = detect_one_frame(model, frame, conf_threshold, iou_threshold)
             annotated = result.plot()
             writer.write(annotated)
 
