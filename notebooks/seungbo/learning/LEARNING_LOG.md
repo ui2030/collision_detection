@@ -199,28 +199,65 @@ frame N 도착
 **한 줄 요약**: `tracker = 3개 strack 리스트 모음 + 매 frame strack 이 리스트 사이를 이동`
 
 ```python
-tracker (BOTSORT 객체 1개)
-{
-    "frame_id": 105,              # 현재 처리 중 frame
-    "max_time_lost": 30,          # track_buffer (Lost 유지 max)
-    "kalman_filter": <공용>,      # 모든 strack 공유
+# ─── 트래커 메모리 전체 구조 (BOTSORT 객체 1개) ──────────────────────
+tracker = {
+    # ━━━ 트래커 자체 메타 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    "frame_id": 105,                # 현재 처리 중인 frame 번호 (매 frame +1)
+    "max_time_lost": 30,            # Lost 상태 최대 유지 frame (= track_buffer)
+                                    # 이 값 초과하면 lost → removed 이동
+    "kalman_filter": <KalmanFilter>,# 공용 인스턴스 — 모든 strack 이 같이 씀
+                                    # (predict / update 계산 엔진)
 
-    "tracked_stracks": [          # ◆ 현재 활성
-        { track_id, cls, score, state="Tracked",
-          mean=[cx, cy, w, h, vx, vy, vw, vh],
-          covariance, frame_id, start_frame, end_frame, ... },
-        ...
+    # ━━━ ① Tracked — 현재 활성 트랙들 ━━━━━━━━━━━━━━━━━━━━━━━━━
+    "tracked_stracks": [
+        {
+            # 식별·메타
+            "track_id":    1,           # 객체 고유 ID (1, 2, 3, …)
+            "cls":         0,           # 클래스 id (0=forklift, 1=person)
+            "score":       0.95,        # 마지막 매칭의 검출 conf
+            "state":       "Tracked",   # 현재 상태 (state enum)
+            "is_activated": True,       # 활성 여부
+
+            # 시간 메타
+            "frame_id":    105,         # 마지막 처리된 frame
+            "start_frame": 50,          # 이 트랙 처음 등장한 frame
+            "end_frame":   105,         # 마지막 매칭 성공 frame
+            "tracklet_len": 55,         # 추적 지속 frame 수 (= end - start)
+
+            # Kalman state (핵심 데이터)
+            "mean": [320, 200, 80, 60,  # [cx, cy, w, h]   위치·크기
+                     3.0, 0.1, 0.0, 0.0],# [vx, vy, vw, vh] 속도·변화율
+            "covariance": <8×8 행렬>,    # Kalman 불확실성 (자동 관리)
+        },
+        # … (다른 활성 트랙들)
     ],
 
-    "lost_stracks": [             # ◆ 검출 누락 (track_buffer 안)
-        { ... state="Lost",
-          end_frame=95, ... },    # 마지막 매칭 frame
-        ...
+    # ━━━ ② Lost — 검출 누락 중 (track_buffer 안) ━━━━━━━━━━━━━━━━
+    "lost_stracks": [
+        {
+            "track_id":  3,
+            "cls":       0,
+            "score":     0.0,           # 검출 없으니 0 (마지막 매칭 시점 conf)
+            "state":     "Lost",        # ← 상태 변경됨
+            "frame_id":  105,           # 현재 frame
+            "end_frame": 95,            # 10 frame 전이 마지막 매칭 (105-95)
+            "mean": [...],              # 마지막 매칭 시점 mean + 그 후 predict 진행값
+                                        # (위치는 vx 로 계속 진행, 나머지 고정)
+            "covariance": <확실성 ↓>,   # 시간 갈수록 불확실성 ↑
+            # … 나머지 메타
+        },
+        # …
     ],
 
-    "removed_stracks": [          # ◆ 완전 삭제 (track_buffer 초과)
-        { ... state="Removed", ... },
-        ...
+    # ━━━ ③ Removed — 완전 삭제됨 (track_buffer 초과) ━━━━━━━━━━━━
+    "removed_stracks": [
+        {
+            "track_id":  4,
+            "state":     "Removed",     # 완전 삭제
+            "end_frame": 60,            # 45 frame 전이 마지막 (105-60 = 45 > max_time_lost 30)
+            # … (참고용으로만 남음, 매칭 후보 X)
+        },
+        # …
     ],
 }
 ```
