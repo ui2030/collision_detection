@@ -292,3 +292,38 @@ tracker = model.predictor.trackers[0]
 tracker.tracked_stracks    # 실선 박스 (Tracked)
 tracker.lost_stracks       # 점선 박스 (Lost) ← draw_lost_tracks 가 사용
 ```
+
+---
+
+## Step 4 — 외삽 (1~2초 후 위치 예측)
+
+**Step 3 (파라미터 튜닝) 은 일단 스킵** — 기본값으로 충분히 동작. 필요 시 추후.
+
+### 도입 배경
+
+트래커가 추정한 **`vx, vy` 속도** 를 시간으로 늘려서 미래 위치 계산:
+
+```
+미래 위치 cx = 현재 cx + vx × N
+미래 위치 cy = 현재 cy + vy × N
+
+N = fps      → 1초 후
+N = fps × 2  → 2초 후
+```
+
+- 트래커의 Kalman 이 **속도를 자동 추정** → 직접 계산할 필요 X
+- 같은 식 `cx + vx·N` 이지만 N 만 다름 — BoT-SORT 는 N=1 (다음 frame 매칭), 우리는 N=30/60 (1·2초)
+
+### 4-1. 외삽 점 시각화 (시각화 최소)
+
+`step04_extrapolation.py`:
+- `draw_extrapolation()` — `tracker.tracked_stracks` 의 mean 에서 (cx, cy, vx, vy) 추출
+- 1초 후 위치 → 🟡 노랑 점
+- 2초 후 위치 → 🔴 빨강 점
+- 박스·라벨은 ultralytics 자동 (`result.plot`), 추가는 점 2개만
+
+→ Lost 트랙은 skip (Lost 상태에서 속도 부정확 — 시간 지날수록 어긋남)
+
+### 4-2. 통합본 인퍼런스 파일 (예정)
+
+프론트로 보낼 JSON 송출용 — 시각화 X, 필수 코드만. 별도 파일 `inference.py`.
