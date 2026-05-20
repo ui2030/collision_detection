@@ -119,9 +119,21 @@ EC2 설정 (Docker 설치, 보안그룹, Docker Hub push) → [docs/ec2-deploy.m
 
 ---
 
-### GPU 활용 (NVIDIA 데스크탑에서 테스트할 때)
+### GPU 활용 (NVIDIA 한정 — 다른 GPU 는 CPU 모드로)
 
-기본 `docker compose up` 은 **CPU 만 사용** — GPU 가 있어도 컨테이너가 못 씁니다. NVIDIA GPU 활용하려면 override 파일 한 줄 추가:
+> 먼저 짚을 점: **컨테이너 GPU 가속은 NVIDIA 만**. AMD / Intel iGPU / Apple Silicon 은 *GPU 가 있어도* 컨테이너 안에서 못 씁니다.
+
+| GPU 종류 | 컨테이너 GPU 가속? | 어떻게 하나 |
+|---------|------------------|-----------|
+| **NVIDIA** (GeForce / Quadro / Tesla / T4 등) | ✅ 됨 | 아래 override 파일로 |
+| **AMD** (Radeon) | ❌ ROCm 별도 스택 — 현재 미지원 | 기본 `docker compose up` (CPU) |
+| **Intel iGPU / Arc** (HD 4600 같은 통합칩 포함) | ❌ OpenVINO 별도 스택 — 미지원 | 기본 `docker compose up` (CPU) |
+| **Apple Silicon** (M1/M2/M3) | ❌ Docker GPU passthrough 안 됨 | Docker 는 CPU, 호스트 venv 직접 실행이면 MPS 가능 (Setup §4) |
+| **GPU 없음** | — | 기본 `docker compose up` (CPU) |
+
+CPU 모드도 시연 영상 정도 (1~2 카메라 30fps) 는 충분히 동작합니다. NVIDIA GPU 가 있으면 빨라지지만 *필수* 아님.
+
+기본 `docker compose up` 은 **CPU 만 사용** — NVIDIA GPU 가 있어도 컨테이너가 못 씁니다. NVIDIA 활용하려면 override 파일 한 줄 추가:
 
 ```bash
 docker compose \

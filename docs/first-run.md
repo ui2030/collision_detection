@@ -179,6 +179,18 @@ inference 로그에 `TrackerState 초기화 완료` 가 뜨면 실 모델 로드
 
 ### GPU 활용 (NVIDIA Container Toolkit 필요)
 
+> ⚠ **컨테이너 GPU 가속은 NVIDIA 만**. "GPU 있으니까 다 빨라지겠지" 가 아닙니다.
+
+| GPU 종류 | 컨테이너 GPU 가속? | 어떻게 하나 |
+|---------|------------------|-----------|
+| **NVIDIA** (GeForce / Quadro / T4 등) | ✅ 됨 | 아래 절차 |
+| **AMD** (Radeon) | ❌ ROCm 별도 스택 — 미지원 | CPU 모드 |
+| **Intel iGPU / Arc** (HD 시리즈 등 통합칩 포함) | ❌ OpenVINO 별도 스택 — 미지원 | CPU 모드 |
+| **Apple Silicon** (M1/M2/M3) | ❌ Docker GPU passthrough 안 됨 | Docker = CPU. 호스트 venv 직접 실행 시에만 MPS 가능 |
+| **GPU 없음** | — | CPU 모드 (정상) |
+
+CPU 모드는 시연 영상 정도 (1~2 카메라 30fps) 는 충분히 동작합니다. 아래는 *NVIDIA 환경* 에 한정한 절차.
+
 기본 `docker compose up` 은 컨테이너가 CPU 만 씁니다. GPU 활용은 옵트인 — override 파일을 추가로 얹어서 실행:
 
 ```bash
