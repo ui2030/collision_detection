@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CameraListPanel } from '../features/cameras/components/CameraListPanel';
 import { CameraManageModal } from '../features/cameras/components/CameraManageModal';
+import { TodayAlertCard } from '../features/stats/components/TodayAlertCard';
 import { MdForklift, MdPerson, MdSpeed } from "react-icons/md";
-import { FaRegBell, FaBell, FaShieldAlt, FaWalking } from "react-icons/fa";
+import { FaRegBell, FaShieldAlt, FaWalking } from "react-icons/fa";
 import { PiSirenDuotone, PiMegaphoneDuotone, PiWarningDuotone } from "react-icons/pi";
 import './DashboardPage.css';
 
@@ -100,20 +101,7 @@ function DashboardPage() {
 
         <section className="sidebar-widgets">
 
-          <div className="metric-card alert-card">
-            <span className="metric-icon"><FaBell color='#f3ef10'/></span>
-            <div className="alert-summary-content">
-              <p className="metric-label">오늘 알림 수</p>
-              <p className="metric-value value-amber">37 <span className="unit">건</span></p>
-              <div className="metric-sub-stats">
-                <span className="sub-red">위험 3</span>
-                <span>|</span>
-                <span className="sub-amber">경고 24</span>
-                <span>|</span>
-                <span>주의 10</span>
-              </div>
-            </div>
-          </div>
+          <TodayAlertCard />
 
           <div className="metric-card incident-card">
             <span className="metric-icon"><PiSirenDuotone color='red'/></span>
