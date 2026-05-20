@@ -1,21 +1,26 @@
-"""step04_extrapolation.py — 외삽 학습.
+"""step04_extrapolation.py — 외삽 학습 (CV + CTRV 비교).
 
 트래커가 추정한 (vx, vy) 를 시간으로 늘려서 1~2초 후 위치 예측.
 
-시각화 (Step 1~2 + 외삽):
-- 박스 + ID 라벨 (ultralytics 자동)
-- Lost 점선 박스 (Step 2-2 의 draw_lost_tracks 재사용)
-- 외삽 점 2개 (1초 노랑, 2초 빨강)  ← 이번 단계 추가
+두 외삽 모델 한 영상에 동시 표시:
+- **CV (Constant Velocity)** — 직선, 노랑 → 빨강 점선 화살표
+- **CTRV (Constant Turn Rate + Velocity)** — 곡선, 파랑 → 보라 선
 
 수식:
-    1초 후 cx = 현재 cx + vx × fps
-    2초 후 cx = 현재 cx + vx × fps × 2
+    CV   : 미래 위치 = (cx + vx·t, cy + vy·t)
+    CTRV : ω 추정 후 sin/cos 곡선 (ω≈0 이면 CV 와 같음)
+
+CTRV 의 각속도 ω 는 BoT-SORT 메모리에 없어서 우리가 외부 history 누적:
+    direction_history[track_id] = deque[theta_1, theta_2, …]
+    ω ≈ 평균(theta_{i+1} - theta_i)
 
 실행:
     cd notebooks/seungbo/learning
     python step04_extrapolation.py
 """
 
+import math
+from collections import defaultdict, deque
 from pathlib import Path
 
 import cv2
@@ -100,6 +105,120 @@ def draw_extrapolation(annotated, model, fps: int):
 
 
 # ═══════════════════════════════════════════════════════════════
+# 1.5단계 — CTRV 외삽 (곡선)
+# ═══════════════════════════════════════════════════════════════
+
+# 트랙별 방향 (theta = atan2(vy, vx)) history.
+# BoT-SORT mean 에 ω 가 없어서 우리가 외부 누적 책임.
+_DIRECTION_HISTORY: dict[int, deque[float]] = defaultdict(lambda: deque(maxlen=10))
+
+
+def _estimate_omega(track_id: int, theta_now: float) -> float:
+    """방향 history 에 현재 추가 + 평균 각속도 ω (rad/frame) 추정.
+
+    한 frame 차이만 보면 노이즈 큼 → 최근 N (=10) 차이의 평균.
+    history 부족하면 0 반환 (직선으로 간주).
+
+    wrap-around 처리 — theta 가 +π ~ -π 경계 넘어갈 때 차이가 비정상적으로
+    크지 않게 normalize.
+    """
+    history = _DIRECTION_HISTORY[track_id]
+    history.append(theta_now)
+
+    if len(history) < 2:
+        return 0.0
+
+    diffs = []
+    for i in range(1, len(history)):
+        d = history[i] - history[i - 1]
+        # -π ~ π 안으로 wrap
+        while d > math.pi:
+            d -= 2 * math.pi
+        while d < -math.pi:
+            d += 2 * math.pi
+        diffs.append(d)
+
+    return sum(diffs) / len(diffs)
+
+
+def _ctrv_predict(cx, cy, vx, vy, omega, t_frames):
+    """CTRV 외삽 — t_frames frame 후 위치.
+
+    ω ≈ 0 이면 CV 와 같음 (직선). 회전 있으면 sin/cos 곡선.
+    """
+    v = math.hypot(vx, vy)
+    if v < 0.1:
+        return int(cx), int(cy)
+
+    theta = math.atan2(vy, vx)
+
+    if abs(omega) < 1e-4:
+        # 회전 거의 없음 → CV 직선
+        return int(cx + vx * t_frames), int(cy + vy * t_frames)
+
+    # CTRV 곡선 수식
+    new_x = cx + (v / omega) * (math.sin(theta + omega * t_frames) - math.sin(theta))
+    new_y = cy + (v / omega) * (-math.cos(theta + omega * t_frames) + math.cos(theta))
+    return int(new_x), int(new_y)
+
+
+def draw_extrapolation_ctrv(annotated, model, fps: int):
+    """CTRV 외삽 — 곡선 형태로 표시 (CV 와 비교용).
+
+    색:
+        시작 → 1초 위치 : 🔵 파랑 선
+        1초 → 2초 위치 : 🟣 보라 선 + 끝 화살촉
+
+    곡선 표현 — 중간점 N=10 개 찍어서 짧은 선분들로 연결.
+    """
+    tracker = model.predictor.trackers[0]
+    all_stracks = list(tracker.tracked_stracks) + list(tracker.lost_stracks)
+
+    BLUE = (255, 100, 0)
+    PURPLE = (200, 0, 200)
+    n_segments = 10
+
+    for strack in all_stracks:
+        if strack.mean is None:
+            continue
+        cx = float(strack.mean[0])
+        cy = float(strack.mean[1])
+        vx = float(strack.mean[4])
+        vy = float(strack.mean[5])
+
+        if abs(vx) < 0.1 and abs(vy) < 0.1:
+            continue
+
+        theta_now = math.atan2(vy, vx)
+        omega = _estimate_omega(int(strack.track_id), theta_now)
+
+        # 0초 ~ 1초 곡선 (중간점 N+1 개)
+        points_1s = [(int(cx), int(cy))]
+        for k in range(1, n_segments + 1):
+            t = k * fps / n_segments  # 0 ~ fps (=1초)
+            points_1s.append(_ctrv_predict(cx, cy, vx, vy, omega, t))
+
+        # 1초 ~ 2초 곡선
+        points_2s = []
+        for k in range(1, n_segments + 1):
+            t = (n_segments + k) * fps / n_segments  # fps ~ 2*fps (1~2초)
+            points_2s.append(_ctrv_predict(cx, cy, vx, vy, omega, t))
+
+        # 그리기 — 짧은 선분으로 곡선
+        for i in range(len(points_1s) - 1):
+            cv2.line(annotated, points_1s[i], points_1s[i + 1], BLUE, 1)
+
+        prev = points_1s[-1]
+        for p in points_2s:
+            cv2.line(annotated, prev, p, PURPLE, 1)
+            prev = p
+
+        # 마지막 화살촉
+        if len(points_2s) >= 2:
+            cv2.arrowedLine(annotated, points_2s[-2], points_2s[-1], PURPLE, 1, tipLength=0.5)
+
+
+# ═══════════════════════════════════════════════════════════════
 # 2단계 — 영상 전체 처리
 # ═══════════════════════════════════════════════════════════════
 def run_with_extrapolation(
@@ -151,8 +270,11 @@ def run_with_extrapolation(
             # Lost 트랙 점선 박스 (Step 2-2 재사용) — 검출 누락 frame 유지
             draw_lost_tracks(annotated, model, model.names)
 
-            # 외삽 점 추가 (1초 노랑, 2초 빨강)
+            # CV 외삽 (노랑 → 빨강 점선 직선 화살표)
             draw_extrapolation(annotated, model, fps)
+
+            # CTRV 외삽 (파랑 → 보라 곡선) — CV 와 비교용
+            draw_extrapolation_ctrv(annotated, model, fps)
 
             writer.write(annotated)
 

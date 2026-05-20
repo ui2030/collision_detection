@@ -314,15 +314,40 @@ N = fps × 2  → 2초 후
 - 트래커의 Kalman 이 **속도를 자동 추정** → 직접 계산할 필요 X
 - 같은 식 `cx + vx·N` 이지만 N 만 다름 — BoT-SORT 는 N=1 (다음 frame 매칭), 우리는 N=30/60 (1·2초)
 
-### 4-1. 외삽 점 시각화 (시각화 최소)
+### 4-1. CV 외삽 — 직선 점선 화살표
 
 `step04_extrapolation.py`:
-- `draw_extrapolation()` — `tracker.tracked_stracks` 의 mean 에서 (cx, cy, vx, vy) 추출
-- 1초 후 위치 → 🟡 노랑 점
-- 2초 후 위치 → 🔴 빨강 점
-- 박스·라벨은 ultralytics 자동 (`result.plot`), 추가는 점 2개만
+- `draw_extrapolation()` — `tracker.tracked_stracks + lost_stracks` 의 mean 에서 (cx, cy, vx, vy)
+- 시작 → 1초 위치: 🟡 노랑 점선
+- 1초 → 2초 위치: 🔴 빨강 점선 + 화살촉
+- 정지 (vx, vy ≈ 0) 는 스킵
 
-→ Lost 트랙은 skip (Lost 상태에서 속도 부정확 — 시간 지날수록 어긋남)
+### 4-1b. CTRV 외삽 — 곡선
+
+`draw_extrapolation_ctrv()` — CV 와 한 영상에 같이 표시 (비교):
+- 시작 → 1초 위치: 🔵 파랑 곡선
+- 1초 → 2초 위치: 🟣 보라 곡선 + 화살촉
+
+CTRV 의 각속도 ω 추정 — BoT-SORT mean 에 없어서 외부에 누적:
+```python
+_DIRECTION_HISTORY: dict[track_id, deque[theta]]   # maxlen=10
+# 매 frame:
+theta_now = atan2(vy, vx)
+history.append(theta_now)
+ω ≈ 평균(theta_{i+1} - theta_i)   # wrap-around 처리
+```
+
+수식:
+- `ω ≈ 0` → CV 와 같음 (직선)
+- `ω ≠ 0` → sin/cos 곡선:
+  ```
+  v = sqrt(vx² + vy²)
+  theta = atan2(vy, vx)
+  x(t) = cx + (v/ω) × (sin(theta + ω·t) - sin(theta))
+  y(t) = cy + (v/ω) × (cos(theta) - cos(theta + ω·t))
+  ```
+
+→ 영상에서 같은 forklift 가 직선 이동 시 CV·CTRV 거의 같음. 회전 시 CTRV 가 더 정확.
 
 ### 4-2. 통합본 인퍼런스 파일 — `inference.py`
 
