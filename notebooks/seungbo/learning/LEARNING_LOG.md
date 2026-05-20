@@ -51,5 +51,32 @@
 
 ---
 
-## Step 2~6
-_Step 1 마친 후 작성_
+---
+
+## Step 2 — 추적 (BoT-SORT)
+
+### 도입 배경 — 왜 트래커가 필요한가
+
+검출(YOLO)만으로는 매 frame 독립적으로 박스를 잡음. 시간 축 연결이 없어서 한계:
+
+| 한계 | 트래커가 해결 |
+|---|---|
+| 같은 객체인지 모름 (페어 짝짓기 불가) | **ID 유지** — frame 간 같은 객체 식별 |
+| 속도 모름 (한 장 사진엔 정보 X) | **속도 자동 추정** — `vx, vy` 계산 (Kalman) |
+| 박스 jitter (1~2 픽셀 떨림) | **Kalman 가중평균** — 검출+예측 평균으로 부드럽게 |
+| 검출 누락 frame 박스 사라짐 (이슈 3) | **Lost 상태** — 예측 위치로 점선 [L] 유지 |
+
+→ Step 1 의 이슈 3 (턴 시 검출 누락), 이슈 4 (깜빡임) 직접 보완 시도.
+
+### 트래커 선택 — BoT-SORT
+
+| 옵션 | 특징 |
+|---|---|
+| DeepSORT | 외부 라이브러리, 초기화 복잡 |
+| ByteTrack | ultralytics 내장, 2-stage 매칭 |
+| **BoT-SORT** ⭐ | ultralytics 내장, ByteTrack + camera motion + ReID. 운영 일관 |
+
+→ **BoT-SORT** 채택. `model.track(tracker="botsort.yaml")` 한 줄.
+
+### 2-1. 트래커로 영상 처리
+_작성 예정 — `step02_track.py`_
