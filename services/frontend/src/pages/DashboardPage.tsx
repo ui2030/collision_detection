@@ -9,6 +9,7 @@ import { useDummyIncidents } from '../features/incidents/hooks/useDummyIncidents
 import { AllAlertsModal } from '../features/alerts/components/AllAlertsModal';
 import { RecentAlertList } from '../features/alerts/components/RecentAlertList';
 import { RiskTrendChart } from '../features/stats/components/RiskTrendChart';
+import { QuickActions } from '../features/actions/components/QuickActions';
 import { MdForklift, MdPerson, MdSpeed } from "react-icons/md";
 import { FaRegBell, FaShieldAlt, FaWalking } from "react-icons/fa";
 import { PiSirenDuotone, PiMegaphoneDuotone } from "react-icons/pi";
