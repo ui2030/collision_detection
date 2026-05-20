@@ -138,7 +138,7 @@
 .section-title {
   margin: 0;
   color: #ffffff;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 800;
 }
 
@@ -617,7 +617,7 @@
 }
 
 .object-info {
-  margin-top: 15px;
+  margin-top: 18px;
   display: flex;
   align-items: center;
   justify-content: space-around;
@@ -637,7 +637,6 @@
   font-size: 45px;
 }
 
-.object-label,
 .object-time {
   margin: 0;
   color: #8fa6c6;
