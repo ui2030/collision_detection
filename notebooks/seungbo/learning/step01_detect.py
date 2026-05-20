@@ -29,7 +29,8 @@ MODEL_PATH = (
     / "weights"
     / "best.pt"
 )
-VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main3.mp4"
+VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main2.mp4"
+OUTPUT_PATH = HERE / "step01_output.mp4"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -127,6 +128,68 @@ def print_detections(result, class_names: dict):
 
 
 # ═══════════════════════════════════════════════════════════════
+# 3단계 — 영상 전체 처리 + 결과 영상 저장
+# ═══════════════════════════════════════════════════════════════
+def run_on_video(model, video_path: Path, output_path: Path, conf_threshold: float = 0.3):
+    """영상의 모든 frame 에 추론을 돌려서 박스 그려진 mp4 로 저장.
+
+    하는 일:
+        1. cv2.VideoCapture 로 영상 열고 메타 정보(가로·세로·fps) 읽기
+        2. cv2.VideoWriter 로 출력 영상 파일 준비 (같은 해상도·fps)
+        3. 모든 frame loop:
+           - frame 추론 → Results
+           - result.plot() = ultralytics 가 자동으로 박스+라벨 그린 frame 반환
+           - writer.write(annotated) 로 저장
+        4. 30 frame 마다 진행 상황 출력 (1초 단위)
+        5. 끝나면 cap·writer 모두 release
+
+    반환:
+        (총 frame 수, 처리 시간 초)
+    """
+    if not video_path.exists():
+        raise FileNotFoundError(f"영상 없음: {video_path}")
+
+    import time
+
+    cap = cv2.VideoCapture(str(video_path))
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    fps = int(cap.get(cv2.CAP_PROP_FPS))
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    print(f"  영상 정보: {w}×{h} @ {fps}fps, 총 {total} frame")
+
+    # mp4 저장 준비
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(str(output_path), fourcc, fps, (w, h))
+
+    frame_idx = 0
+    start = time.time()
+    try:
+        while cap.isOpened():
+            ok, frame = cap.read()
+            if not ok:
+                break
+            frame_idx += 1
+
+            # 추론 + 박스 자동 그리기 (ultralytics 가 OpenCV 사용)
+            result = detect_one_frame(model, frame, conf_threshold)
+            annotated = result.plot()
+            writer.write(annotated)
+
+            # 1초 (= fps frame) 마다 진행 상황 출력
+            if frame_idx % fps == 0:
+                elapsed = time.time() - start
+                pct = frame_idx / total * 100
+                print(f"  진행: {frame_idx}/{total} ({pct:.0f}%) — {elapsed:.1f}s 경과")
+    finally:
+        cap.release()
+        writer.release()
+
+    elapsed = time.time() - start
+    return frame_idx, elapsed
+
+
+# ═══════════════════════════════════════════════════════════════
 # main
 # ═══════════════════════════════════════════════════════════════
 def main():
@@ -144,11 +207,16 @@ def main():
     frame = load_first_frame(VIDEO_PATH)
     print(f"  frame shape: {frame.shape}  (높이, 너비, 채널)")
 
-    result = detect_one_frame(model, frame, conf_threshold=0.3)
+    result = detect_one_frame(model, frame, conf_threshold=0.1)
     print_detections(result, model.names)
     print("→ 완료\n")
 
-    # [3단계] 영상 전체 처리 + 결과 저장 — 사용자 확인 후 추가
+    # [3단계] 영상 전체 처리 + 결과 저장
+    print("[3단계] 영상 전체 처리 + mp4 저장")
+    n_frames, elapsed = run_on_video(model, VIDEO_PATH, OUTPUT_PATH, conf_threshold=0.5)
+    print(f"  완료: {n_frames} frame, {elapsed:.1f}초 ({n_frames / elapsed:.1f} fps 처리)")
+    print(f"  결과: {OUTPUT_PATH}")
+    print("→ 완료\n")
 
 
 if __name__ == "__main__":
