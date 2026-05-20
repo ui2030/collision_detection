@@ -100,5 +100,18 @@ NMS 가 "이 박스들 같은 객체야?" 판단하려면 **얼마나 겹치는�
 
 → **BoT-SORT** 채택. `model.track(tracker="botsort.yaml")` 한 줄.
 
-### 2-1. 트래커로 영상 처리
-_작성 예정 — `step02_track.py`_
+### 2-1. 트래커로 영상 처리 (BoT-SORT 기본)
+
+`step02_track.py` — `model.track(persist=True, tracker="botsort.yaml")` 한 줄로 검출+트래킹.
+
+**결과**:
+| 확인 | 결과 |
+|---|---|
+| ID 라벨 표시 (`forklift 1`) | ✅ |
+| 박스 떨림 (jitter) 줄어듦 | ✅ Kalman 효과 |
+| 턴 frame 박스 사라짐 보완 | ❌ 아직 안 됨 |
+
+**왜 보완 안 됐나** — `model.track() + result.plot()` 은 **Tracked 트랙(=검출 매칭된 것)만** 반환·그림.
+검출 누락 frame 의 **Lost 상태 트랙**은 BoT-SORT 내부에 있지만 외부 API 로 노출 X.
+
+→ 다음 단계: 내부 `lost_stracks` 직접 접근해서 점선 박스 그리기.
