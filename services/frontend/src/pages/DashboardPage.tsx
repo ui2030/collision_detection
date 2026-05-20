@@ -4,6 +4,9 @@ import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'rec
 import { CameraListPanel } from '../features/cameras/components/CameraListPanel';
 import { CameraManageModal } from '../features/cameras/components/CameraManageModal';
 import { TodayAlertCard } from '../features/stats/components/TodayAlertCard';
+import { AccidentCountCard } from '../features/incidents/components/AccidentCountCard';
+import { IncidentHistoryModal } from '../features/incidents/components/IncidentHistoryModal';
+import { useDummyIncidents } from '../features/incidents/hooks/useDummyIncidents';
 import { MdForklift, MdPerson, MdSpeed } from "react-icons/md";
 import { FaRegBell, FaShieldAlt, FaWalking } from "react-icons/fa";
 import { PiSirenDuotone, PiMegaphoneDuotone, PiWarningDuotone } from "react-icons/pi";
@@ -36,6 +39,9 @@ const chartData = [
 function DashboardPage() {
   const [selectedCameraId, setSelectedCameraId] = useState('cam-01');
   const [isCameraManageOpen, setIsCameraManageOpen] = useState(false);
+
+  const [isIncidentHistoryOpen, setIsIncidentHistoryOpen] = useState(false);
+  const incidentSummary = useDummyIncidents();
 
   const logs: LogItem[] = [
     { type: '위험', loc: 'CAM 01 1F 입구-북측', msg: '지게차-사람 근접 감지', time: '14:32:28', className: 'log-danger' },
@@ -103,14 +109,9 @@ function DashboardPage() {
 
           <TodayAlertCard />
 
-          <div className="metric-card incident-card">
-            <span className="metric-icon"><PiSirenDuotone color='red'/></span>
-            <div className="metric-body">
-              <p className="metric-label">실 사고 건수</p>
-              <p className="metric-value value-red">5 <span className="unit">건</span></p>
-              <button className="history-link" type="button"><a href="#" className="hover-underline-ltr">오늘 발생한 사고 이력 &gt;</a></button>
-            </div>
-          </div>
+          <AccidentCountCard
+            onOpenHistory={() => setIsIncidentHistoryOpen(true)}
+          />
           
           <div className="risk-object-card">
             <div className="risk-score-box">
@@ -248,6 +249,11 @@ function DashboardPage() {
       <CameraManageModal
         open={isCameraManageOpen}
         onClose={() => setIsCameraManageOpen(false)}
+      />
+      <IncidentHistoryModal
+        open={isIncidentHistoryOpen}
+        incidents={incidentSummary.items}
+        onClose={() => setIsIncidentHistoryOpen(false)}
       />
     </div>
   );

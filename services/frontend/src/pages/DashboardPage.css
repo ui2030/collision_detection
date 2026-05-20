@@ -1039,3 +1039,35 @@
   color: #8fb7e8;
   font-weight: 900;
 }
+
+.modal-list-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.modal-list-card {
+  border: 1px solid rgba(47, 112, 185, 0.34);
+  border-radius: 12px;
+  background: rgba(6, 22, 42, 0.72);
+  padding: 12px 14px;
+}
+
+.modal-list-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #ffffff;
+  font-weight: 900;
+}
+
+.modal-list-card p {
+  margin: 8px 0 6px;
+  color: #d8e6f6;
+  font-size: 14px;
+}
+
+.modal-list-card small,
+.modal-empty-text {
+  color: #9fb2cc;
+}
