@@ -198,12 +198,25 @@ def test_evaluate_pair_imminent_head_on() -> None:
     alert = evaluate_pair(t1, t2, fps=FPS)
     assert alert is not None
     assert alert.track_ids == (1, 2)
+    assert alert.track_classes == ("forklift", "forklift")
     assert alert.risk == pytest.approx(1.0)
     assert alert.reason == "imminent"
     assert alert.ttc_seconds is not None and alert.ttc_seconds < 2.0
     assert alert.predicted_point is not None
     assert alert.distance_px == pytest.approx(600.0)
     assert alert.prediction_confidence is None  # baseline
+
+
+def test_evaluate_pair_track_classes_preserves_order_forklift_person() -> None:
+    """track_classes 가 track_ids 와 같은 순서로 채워지는지 — frontend 카드 표시 일관성."""
+    # forklift(track_id=10) ↔ person(track_id=20) — 가까이 있어 alert 발생.
+    forklift = _make_track(10, 500, 500, vx=0, vy=0, cls="forklift")
+    person = _make_track(20, 540, 500, vx=0, vy=0, cls="person", w=70, h=150)
+    alert = evaluate_pair(forklift, person, fps=FPS)
+    assert alert is not None
+    # track_ids 순서대로 (forklift 먼저, person 다음) class 도 채워져야 함.
+    assert alert.track_ids == (10, 20)
+    assert alert.track_classes == ("forklift", "person")
 
 
 def test_evaluate_pair_far_apart_returns_none() -> None:

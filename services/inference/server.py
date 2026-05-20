@@ -477,7 +477,20 @@ def _build_real_detection_frame(
             if alert is not None:
                 alerts.append(alert)
 
-    # 4) DetectionFrame 패키징 — backend 가 받는 WebSocket 메시지 모양
+    # 4) Track.risk 집계 — alert.risk 의 *트랙별 max*. 트랙 단위 위험도 노출.
+    #    frontend 가 bbox 색상 분기 (안전/주의/위험) 에 사용.
+    #    예: forklift 가 person A 와 risk=0.9, person B 와 risk=0.7 alert
+    #        → forklift.risk = 0.9 (둘 중 더 큰 값).
+    #    alert 한 번도 없는 트랙은 risk=None 유지 (기본값).
+    track_max_risk: dict[int, float] = {}
+    for alert in alerts:
+        for tid in alert.track_ids:
+            track_max_risk[tid] = max(track_max_risk.get(tid, 0.0), alert.risk)
+    for track in tracks:
+        if track.track_id in track_max_risk:
+            track.risk = round(track_max_risk[track.track_id], 4)
+
+    # 5) DetectionFrame 패키징 — backend 가 받는 WebSocket 메시지 모양
     return DetectionFrame(
         cam_id=cam_id,
         frame_id=frame_id,

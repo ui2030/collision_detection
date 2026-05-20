@@ -357,6 +357,8 @@ def evaluate_pair(
 
     return CollisionAlert(
         track_ids=(track1.track_id, track2.track_id),
+        # alert 카드의 "지게차 ↔ 사람" 표시용 — track_ids 와 같은 순서.
+        track_classes=(track1.class_name, track2.class_name),
         risk=risk,
         reason=_alert_reason(ttc_sec),
         ttc_seconds=round(ttc_sec, 2) if ttc_sec is not None else None,

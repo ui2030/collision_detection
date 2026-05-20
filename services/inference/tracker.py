@@ -144,42 +144,60 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
         tracker=state.tracker_config,
         verbose=False,
     )
+    # ultralytics YOLO 는 batch 처리 가능 — 단일 frame 이지만 results[0] 가 첫(유일) frame.
     result = results[0]
+    # BoT-SORT 객체 직접 접근 — Kalman state (속도 vx/vy) 같은 *YOLO 가 안 내주는* 정보 추출용.
     tracker = state.model.predictor.trackers[0]
-    tracks: list[Track] = []
-    seen_ids: set[int] = set()  # 이 frame 에 이미 처리한 ID (Tracked 처리 후 Lost 중복 방지)
 
-    # [1] result.boxes — 매칭 성공한 트랙 (시나리오 A: 검출 OK)
+    # 이번 frame 의 최종 Track 목록을 누적할 리스트.
+    tracks: list[Track] = []
+    # 이미 [1] 분기에서 처리한 track_id 집합 — [2] 분기에서 *같은 id 중복* 방지.
+    # (BoT-SORT 가 같은 객체를 tracked + lost 둘 다 잠시 갖고 있는 edge 케이스 보호.)
+    seen_ids: set[int] = set()
+
+    # ════════════════════════════════════════════════════════════════════════
+    # [1] result.boxes — *이 frame 에서 YOLO 가 검출한* 트랙. "active" 상태.
+    # ════════════════════════════════════════════════════════════════════════
+    # result.boxes.id 가 None 이면 매칭된 트랙이 아예 없음 — 분기 자체 건너뜀.
     if result.boxes.id is not None:
-        # BoT-SORT 내부 STrack 매핑 (Kalman state 접근용)
-        # BOTrack.mean = [cx, cy, w, h, vx, vy, vw, vh]  (px / px/frame)
+        # BoT-SORT 내부 STrack 객체를 track_id 로 찾을 수 있게 dict 로 매핑.
+        # 이걸로 strack.mean[4], strack.mean[5] (= Kalman 추정 vx, vy) 에 접근.
+        # BOTrack.mean = [cx, cy, w, h, vx, vy, vw, vh]  (단위: px, px/frame)
         strack_by_id = {s.track_id: s for s in tracker.tracked_stracks}
 
-        boxes_xyxy = result.boxes.xyxy.cpu().numpy()
-        ids_arr = result.boxes.id.cpu().numpy().astype(int)
-        cls_arr = result.boxes.cls.cpu().numpy().astype(int)
-        conf_arr = result.boxes.conf.cpu().numpy()
+        # GPU → CPU 텐서 변환 + numpy. result.boxes 는 한꺼번에 처리하는 게 빠름.
+        boxes_xyxy = result.boxes.xyxy.cpu().numpy()  # [N, 4]  (x1, y1, x2, y2)
+        ids_arr = result.boxes.id.cpu().numpy().astype(int)  # [N]
+        cls_arr = result.boxes.cls.cpu().numpy().astype(int)  # [N]  클래스 인덱스
+        conf_arr = result.boxes.conf.cpu().numpy()  # [N]  YOLO 신뢰도 (0~1)
 
+        # 각 검출 box 를 순회하며 Track 객체로 변환.
         for box, obj_id, cls_id, conf in zip(boxes_xyxy, ids_arr, cls_arr, conf_arr, strict=False):
+            # numpy scalar → 파이썬 int/float (Pydantic 직렬화 안전).
             obj_id_int = int(obj_id)
             cls_int = int(cls_id)
             conf_float = float(conf)
 
-            # 화이트리스트 게이트
+            # ── 화이트리스트 게이트 (오탐 차단) ──────────────────────────
+            # STRICT_CONF (예: 0.5) 이상이면 "확실히 진짜" — 영구 화이트리스트 등록.
+            # 한 번 등록된 ID 는 이후 저신뢰 검출도 통과 (가림 발생 시 끊김 방지).
             if conf_float >= STRICT_CONF:
                 state.confirmed_ids.add(obj_id_int)
             elif obj_id_int not in state.confirmed_ids:
-                # 화이트리스트 미등록 + 저신뢰 검출 → 무시 (오탐 차단)
+                # 화이트리스트 미등록 + 저신뢰 검출 → 무시 (오탐 차단).
                 continue
 
+            # xyxy → xywh 변환을 위해 풀어둠.
             x1, y1, x2, y2 = (float(v) for v in box)
 
-            # vx, vy = Kalman state[4], state[5] (px/frame)
+            # ── 진행방향(vx, vy) 추출 ───────────────────────────────────
+            # BoT-SORT 의 Kalman state 에서 직접 가져옴. None 가능 (첫 frame 등).
             direction: Direction | None = None
             strack = strack_by_id.get(obj_id_int)
             if strack is not None and strack.mean is not None:
-                vx = float(strack.mean[4])
-                vy = float(strack.mean[5])
+                vx = float(strack.mean[4])  # px/frame
+                vy = float(strack.mean[5])  # px/frame
+                # round(2) — frontend 표시/디버깅용 소수점 정리.
                 direction = Direction(vx=round(vx, 2), vy=round(vy, 2))
 
             tracks.append(
@@ -189,21 +207,31 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
                     bbox=BBox(x=x1, y=y1, width=x2 - x1, height=y2 - y1),
                     direction=direction,
                     confidence=conf_float,
-                    risk=None,
-                    predicted_path=[],
+                    risk=None,  # Track.risk 는 server.py 가 alerts 평가 후 집계해서 채움.
+                    predicted_path=[],  # forklift 만 server.py 가 채움.
+                    # "active" = 이번 frame YOLO 가 직접 검출 → frontend 가 실선 박스로 표시.
+                    state="active",
                 )
             )
             seen_ids.add(obj_id_int)
 
-    # [2] lost_stracks — 검출 누락된 트랙 (시나리오 B: Kalman 예측만)
-    # track_buffer (botsort.yaml=60) 동안 유지. 가림 발생 시 ID 끊김 방지.
+    # ════════════════════════════════════════════════════════════════════════
+    # [2] lost_stracks — *이 frame 검출 안 됨* 이지만 Kalman 으로 위치 예측 중. "predict" 상태.
+    # ════════════════════════════════════════════════════════════════════════
+    # track_buffer (botsort.yaml = 60 frame, 30fps 기준 ~2초) 동안 유지.
+    # 가림 (사람이 지나가는 동안 forklift 일시 미검출) 발생 시 ID 끊김 방지 목적.
     for lost in tracker.lost_stracks:
+        # mean 없으면 Kalman state 자체가 없음 — 표시할 수 없음.
+        # confirmed_ids 에 없으면 한 번도 신뢰 검출 안 된 트랙 — 표시 안 함 (오탐 가능성).
         if lost.mean is None or lost.track_id not in state.confirmed_ids:
             continue
+        # 이미 [1] 분기에서 처리한 id 면 중복 방지 — skip.
         if lost.track_id in seen_ids:
             continue
 
+        # Kalman state 그대로 사용 — BOTrack.mean[:4] = [cx, cy, w, h]
         cx_l, cy_l, w_l, h_l = (float(lost.mean[i]) for i in range(4))
+        # mean[4], mean[5] = vx, vy.
         vx_l = float(lost.mean[4])
         vy_l = float(lost.mean[5])
         cls_l = int(lost.cls)
@@ -212,6 +240,7 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
             Track(
                 track_id=int(lost.track_id),
                 class_name=CLASS_NAMES.get(cls_l, "unknown"),
+                # bbox 좌상단 좌표는 cx, cy 에서 너비/높이 절반씩 빼서 계산.
                 bbox=BBox(
                     x=cx_l - w_l / 2,
                     y=cy_l - h_l / 2,
@@ -219,9 +248,11 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
                     height=h_l,
                 ),
                 direction=Direction(vx=round(vx_l, 2), vy=round(vy_l, 2)),
-                confidence=0.0,  # Lost — 검출 신뢰도 없음. frontend 가 점선 처리.
+                confidence=0.0,  # Lost — YOLO 검출 신뢰도 없음 (Kalman 만으로 추정).
                 risk=None,
                 predicted_path=[],
+                # "predict" = 가림 등으로 검출 누락 + Kalman 외삽 중 → frontend 가 점선 박스로 표시.
+                state="predict",
             )
         )
 

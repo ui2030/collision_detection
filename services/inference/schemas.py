@@ -124,6 +124,10 @@ class CollisionAlert(BaseModel):
     """
 
     track_ids: tuple[int, int]
+    track_classes: tuple[str, str] | None = None
+    """두 객체 클래스명 (예: ("forklift", "person")) — alert 카드의 "지게차 ↔ 사람"
+    표시용. track_ids 와 같은 순서. asset_id (운영번호) 와 별개 — 단순 class_name
+    노출이라 자산관리 시스템 의존성 없음. backend/schemas.py 와 동기화."""
     risk: float = Field(..., ge=0.0, le=1.0)
     reason: str | None = None
     ttc_seconds: float | None = None
