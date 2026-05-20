@@ -7,18 +7,12 @@ import { TodayAlertCard } from '../features/stats/components/TodayAlertCard';
 import { AccidentCountCard } from '../features/incidents/components/AccidentCountCard';
 import { IncidentHistoryModal } from '../features/incidents/components/IncidentHistoryModal';
 import { useDummyIncidents } from '../features/incidents/hooks/useDummyIncidents';
+import { AllAlertsModal } from '../features/alerts/components/AllAlertsModal';
+import { RecentAlertList } from '../features/alerts/components/RecentAlertList';
 import { MdForklift, MdPerson, MdSpeed } from "react-icons/md";
 import { FaRegBell, FaShieldAlt, FaWalking } from "react-icons/fa";
-import { PiSirenDuotone, PiMegaphoneDuotone, PiWarningDuotone } from "react-icons/pi";
+import { PiSirenDuotone, PiMegaphoneDuotone } from "react-icons/pi";
 import './DashboardPage.css';
-
-type LogItem = {
-  type: '위험' | '경고' | '주의';
-  loc: string;
-  msg: string;
-  time: string;
-  className: string;
-};
 
 const chartData = [
   { time: '00:00', score: 34, count: 8 },
@@ -41,15 +35,10 @@ function DashboardPage() {
   const [isCameraManageOpen, setIsCameraManageOpen] = useState(false);
 
   const [isIncidentHistoryOpen, setIsIncidentHistoryOpen] = useState(false);
+  const [isAllAlertsOpen, setIsAllAlertsOpen] = useState(false);
   const incidentSummary = useDummyIncidents();
 
-  const logs: LogItem[] = [
-    { type: '위험', loc: 'CAM 01 1F 입구-북측', msg: '지게차-사람 근접 감지', time: '14:32:28', className: 'log-danger' },
-    { type: '경고', loc: 'CAM 02 1F 중앙 통로', msg: '지게차-지게차 근접 감지', time: '14:30:15', className: 'log-warning' },
-    { type: '주의', loc: 'CAM 05 2F 벽 통로', msg: '보행자 구역 진입 감지', time: '14:28:41', className: 'log-info' },
-    { type: '경고', loc: 'CAM 03 1F 출하장', msg: '지정 속도 초과 감지', time: '14:25:07', className: 'log-warning' },
-  ];
-
+  
   return (
     <div className="dashboard-container">
       <header className="dashboard-header">
@@ -207,20 +196,9 @@ function DashboardPage() {
           </div>
         </div>
 
-        <div className="panel-box recent-alert-panel">
-          <h4 className="section-title">최근 알림</h4>
-          <div className="log-list-scroll">
-            {logs.map((log) => (
-              <div key={`${log.loc}-${log.time}`} className="log-row">
-                <span className={`log-type-col ${log.className}`}><PiWarningDuotone size={14} color='#ffbb00'/> {log.type}</span>
-                <span className="log-loc-col">{log.loc}</span>
-                <span className="log-msg-col">{log.msg}</span>
-                <span className="log-time-col">{log.time}</span>
-              </div>
-            ))}
-          </div>
-          <button className="view-all-btn" type="button"><a href="#" className="hover-underline-ltr">전체 알림 보기 &gt;</a></button>
-        </div>
+        <RecentAlertList
+          onOpenAllAlerts={() => setIsAllAlertsOpen(true)}
+        />
 
         <div className="panel-box actions-panel">
           <h4 className="section-title">단계별 대응</h4>
@@ -254,6 +232,10 @@ function DashboardPage() {
         open={isIncidentHistoryOpen}
         incidents={incidentSummary.items}
         onClose={() => setIsIncidentHistoryOpen(false)}
+      />
+      <AllAlertsModal
+        open={isAllAlertsOpen}
+        onClose={() => setIsAllAlertsOpen(false)}
       />
     </div>
   );
