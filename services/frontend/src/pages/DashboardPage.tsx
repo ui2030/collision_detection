@@ -6,14 +6,6 @@ import { FaRegBell, FaBell, FaCog, FaShieldAlt, FaWalking } from "react-icons/fa
 import { PiSirenDuotone, PiMegaphoneDuotone, PiWarningDuotone } from "react-icons/pi";
 import './DashboardPage.css';
 
-type CameraItem = {
-  id: string;
-  desc: string;
-  status: string;
-  active?: boolean;
-  offline?: boolean;
-};
-
 type LogItem = {
   type: '위험' | '경고' | '주의';
   loc: string;
