@@ -1,7 +1,11 @@
-"""step04_extrapolation.py — 외삽 학습 (시각화 최소).
+"""step04_extrapolation.py — 외삽 학습.
 
 트래커가 추정한 (vx, vy) 를 시간으로 늘려서 1~2초 후 위치 예측.
-시각화는 최소 — 박스 + 작은 점 2개 (1초 노랑, 2초 빨강).
+
+시각화 (Step 1~2 + 외삽):
+- 박스 + ID 라벨 (ultralytics 자동)
+- Lost 점선 박스 (Step 2-2 의 draw_lost_tracks 재사용)
+- 외삽 점 2개 (1초 노랑, 2초 빨강)  ← 이번 단계 추가
 
 수식:
     1초 후 cx = 현재 cx + vx × fps
@@ -15,6 +19,7 @@
 from pathlib import Path
 
 import cv2
+from step02_track import draw_lost_tracks  # Step 2-2 의 Lost 점선 박스 재사용
 from ultralytics import YOLO
 
 # ─── 경로 ────────────────────────────────────────────────
@@ -32,8 +37,8 @@ MODEL_PATH = (
     / "weights"
     / "best.pt"
 )
-VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main2.mp4"
-OUTPUT_PATH = HERE / "step04_output.mp4"
+VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main3.mp4"
+OUTPUT_PATH = HERE / "step04_main3.mp4"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -116,6 +121,9 @@ def run_with_extrapolation(
                 verbose=False,
             )
             annotated = results[0].plot()
+
+            # Lost 트랙 점선 박스 (Step 2-2 재사용) — 검출 누락 frame 유지
+            draw_lost_tracks(annotated, model, model.names)
 
             # 외삽 점 추가 (1초 노랑, 2초 빨강)
             draw_extrapolation(annotated, model, fps)
