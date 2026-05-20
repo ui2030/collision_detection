@@ -42,8 +42,8 @@ MODEL_PATH = (
     / "weights"
     / "best.pt"
 )
-VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main3.mp4"
-OUTPUT_PATH = HERE / "step04_main3.mp4"
+VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main2.mp4"
+OUTPUT_PATH = HERE / "step04_main2.mp4"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -144,16 +144,21 @@ def _estimate_omega(track_id: int, theta_now: float) -> float:
 def _ctrv_predict(cx, cy, vx, vy, omega, t_frames):
     """CTRV 외삽 — t_frames frame 후 위치.
 
-    ω ≈ 0 이면 CV 와 같음 (직선). 회전 있으면 sin/cos 곡선.
+    ω 임계 조정:
+      - ω 가 작아도 (v/ω) 가 분모라 큰 곡선이 됨 → "동그라미" 효과
+      - vx, vy 의 Kalman 노이즈로 ω 가 0.005~0.02 rad/frame 자주 진동
+      - → 임계 0.02 (≈ 1초 34°) 미만은 노이즈로 보고 CV 직선 처리
     """
     v = math.hypot(vx, vy)
-    if v < 0.1:
+
+    # 속도 낮은 (느린·정지) 객체는 외삽 안 함 — 노이즈 영향 큼
+    if v < 1.0:
         return int(cx), int(cy)
 
     theta = math.atan2(vy, vx)
 
-    if abs(omega) < 1e-4:
-        # 회전 거의 없음 → CV 직선
+    # 작은 ω 는 노이즈로 간주 → CV 직선 (0.02 rad/frame ≈ 1초당 34°)
+    if abs(omega) < 0.02:
         return int(cx + vx * t_frames), int(cy + vy * t_frames)
 
     # CTRV 곡선 수식
@@ -186,7 +191,8 @@ def draw_extrapolation_ctrv(annotated, model, fps: int):
         vx = float(strack.mean[4])
         vy = float(strack.mean[5])
 
-        if abs(vx) < 0.1 and abs(vy) < 0.1:
+        # 속도 낮으면 외삽 안 함 (노이즈 영향 큼)
+        if math.hypot(vx, vy) < 1.0:
             continue
 
         theta_now = math.atan2(vy, vx)
