@@ -1,6 +1,5 @@
 // 지게차 충돌 방지 관제 대시보드의 정적 메인 레이아웃을 구성하는 페이지
 import { useState } from 'react';
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CameraListPanel } from '../features/cameras/components/CameraListPanel';
 import { CameraManageModal } from '../features/cameras/components/CameraManageModal';
 import { TodayAlertCard } from '../features/stats/components/TodayAlertCard';
@@ -9,26 +8,12 @@ import { IncidentHistoryModal } from '../features/incidents/components/IncidentH
 import { useDummyIncidents } from '../features/incidents/hooks/useDummyIncidents';
 import { AllAlertsModal } from '../features/alerts/components/AllAlertsModal';
 import { RecentAlertList } from '../features/alerts/components/RecentAlertList';
+import { RiskTrendChart } from '../features/stats/components/RiskTrendChart';
 import { MdForklift, MdPerson, MdSpeed } from "react-icons/md";
 import { FaRegBell, FaShieldAlt, FaWalking } from "react-icons/fa";
 import { PiSirenDuotone, PiMegaphoneDuotone } from "react-icons/pi";
 import './DashboardPage.css';
 
-const chartData = [
-  { time: '00:00', score: 34, count: 8 },
-  { time: '02:00', score: 50, count: 13 },
-  { time: '04:00', score: 63, count: 19 },
-  { time: '06:00', score: 56, count: 15 },
-  { time: '08:00', score: 61, count: 16 },
-  { time: '10:00', score: 68, count: 22 },
-  { time: '12:00', score: 78, count: 25 },
-  { time: '14:00', score: 65, count: 19 },
-  { time: '16:00', score: 57, count: 14 },
-  { time: '18:00', score: 47, count: 17 },
-  { time: '20:00', score: 42, count: 12 },
-  { time: '22:00', score: 54, count: 16 },
-  { time: '24:00', score: 61, count: 17 },
-];
 
 function DashboardPage() {
   const [selectedCameraId, setSelectedCameraId] = useState('cam-01');
@@ -38,7 +23,7 @@ function DashboardPage() {
   const [isAllAlertsOpen, setIsAllAlertsOpen] = useState(false);
   const incidentSummary = useDummyIncidents();
 
-  
+
   return (
     <div className="dashboard-container">
       <header className="dashboard-header">
@@ -175,26 +160,7 @@ function DashboardPage() {
       </section>
 
       <section className="dashboard-body-bottom">
-        <div className="panel-box trend-panel">
-          <div className="panel-heading-row">
-            <h4 className="section-title">시간대별 위험 추세</h4>
-            <div className="chart-legend">
-              <span className="legend-score">위험 점수</span>
-              <span className="legend-count">위험 감지 건수</span>
-            </div>
-          </div>
-          <div className="chart-container">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 12, right: 18, bottom: 4, left: -20 }}>
-                <XAxis dataKey="time" stroke="#7f94b4" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="#7f94b4" fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ backgroundColor: '#0b1a30', borderColor: '#334155', color: '#fff' }} />
-                <Line type="monotone" dataKey="score" stroke="#ef4444" strokeWidth={3} dot={{ r: 3 }} name="위험 점수" />
-                <Line type="monotone" dataKey="count" stroke="#eab308" strokeWidth={2.5} dot={{ r: 3 }} name="위험 감지 건수" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        <RiskTrendChart />
 
         <RecentAlertList
           onOpenAllAlerts={() => setIsAllAlertsOpen(true)}
