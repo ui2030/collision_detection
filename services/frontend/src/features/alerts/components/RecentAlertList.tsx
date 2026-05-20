@@ -46,11 +46,11 @@ export function RecentAlertList({ onOpenAllAlerts }: RecentAlertListProps) {
         {alertItems.length === 0 && (
           <div className="log-row">
             <span className="log-type-col log-info">
-              <PiWarningDuotone size={14} color="#ffbb00" /> 대기
+              --
             </span>
-            <span className="log-loc-col">-</span>
+            <span className="log-loc-col">--</span>
             <span className="log-msg-col">최근 알림이 없습니다.</span>
-            <span className="log-time-col">-</span>
+            <span className="log-time-col">--</span>
           </div>
         )}
       </div>
