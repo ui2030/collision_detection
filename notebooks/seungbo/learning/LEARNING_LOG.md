@@ -324,6 +324,39 @@ N = fps × 2  → 2초 후
 
 → Lost 트랙은 skip (Lost 상태에서 속도 부정확 — 시간 지날수록 어긋남)
 
-### 4-2. 통합본 인퍼런스 파일 (예정)
+### 4-2. 통합본 인퍼런스 파일 — `inference.py`
 
-프론트로 보낼 JSON 송출용 — 시각화 X, 필수 코드만. 별도 파일 `inference.py`.
+프론트 송출용 JSON 빌드. 시각화 X, 필수 함수만:
+
+| 함수 | 역할 |
+|---|---|
+| `init_model()` | 모델 1회 로드 (backend 시작 시) |
+| `init_state()` | stream 시작 시 frame 카운터 |
+| `process_frame(frame, model, state, fps)` | 매 frame → JSON dict 반환 |
+| `_extract_objects()` | tracked + lost 트랙 → 객체 dict 리스트 |
+
+**출력 JSON 구조**:
+```json
+{
+  "frame_idx": 123,
+  "timestamp_sec": 4.10,
+  "frame_size": { "w": 1022, "h": 502 },
+  "objects": [
+    {
+      "id": 1,
+      "class": "forklift",
+      "state": "tracked",
+      "bbox": [320, 180, 460, 360],
+      "velocity": { "vx": 3.0, "vy": 0.1 },
+      "predicted": {
+        "t1s": [410, 183],     // 1초 후 위치
+        "t2s": [500, 186]      // 2초 후 위치
+      }
+    }
+  ]
+}
+```
+
+**용도**:
+- backend (FastAPI/WebSocket) 안에서 매 frame 호출 → `websocket.send_json(data)`
+- 또는 데모: `python inference.py` → stdout ndjson
