@@ -5,6 +5,23 @@
 
 ---
 
+## 내 상황은 어디 있나 (라우팅)
+
+| 내가 하려는 일 | 어디 보면 됨 |
+|--------------|------------|
+| 처음 로컬에서 띄워보기 | 아래 **빠른 시작 → 개발 환경** |
+| EC2 배포 / 이미지만 풀해서 실행 | 아래 **빠른 시작 → 운영 환경** + [docs/ec2-deploy.md](docs/ec2-deploy.md) |
+| Python 코드 작성 (CV / backend) | 아래 **Setup** |
+| `.env` 에 어떤 변수가 있나 | **[.env.example](.env.example)** — env 는 여기 한 곳에서 관리 |
+| 포트 충돌 / 빌드 오류 / 기타 트러블 | [docs/first-run.md](docs/first-run.md) 트러블슈팅 |
+| 시스템 구조 / API 목록 | [docs/architecture.md](docs/architecture.md) |
+| 현재 Phase / 미결 / URL 표 | [docs/STATUS.md](docs/STATUS.md) |
+| 데이터 보존 정책 (90일 등) | [docs/data-governance.md](docs/data-governance.md) |
+
+> env 변수 추가/변경하려면 [`.env.example`](.env.example) 부터 손대세요. 다른 문서엔 "왜/언제 쓰는지" 만 적고, 어떤 값이 있는지는 `.env.example` 만 봐도 다 보이게.
+
+---
+
 ## 빠른 시작
 
 > 팀원은 여기부터 읽으세요. 로컬 실행 → 브라우저 확인까지 10분 안에 됩니다.

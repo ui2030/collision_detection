@@ -1,7 +1,13 @@
 # 첫 실행 가이드 (Docker)
 
-> Python 환경 없이 **Docker 한 줄로** 전체 스택을 띄우는 방법.
-> Python 셋업이 필요하면 [README.md](../README.md) 를 읽어라.
+> 로컬에서 Docker 로 처음 전체 스택을 띄울 때 보는 문서. 흔한 트러블슈팅 + Docker 실행에서 자주 만지는 env 도 여기 있음 (`USE_REAL_INFERENCE`, 충돌 임계값 `PROX_*_RATIO`).
+>
+> 다른 주제는 따로:
+> - 어떤 env 가 있는지 전체 보려면 — [`.env.example`](../.env.example) 한 곳에 다 적혀 있음
+> - EC2 배포 / 이미지로만 실행 — [docs/ec2-deploy.md](ec2-deploy.md)
+> - Python 가상환경 셋업 (CV / backend 코드 작성) — [README.md](../README.md) Setup 섹션
+> - 시스템 구조 / 데이터 흐름 / API — [docs/architecture.md](architecture.md)
+> - 현재 Phase / 미결 / URL 표 — [docs/STATUS.md](STATUS.md)
 
 ## 사전 준비
 
@@ -175,20 +181,20 @@ inference 로그에 `TrackerState 초기화 완료` 가 뜨면 실 모델 로드
 
 실 모드로 띄우면 forklift 가 포함된 트랙 쌍에 대해 `CollisionAlert` 가 발생합니다. 임계값은 *객체 평균 크기 대비 거리 비율* (`dist / avg_bbox_size`) 로 정규화 — 카메라 거리는 자동 보정되지만 **시야/각도가 다르면 둔감하거나 과민**할 수 있습니다.
 
-**baseline** (모든 카메라 공통, `risk.py` 기본값):
+기본값 (모든 카메라 공통, `risk.py` 의 fallback). [`.env.example`](../.env.example) 에도 같은 값 + 주석 들어 있음:
 
 | env | 값 | 의미 |
 |-----|---|------|
-| `PROX_DANGER_RATIO` | `1.0` | 객체 평균 크기 이내 거리 → risk 1.0 (거의 닿음) |
-| `PROX_WARNING_RATIO` | `3.0` | 객체 크기 3배 이내 거리 → risk 0~1 선형 보간 |
+| `PROX_DANGER_RATIO` | `1.0` | 객체 평균 크기만큼 가까우면 → risk 1.0 (거의 닿음) |
+| `PROX_WARNING_RATIO` | `3.0` | 객체 크기 3배 이내 → risk 0~1 선형 보간 |
 
-**카메라마다 튜닝하는 법**:
+카메라마다 튜닝하려면:
 
 ```bash
-# .env 에 추가 (예: 천장 카메라가 시야 넓어 같은 거리도 더 가깝게 잡힐 때)
+# 예: 천장 카메라가 시야 넓어 같은 거리도 더 가깝게 잡힐 때
 echo "PROX_DANGER_RATIO=0.8" >> .env
 echo "PROX_WARNING_RATIO=2.5" >> .env
 docker compose restart inference
 ```
 
-⚠ **이 임계값은 baseline 입니다** — 추후 카메라 캘리브레이션 (호모그래피 + 미터 단위) 도입 시 위 두 env 는 *제거되고* ISO 안전공학 표준 거리 (예: 0.5m 위험, 2m 주의) 로 재설계됩니다. 운영 데이터 보고 임계값 조정을 진행하되, 코드 베이스 자체가 미터 단위로 진화 예정임을 인지해주세요.
+⚠ 지금 값 (1.0 / 3.0) 은 baseline 이라 운영 데이터 보고 조정 OK. 다만 나중에 카메라 캘리브레이션 (호모그래피 + 미터 단위) 들어가면 위 두 env 는 *없어지고* 미터 임계 (예: 위험 0.5m, 주의 2m) 로 다시 짤 예정. 그래서 지금 임계값에 너무 정성 들이지 말고 *합리적인 baseline* 수준까지만.
