@@ -131,3 +131,65 @@ NMS 가 "이 박스들 같은 객체야?" 판단하려면 **얼마나 겹치는�
 → Tracked 박스 (실선, ultralytics 가 그림) + Lost 박스 (빨강 점선, 직접 그림) 같이 표시.
 
 **기대 효과**: 검출 누락 frame 에서도 박스 사라지지 않고 점선으로 유지 → 이슈 3 보완.
+
+### 2-3. 트래커 처리 흐름 (이해 정리)
+
+**객체별 데이터** — 영상의 각 객체가 자기 `strack` 1개 보유:
+
+```
+strack:
+  ├ track_id, cls, score, state, frame_id, …  (메타)
+  ├ mean = [cx, cy, w, h, vx, vy, vw, vh]    (Kalman state 8개)
+  └ covariance = (8×8 행렬)                    (불확실성)
+```
+
+**매 frame 처리 흐름**:
+
+```
+frame N 도착
+   │
+   ▼
+[1] PREDICT — 모든 strack 의 위치 진행
+    cx += vx,  cy += vy        (위치만, 다른 값은 그대로)
+   │
+   ▼
+[2] DETECT — YOLO 검출 (conf 임계 통과한 박스)
+   │
+   ▼
+[3] MATCH — Hungarian 알고리즘으로 트랙 ↔ 검출 짝짓기
+   │
+   ├─ 매칭 성공 → UPDATE
+   │    mean 8개 모두 가중평균 갱신
+   │    (위치·크기·속도·변화율 다 보정)
+   │    state = Tracked, score = 새 conf
+   │
+   ├─ 트랙 매칭 실패 → Lost 유지
+   │    state = Lost
+   │    위치는 다음 frame predict 로 계속 진행
+   │    속도·크기·변화율은 마지막 값에서 고정 (update 없으니까)
+   │
+   └─ 검출 매칭 실패 → 새 strack 생성 (새 ID 부여)
+   │
+   ▼
+[4] DRAW
+   Tracked → 실선 박스 (ultralytics 자동)
+   Lost    → 점선 박스 (우리 draw_lost_tracks)
+```
+
+**핵심 함수 두 가지**:
+
+| 함수 | 호출 시점 | 갱신 값 |
+|---|---|---|
+| `predict()` | 모든 strack, 매 frame | **위치만** (cx, cy) |
+| `update(검출)` | 매칭 성공 strack, 매 frame | **8개 모두** (위치·크기·속도·변화율) |
+
+**Lost 상태에서 mean 변화**:
+
+| 값 | 동작 |
+|---|---|
+| 위치 (cx, cy) | 매 frame predict 로 계속 진행 |
+| 크기 (w, h) | 고정 |
+| 속도 (vx, vy) | 고정 (검출 없으니 추정 불가) |
+| 변화율 (vw, vh) | 고정 |
+
+→ Lost 가 너무 오래 가면 (`track_buffer` 초과, 기본 30 frame) 트랙 완전 삭제.
