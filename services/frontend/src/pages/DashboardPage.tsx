@@ -1,8 +1,10 @@
 // 지게차 충돌 방지 관제 대시보드의 정적 메인 레이아웃을 구성하는 페이지
 import { useState } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CameraListPanel } from '../features/cameras/components/CameraListPanel';
+import { CameraManageModal } from '../features/cameras/components/CameraManageModal';
 import { MdForklift, MdPerson, MdSpeed } from "react-icons/md";
-import { FaRegBell, FaBell, FaCog, FaShieldAlt, FaWalking } from "react-icons/fa";
+import { FaRegBell, FaBell, FaShieldAlt, FaWalking } from "react-icons/fa";
 import { PiSirenDuotone, PiMegaphoneDuotone, PiWarningDuotone } from "react-icons/pi";
 import './DashboardPage.css';
 
@@ -31,15 +33,8 @@ const chartData = [
 ];
 
 function DashboardPage() {
-  const [selectedCam, setSelectedCam] = useState<string>('CAM 01');
-
-  const cameraList: CameraItem[] = [
-    { id: 'CAM 01', desc: '1층 자재 창고 입구', status: '실시간' },
-    { id: 'CAM 02', desc: '1층 자재 구역', status: '실시간' },
-    { id: 'CAM 03', desc: '2층 포장 구역', status: '실시간' },
-    { id: 'CAM 04', desc: '2층 출하 구역', status: '오프라인', offline: true },
-    { id: 'CAM 05', desc: '외부 하역장', status: '실시간' },
-  ];
+  const [selectedCameraId, setSelectedCameraId] = useState('cam-01');
+  const [isCameraManageOpen, setIsCameraManageOpen] = useState(false);
 
   const logs: LogItem[] = [
     { type: '위험', loc: 'CAM 01 1F 입구-북측', msg: '지게차-사람 근접 감지', time: '14:32:28', className: 'log-danger' },
@@ -67,31 +62,11 @@ function DashboardPage() {
       </header>
 
       <section className="dashboard-body-top">
-        <aside className="sidebar-cameras">
-          <div className="camera-list-wrapper">
-            <div className="sidebar-title-area">
-              <h3>카메라 목록</h3>
-              <span className="total-badge">전체 12</span>
-            </div>
-            <div className="camera-items-stack">
-              {cameraList.map((cam) => (
-                <button
-                  key={cam.id}
-                  type="button"
-                  onClick={() => !cam.offline && setSelectedCam(cam.id)}
-                  className={`camera-card ${cam.id === selectedCam ? 'active' : ''} ${cam.offline ? 'offline' : ''}`}
-                >
-                  <div className="camera-card-header">
-                    <span className="cam-id"><span className="cam-dot" />{cam.id}</span>
-                    <span className="cam-status"><span>●</span> {cam.status}</span>
-                  </div>
-                  <p className="camera-desc">{cam.desc}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-          <button className="manage-btn" type="button"><FaCog size={15}/> 카메라 관리</button>
-        </aside>
+        <CameraListPanel
+          selectedCameraId={selectedCameraId}
+          onSelectCamera={setSelectedCameraId}
+          onOpenManage={() => setIsCameraManageOpen(true)}
+        />
 
         <main className="main-video-stream">
           <div className="video-header">
@@ -282,6 +257,10 @@ function DashboardPage() {
           </div>
         </div>
       </section>
+      <CameraManageModal
+        open={isCameraManageOpen}
+        onClose={() => setIsCameraManageOpen(false)}
+      />
     </div>
   );
 }
