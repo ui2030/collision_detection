@@ -176,7 +176,10 @@
   color: #cbd5e1;
 }
 
-.camera-card.active {
+
+
+.camera-card.active,
+.camera-card:hover {
   background: linear-gradient(135deg, rgba(19, 72, 145, 0.86), rgba(9, 42, 82, 0.92));
   border-color: #2f8fff;
   box-shadow: inset 0 0 0 1px rgba(75, 151, 255, 0.22);
@@ -211,7 +214,8 @@
   background: #c8d5e8;
 }
 
-.camera-card.active .cam-dot {
+.camera-card.active .cam-dot,
+.camera-card:hover .cam-dot {
   background: #3b82f6;
 }
 
@@ -245,6 +249,12 @@
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.manage-btn:hover {
+  background: rgba(18, 45, 78, 0.96);
+  border-color: #3e6fac;
+  box-shadow: inset 0 0 0 1px rgba(62, 111, 172, 0.72);
 }
 
 .main-video-stream {
@@ -438,7 +448,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 12px;
+  gap: 4px;
 }
 
 .metric-icon {
@@ -761,9 +771,32 @@
   border: none;
   border-top: 1px solid rgba(30, 41, 59, 0.8);
   background: transparent;
-  color: #cbd5e1;
   padding-top: 6px;
   font-size: 13px;
+}
+
+.hover-underline-ltr {
+  position: relative;
+  text-decoration: none;
+  color: #cbd5e1;
+  padding-bottom: 2px; /* 밑줄과 글자 사이의 간격 */
+}
+
+.hover-underline-ltr::after {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 2px; /* 밑줄의 두께 */
+  bottom: 0;
+  left: 0;
+  background-color: #cbd5e1; /* 밑줄의 색상 */
+  transform: scaleX(0); /* 처음에는 보이지 않게 크기를 0으로 설정 */
+  transform-origin: bottom left; /* 애니메이션 시작점을 왼쪽 아래로 설정 */
+  transition: transform 0.3s ease-out; /* 애니메이션 속도와 부드러움 설정 */
+}
+
+.hover-underline-ltr:hover::after {
+  transform: scaleX(1); /* 호버 시 원래 너비로 확대 */
 }
 
 .step-action-grid {

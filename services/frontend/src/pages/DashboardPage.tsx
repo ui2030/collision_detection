@@ -153,7 +153,7 @@ function DashboardPage() {
             <div className="metric-body">
               <p className="metric-label">실 사고 건수</p>
               <p className="metric-value value-red">5 <span className="unit">건</span></p>
-              <button className="history-link" type="button">오늘 발생한 사고 이력 &gt;</button>
+              <button className="history-link" type="button"><a href="#" className="hover-underline-ltr">오늘 발생한 사고 이력 &gt;</a></button>
             </div>
           </div>
           
@@ -264,7 +264,7 @@ function DashboardPage() {
               </div>
             ))}
           </div>
-          <button className="view-all-btn" type="button">전체 알림 보기 &gt;</button>
+          <button className="view-all-btn" type="button"><a href="#" className="hover-underline-ltr">전체 알림 보기 &gt;</a></button>
         </div>
 
         <div className="panel-box actions-panel">
