@@ -218,7 +218,6 @@ function DashboardPage() {
                 <div className="object-info-left">
                   <span className="object-icon"><MdForklift color='orange' className='responsive-forklift-icon'/></span>
                   <div>
-                    <p className="object-label">최고 위험 객체</p>
                     <p className="object-name">지게차</p>
                     <p className="object-time">1층 입구-북측 | 14:32:40</p>
                   </div>
