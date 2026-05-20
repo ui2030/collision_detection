@@ -101,6 +101,7 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from nonlinear import Predictor, make_predictor
 from pydantic import BaseModel
+from risk import evaluate_pair
 from schemas import (
     BBox,
     CollisionAlert,
@@ -426,12 +427,19 @@ def _build_real_detection_frame(
     2) person 까지 외삽하면 화면이 점선으로 가득 차서 가독성 ↓
     3) 추후 person 의 예측이 필요하면 (예: 보행자도 alarm) 이 조건 풀면 됨
 
+    충돌 위험 (CollisionAlert)
+    ────────────────────────────────────────────────────────────────────────
+    forklift 가 한 쪽 이상 포함된 트랙 쌍만 risk.evaluate_pair() 로 평가.
+    이유: 미션 게이트 (docs/proposals/10) — forklift 가 위험 주체. person↔person
+    쌍은 미션상 의미 없음 (작업장 보행자 끼리의 단순 근접은 알림 가치 ↓).
+
     미구현 (다음 PR 에서 추가)
     ────────────────────────────────────────────────────────────────────────
-    - TTC 기반 risk 계산 (현재 모든 Track.risk = None)
-    - CollisionAlert 생성 (현재 alerts = [])
+    - Track.risk (현재 None) — 트랙 단위 위험 점수. alert 와 별개로 트랙에
+      "이 트랙이 위험 상태" 색상 매핑하려면 필요.
+    - prediction_confidence — IMM covariance trace 로 채우기 (PR 4).
     - dummy 경로의 Hysteresis / episode 로직과 정합 — 실추론 alerts 도 같은
-      메커니즘으로 episode 시작/종료 판단해야 함
+      메커니즘으로 episode 시작/종료 판단해야 함.
     """
     # 1) YOLO + BoT-SORT 한 프레임 처리 — 무거운 작업이지만 GIL 안에서 sync.
     #    rtsp_loop 의 다른 asyncio task (mjpeg_generator 등) 를 잠시 막을 수 있음.
@@ -458,14 +466,25 @@ def _build_real_detection_frame(
                 fps=MOCK_VIDEO_FPS,
             )
 
-    # 3) DetectionFrame 패키징 — backend 가 받는 WebSocket 메시지 모양
+    # 3) 충돌 위험 평가 — forklift 가 한 쪽 이상 포함된 쌍만 검사 (위 docstring 참고).
+    #    O(N²) 이지만 작업장 환경에서 N (트랙 수) 는 보통 < 10 이라 무시 가능.
+    alerts: list[CollisionAlert] = []
+    for i, t1 in enumerate(tracks):
+        for t2 in tracks[i + 1 :]:
+            if t1.class_name != "forklift" and t2.class_name != "forklift":
+                continue
+            alert = evaluate_pair(t1, t2, fps=MOCK_VIDEO_FPS)
+            if alert is not None:
+                alerts.append(alert)
+
+    # 4) DetectionFrame 패키징 — backend 가 받는 WebSocket 메시지 모양
     return DetectionFrame(
         cam_id=cam_id,
         frame_id=frame_id,
         timestamp=int(time.time() * 1000),  # epoch milliseconds (스키마 약속)
         frame_size=FrameSize(w=frame_w, h=frame_h),
         tracks=tracks,
-        alerts=[],  # 다음 PR — TTC + risk + CollisionAlert 묶음으로 같이 추가
+        alerts=alerts,
     )
 
 
