@@ -11,6 +11,7 @@
 |--------------|------------|
 | 처음 로컬에서 띄워보기 | 아래 **빠른 시작 → 개발 환경** |
 | EC2 배포 / 이미지만 풀해서 실행 | 아래 **빠른 시작 → 운영 환경** + [docs/ec2-deploy.md](docs/ec2-deploy.md) |
+| **NVIDIA GPU 활용** (Linux 또는 Windows+WSL2, EC2 G/P 인스턴스) | 아래 **빠른 시작 → GPU 활용** + [docs/first-run.md §GPU](docs/first-run.md) |
 | Python 코드 작성 (CV / backend) | 아래 **Setup** |
 | `.env` 에 어떤 변수가 있나 | **[.env.example](.env.example)** — env 는 여기 한 곳에서 관리 |
 | 포트 충돌 / 빌드 오류 / 기타 트러블 | [docs/first-run.md](docs/first-run.md) 트러블슈팅 |
@@ -115,6 +116,40 @@ docker compose -f docker-compose.prod.yml up -d
 ```
 
 EC2 설정 (Docker 설치, 보안그룹, Docker Hub push) → [docs/ec2-deploy.md](docs/ec2-deploy.md)
+
+---
+
+### GPU 활용 (NVIDIA 데스크탑에서 테스트할 때)
+
+기본 `docker compose up` 은 **CPU 만 사용** — GPU 가 있어도 컨테이너가 못 씁니다. NVIDIA GPU 활용하려면 override 파일 한 줄 추가:
+
+```bash
+docker compose \
+    -f docker-compose.yml -f docker-compose.gpu.yml \
+    up --build
+```
+
+**사전 조건** (한 번만 호스트 셋업):
+
+- NVIDIA GPU + 호환 드라이버 (`nvidia-smi` 출력 보여야)
+- [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) 설치
+- **OS 지원**:
+  - ✅ Linux 네이티브 Docker
+  - ✅ **Windows + WSL2 + Docker Desktop** (NVIDIA 공식 지원 — WSL2 터미널에서 docker 명령 실행)
+  - ✅ EC2 G/P 인스턴스 (g4dn / p3 등 — Linux 와 동일 절차)
+  - ❌ macOS (Docker GPU passthrough 불가)
+  - ❌ Windows 네이티브 Docker (Hyper-V 백엔드) — WSL2 백엔드 사용 필요
+
+**검증**:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml \
+    run --rm inference \
+    python -c "import torch; print('cuda:', torch.cuda.is_available())"
+# → cuda: True 면 정상
+```
+
+자세한 트러블슈팅 (passthrough 안 됨, CUDA OOM 등) → [docs/first-run.md §GPU](docs/first-run.md#gpu-활용-nvidia-container-toolkit-필요)
 
 ---
 

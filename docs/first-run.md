@@ -177,6 +177,85 @@ inference 로그에 `TrackerState 초기화 완료` 가 뜨면 실 모델 로드
 
 ---
 
+### GPU 활용 (NVIDIA Container Toolkit 필요)
+
+기본 `docker compose up` 은 컨테이너가 CPU 만 씁니다. GPU 활용은 옵트인 — override 파일을 추가로 얹어서 실행:
+
+```bash
+docker compose \
+    -f docker-compose.yml -f docker-compose.gpu.yml \
+    up --build
+```
+
+이렇게 하면 inference 컨테이너가 [`services/inference/Dockerfile.gpu`](../services/inference/Dockerfile.gpu) (CUDA 12.1 + torch cu121) 로 빌드되고 NVIDIA GPU 가 컨테이너에 노출됩니다.
+
+**호스트 사전 조건** (한 번만):
+
+| 항목 | 확인 |
+|------|-----|
+| NVIDIA GPU + 드라이버 | `nvidia-smi` 출력 보여야 (Windows 면 *WSL2 안에서* 도 동일하게 보여야) |
+| NVIDIA Container Toolkit | [공식 설치 가이드](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html). `docker info \| grep -i runtime` 에 `nvidia` 가 보여야 |
+| OS | Linux 네이티브 / **Windows+WSL2** / EC2 G·P 인스턴스. macOS / Windows 네이티브 Hyper-V 는 불가 |
+| 디스크 | CUDA 베이스 + torch CUDA 휠 ~3 GB 추가 |
+
+#### Windows 데스크탑에서 (WSL2 절차)
+
+Windows 호스트에 NVIDIA GPU 가 있어도 *반드시 WSL2 백엔드* 를 거쳐야 docker GPU passthrough 동작합니다.
+
+1. **Windows 호스트**: 최신 [NVIDIA 드라이버](https://www.nvidia.com/Download/index.aspx) 설치 (CUDA 11+ 지원 버전 자동 포함)
+2. **WSL2 활성화** (PowerShell 관리자):
+   ```powershell
+   wsl --install -d Ubuntu-22.04
+   ```
+3. **Docker Desktop** 설치 → Settings → General → "Use WSL 2 based engine" 켜기. Settings → Resources → WSL Integration 에서 Ubuntu 통합 켜기.
+4. **WSL2 Ubuntu 터미널** 에서 `nvidia-smi` 실행 → Windows 호스트의 GPU 가 그대로 보여야 함 (Docker Desktop 이 자동으로 NVIDIA 라이브러리를 WSL2 안에 노출).
+5. **WSL2 Ubuntu 터미널** 에서 NVIDIA Container Toolkit 설치:
+   ```bash
+   curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+   curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | \
+     sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | \
+     sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
+   sudo apt update && sudo apt install -y nvidia-container-toolkit
+   sudo nvidia-ctk runtime configure --runtime=docker
+   ```
+6. **WSL2 Ubuntu 터미널** 에서 repo clone + 빌드 (절대 Windows PowerShell 의 docker 가 아니라 *WSL2 터미널 안* 의 docker 명령 사용):
+   ```bash
+   git clone https://github.com/leon4study/collision_detection
+   cd collision_detection
+   git checkout feat/docker-gpu-support
+   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+   ```
+
+> ⚠ **반드시 WSL2 터미널 안에서 docker 실행**. Windows PowerShell 의 docker 는 같은 Docker Desktop 데몬을 쓰지만 GPU 노출 경로가 WSL2 통합을 거치지 않아 못 봅니다.
+
+#### EC2 G·P 인스턴스에서
+
+g4dn.xlarge ($0.526/hr 수준, 가장 싼 NVIDIA T4) 이상. 셋업은 Linux 와 동일 — Deep Learning AMI 사용하면 드라이버 + Container Toolkit 이 기본 설치되어 있어 6번 명령부터 바로 실행 가능.
+
+**검증**:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml \
+    run --rm inference \
+    python -c "import torch; print('cuda:', torch.cuda.is_available()); \
+               print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else '—')"
+```
+
+`cuda: True` + GPU 이름 (예: `NVIDIA GeForce RTX 4090`) 나오면 정상.
+
+**트러블슈팅**:
+
+| 증상 | 원인 / 해결 |
+|------|-----------|
+| `cuda: False` | passthrough 안 됨 — `docker info \| grep nvidia` 확인, Container Toolkit 재설치 + `sudo systemctl restart docker` |
+| `could not select device driver "nvidia"` | Container Toolkit 미설치 |
+| `CUDA out of memory` | GPU 메모리 부족 — 더 작은 YOLO 모델 (`yolov8n.pt`) 사용 또는 batch size ↓ |
+| 빌드 매우 오래 걸림 | CUDA 베이스 + torch cu121 합쳐 처음 빌드 ~3 GB 다운로드 (정상) |
+
+**기본 (CPU) 으로 돌아가려면** 그냥 `-f docker-compose.gpu.yml` 빼고 실행. 두 모드가 *완전히 별개* 라 충돌 없음.
+
+---
+
 ### 충돌 위험 임계값 튜닝 (`PROX_DANGER_RATIO` / `PROX_WARNING_RATIO`)
 
 실 모드로 띄우면 forklift 가 포함된 트랙 쌍에 대해 `CollisionAlert` 가 발생합니다. 임계값은 *객체 평균 크기 대비 거리 비율* (`dist / avg_bbox_size`) 로 정규화 — 카메라 거리는 자동 보정되지만 **시야/각도가 다르면 둔감하거나 과민**할 수 있습니다.

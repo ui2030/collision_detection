@@ -1,0 +1,94 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# File: services/inference/Dockerfile.gpu
+#
+# 무엇인가
+# ─────────────────────────────────────────────────────────────────────────────
+# inference 컨테이너의 **GPU 빌드 변형**. CUDA 12.1 + cuDNN 8 베이스 위에
+# Python 3.11 + torch CUDA 휠 + 나머지 [inference] deps 를 올려 GPU 추론을
+# 가능하게 한다. 기본 Dockerfile (CPU) 과 *베이스 + torch 설치 순서* 만 다르고
+# 나머지 deps 설치 흐름은 동일.
+#
+# 어떻게 쓰나
+# ─────────────────────────────────────────────────────────────────────────────
+#   docker compose \
+#       -f docker-compose.yml -f docker-compose.gpu.yml \
+#       up --build
+#
+# 사전 조건
+# ─────────────────────────────────────────────────────────────────────────────
+#   - NVIDIA GPU + 호환 드라이버 (nvidia-smi 호스트에서 동작 확인)
+#   - NVIDIA Container Toolkit 호스트 설치 (`nvidia-ctk runtime configure --runtime=docker`)
+#   - 디스크 ~3 GB 여유 (CUDA 베이스 + torch CUDA 휠 합쳐서 큼)
+#
+# 검증
+# ─────────────────────────────────────────────────────────────────────────────
+# 컨테이너 안에서:
+#   python -c "import torch; print('cuda:', torch.cuda.is_available())"
+# True 가 나와야 GPU 활용 중. False 면 passthrough 또는 드라이버 문제.
+#
+# 왜 별도 파일인가 (CPU Dockerfile 안 건드림)
+# ─────────────────────────────────────────────────────────────────────────────
+# CUDA 베이스는 이미지가 크고 (~2-3 GB) GPU 없는 환경에서 빌드/실행해도 무의미.
+# 기본은 CPU (slim) 유지, GPU 쓸 사람만 옵트인.
+# 관련: README §라우팅 표 / docs/first-run.md §GPU 활용
+# ─────────────────────────────────────────────────────────────────────────────
+
+# CUDA 12.1 runtime + cuDNN 8. torch cu121 휠과 매칭.
+FROM nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    DEBIAN_FRONTEND=noninteractive
+
+# ── Step 0: Python 3.11 설치 ────────────────────────────────────────────────
+# Ubuntu 22.04 기본 python 은 3.10 — 프로젝트 requires-python>=3.11 이라 deadsnakes
+# PPA 에서 3.11 설치. libgl1 / libglib2.0-0 은 opencv-python-headless 의 native
+# 의존성.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        software-properties-common \
+        ca-certificates && \
+    add-apt-repository ppa:deadsnakes/ppa && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        python3.11 \
+        python3.11-venv \
+        python3.11-dev \
+        python3-pip \
+        libglib2.0-0 \
+        libgl1 && \
+    ln -sf /usr/bin/python3.11 /usr/local/bin/python && \
+    ln -sf /usr/bin/python3.11 /usr/local/bin/python3 && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# ── Step 1: torch CUDA 휠 *먼저* 설치 ────────────────────────────────────────
+# pyproject.toml 의 [inference] 그룹에 `torch>=2.2` 가 명시되어 있는데, PyPI 기본
+# 인덱스는 CPU 휠만 줌. cu121 인덱스에서 먼저 GPU 휠을 설치해두면 다음 Step 의
+# `pip install -e ".[inference]"` 가 torch>=2.2 를 이미 만족된 것으로 보고
+# 건너뛴다 (= CPU 휠로 덮어쓰지 않음).
+RUN python -m pip install --upgrade pip && \
+    python -m pip install \
+        torch torchvision \
+        --index-url https://download.pytorch.org/whl/cu121
+
+# ── Step 2: 나머지 [inference] deps ─────────────────────────────────────────
+# 기본 Dockerfile 과 동일한 흐름. opencv-python-headless 강제 교체 이유는
+# 기본 Dockerfile 의 ⚠ 블록 + docs/adr/0002 참고.
+COPY pyproject.toml README.md ./
+COPY src/ ./src/
+
+RUN pip install -e ".[inference]" && \
+    pip uninstall -y opencv-python || true && \
+    pip install --force-reinstall "opencv-python-headless>=4.9"
+
+# ── Step 3: 서비스 코드 ──────────────────────────────────────────────────────
+COPY services/inference/ ./svc/
+
+EXPOSE 8000
+
+WORKDIR /app/svc
+
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]

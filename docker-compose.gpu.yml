@@ -1,0 +1,55 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# docker-compose.gpu.yml — GPU passthrough override (옵트인)
+# ─────────────────────────────────────────────────────────────────────────────
+# 기본 docker-compose.yml 위에 *추가* 로 얹어서 inference 컨테이너가 호스트
+# NVIDIA GPU 를 쓰게 만든다. 두 가지 변화:
+#   1. inference 빌드 Dockerfile → Dockerfile.gpu (CUDA 베이스 + torch cu121)
+#   2. NVIDIA Container Toolkit 의 GPU device passthrough 선언
+#
+# 사용법
+# ─────────────────────────────────────────────────────────────────────────────
+#   docker compose \
+#       -f docker-compose.yml -f docker-compose.gpu.yml \
+#       up --build
+#
+# 사전 조건 (한 번만)
+# ─────────────────────────────────────────────────────────────────────────────
+#   - NVIDIA GPU + 호환 드라이버. 호스트에서 `nvidia-smi` 가 출력 보여야 함.
+#   - NVIDIA Container Toolkit 설치 + Docker 런타임 설정:
+#       https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html
+#       (Linux 만 지원. macOS / Windows 는 GPU passthrough 불가)
+#
+# 검증
+# ─────────────────────────────────────────────────────────────────────────────
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml \
+#       run --rm inference \
+#       python -c "import torch; print('cuda:', torch.cuda.is_available()); \
+#                  print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else '—')"
+#
+# 동작 안 할 때 (트러블)
+# ─────────────────────────────────────────────────────────────────────────────
+#   - `docker info | grep -i runtime` 에 `nvidia` 가 나와야 함. 없으면 Container
+#     Toolkit 미설치 또는 Docker 데몬 재시작 안 됨.
+#   - GPU 메모리 부족 시 `CUDA out of memory` — YOLO 모델 크기 낮추거나 batch size 조정.
+#
+# 기본 (CPU) 와의 관계
+# ─────────────────────────────────────────────────────────────────────────────
+# 이 파일은 *override* 만 — 기본 docker-compose.yml 은 항상 CPU. GPU 검증 안 된
+# 환경에서는 이 파일을 *명시적으로 추가하지 않으면* 기본대로 CPU 로 동작.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  inference:
+    build:
+      # 기본 docker-compose.yml 이 정의한 context (.) 는 자동 상속.
+      # dockerfile 만 GPU 변형으로 교체.
+      dockerfile: services/inference/Dockerfile.gpu
+    # NVIDIA Container Toolkit 의 GPU passthrough.
+    # `count: all` 은 호스트의 모든 GPU 노출. 특정 GPU 만 쓰려면 `device_ids: ['0']` 등.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
