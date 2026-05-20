@@ -131,6 +131,27 @@ export interface Track {
 //   둘은 별개 — 위험은 명백하지만 예측은 불확실할 수 있음 (그 반대도 가능).
 export interface CollisionAlert {
   track_ids: [number, number]      // 두 객체의 track_id (튜플 — 항상 2개)
+
+  // 두 객체의 클래스명 두 개를 묶어둔 것 (예: ['forklift', 'person']).
+  // track_ids 와 같은 순서로 들어옵니다 — track_ids[0]=10 이면 track_classes[0] 은
+  // 10번 트랙의 class_name (forklift / person 같은 단순 종류).
+  //
+  // 왜 따로 두나? Track.class_name 에도 이미 있는 정보인데?
+  //   Track.class_name 은 *그 프레임에 화면에 있는* 트랙의 종류 — 트랙이 화면에서
+  //   사라지면 함께 사라짐. CollisionAlert.track_classes 는 *이 알림이 발생한
+  //   그 순간* 의 종류를 알림 안에 같이 박아두는 것. 알림이 DB 에 저장되거나
+  //   과거 이력으로 조회될 때 (= 트랙이 이미 사라진 후에도) "지게차랑 사람의
+  //   충돌이었구나" 가 알림 자체만 봐도 보임.
+  //
+  // 어디에 쓰나?
+  //   - 알림 카드의 "지게차 ↔ 사람" 표시
+  //   - 지난 알림 목록 (RecentAlertsList) — 그 시점 트랙 정보 없이 카드 단독 표시
+  //   - 통계 (forklift↔person vs forklift↔forklift 비율 등)
+  //
+  // 동기화: backend(services/backend/schemas.py) + inference(services/inference/schemas.py)
+  // 의 같은 필드와 항상 같은 모양 유지. 한 곳 바꾸면 세 곳 다 바꾸기.
+  track_classes?: [string, string]
+
   risk: number                      // 0.0 ~ 1.0
   reason?: string                   // 'fast_approach' | 'collision_path' | 'proximity' 등
   // Time-to-Collision (초). 현재 속도/방향 유지 시 충돌까지 남은 시간.
