@@ -253,6 +253,28 @@
   animation: badge-pulse 1s infinite;
 }
 
+/* 예측 경로 토글 — bar 의 가장 오른쪽. alert-badge 가 있으면 그 옆에 붙음. */
+.video-panel__toggle {
+  font-size: 0.72rem;
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  cursor: pointer;
+  user-select: none;
+}
+
+.video-panel__toggle input {
+  margin: 0;
+  cursor: pointer;
+}
+
+/* alert-badge 와 toggle 둘 다 있을 때 둘 다 오른쪽 정렬 — alert 가 먼저, 그 옆에 toggle. */
+.video-panel__alert-badge + .video-panel__toggle {
+  margin-left: 8px;
+}
+
 @keyframes badge-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.6; }

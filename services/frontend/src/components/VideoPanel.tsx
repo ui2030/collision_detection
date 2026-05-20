@@ -1,4 +1,6 @@
-import type { DetectionFrame } from '../types/detection'
+import { useState } from 'react'
+import type { DetectionFrame, Track } from '../types/detection'
+import { PredictedPathOverlay } from './PredictedPathOverlay'
 
 interface Props {
   latestFrame: DetectionFrame | null
@@ -19,6 +21,12 @@ function trackColor(cls: string): string {
   return CLASS_COLORS[cls] ?? '#a3e635'
 }
 
+// PredictedPathOverlay 에 전달할 색상 함수 — bbox 색과 곡선 색을 일치시켜
+// "어느 트랙의 미래인지" 한눈에 인식 가능.
+function trackColorForOverlay(track: Track): string {
+  return trackColor(track.class_name)
+}
+
 export function VideoPanel({
   latestFrame,
   connected,
@@ -26,6 +34,11 @@ export function VideoPanel({
   selectedCam,
   streamUrl,
 }: Props) {
+  // 예측 경로 곡선 표시 토글 — 기본 off.
+  // 운영자가 IMM 곡선 vs Linear 직선 차이를 시각 검증할 때만 켜는 옵션.
+  // 기본 off 인 이유: 평시 시각 노이즈 회피 + 검출 박스에 집중.
+  const [showPredictedPath, setShowPredictedPath] = useState(false)
+
   return (
     <div className="video-panel">
       <div className="video-panel__bar">
@@ -36,6 +49,15 @@ export function VideoPanel({
         {hasAlert && (
           <span className="video-panel__alert-badge">⚠ 충돌 위험 감지</span>
         )}
+        {/* 예측 경로 토글 — 곡선 overlay on/off. label > input 패턴 = 라벨 클릭으로도 토글. */}
+        <label className="video-panel__toggle">
+          <input
+            type="checkbox"
+            checked={showPredictedPath}
+            onChange={(e) => setShowPredictedPath(e.target.checked)}
+          />
+          예측 경로
+        </label>
       </div>
 
       <div className="video-panel__content">
@@ -100,6 +122,14 @@ export function VideoPanel({
                   ⚠
                 </text>
               ) : null,
+            )}
+
+            {/* 예측 경로 곡선 — 토글 켜졌을 때만 렌더. bbox/화살표 위에 점선으로 겹쳐 그림. */}
+            {showPredictedPath && (
+              <PredictedPathOverlay
+                tracks={latestFrame.tracks}
+                getColor={trackColorForOverlay}
+              />
             )}
           </svg>
         )}
