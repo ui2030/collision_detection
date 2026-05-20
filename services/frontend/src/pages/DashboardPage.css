@@ -1071,3 +1071,23 @@
 .modal-empty-text {
   color: #9fb2cc;
 }
+
+.video-stream-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.video-stream-image.loaded {
+  opacity: 0.78;
+}
+
+.offline-live-badge {
+  background-color: rgba(71, 85, 105, 0.26);
+  border-color: rgba(100, 116, 139, 0.42);
+  color: #94a3b8;
+}
