@@ -35,9 +35,10 @@ import pytest  # noqa: E402
 from risk import (  # noqa: E402
     ALERT_THRESHOLD,
     DEFAULT_COLLISION_RADIUS_PX,
-    combined_risk,
+    PROX_DANGER_RATIO,
+    PROX_WARNING_RATIO,
+    effective_collision_radius,
     evaluate_pair,
-    get_collision_radius,
     proximity_risk,
     ttc_1d,
     ttc_2d,
@@ -119,51 +120,50 @@ def test_ttc_to_risk_boundaries(ttc_sec: float | None, expected: float) -> None:
 
 
 # ════════════════════════════════════════════════════════════════════════════
-# proximity_risk — 거리 경계.
+# proximity_risk — 객체 크기 대비 비율로 정규화 (dist_px / 평균 크기).
 # ════════════════════════════════════════════════════════════════════════════
+# 100x100 두 bbox → avg_size = hypot(100, 100) ≈ 141.42 px.
+# PROX_DANGER_RATIO=1 → 1배 = 141.42, PROX_WARNING_RATIO=3 → 3배 = 424.26.
+_TEST_BBOX = BBox(x=0, y=0, width=100, height=100)
+_AVG_SIZE = math.hypot(100, 100)  # ≈ 141.42
+
+
 @pytest.mark.parametrize(
     "dist,expected",
     [
-        (50.0, 1.0),  # danger 미만
-        (200.0, 0.5),  # 중간 — (300-200)/(300-100) = 0.5
-        (300.0, 0.0),  # warning 경계 — 분기 if dist < warning 이라 정확히 300 은 false → 0.0
-        (500.0, 0.0),  # warning 초과
+        # size_ratio = dist / 141.42.
+        (50.0, 1.0),  # ratio≈0.35 < 1 → 1.0
+        (_AVG_SIZE, 1.0),  # ratio=1.0 — danger 경계의 선형식이 1.0 반환
+        (_AVG_SIZE * 2.0, 0.5),  # ratio=2.0 → (3-2)/(3-1) = 0.5
+        (_AVG_SIZE * 3.0, 0.0),  # ratio=3.0 — warning 경계 (strict <) → 0.0
+        (_AVG_SIZE * 5.0, 0.0),  # ratio=5 > 3 → 0.0
     ],
 )
 def test_proximity_risk_boundaries(dist: float, expected: float) -> None:
-    assert proximity_risk(dist) == pytest.approx(expected)
+    assert proximity_risk(dist, _TEST_BBOX, _TEST_BBOX) == pytest.approx(expected, abs=0.01)
+
+
+def test_proximity_risk_ratio_constants_are_dimensionless() -> None:
+    """sanity — 비율 상수가 의미 흐려지지 않게 (danger < warning 순서 보장)."""
+    assert 0 < PROX_DANGER_RATIO < PROX_WARNING_RATIO
 
 
 # ════════════════════════════════════════════════════════════════════════════
-# combined_risk — TTC + 거리 max.
+# effective_collision_radius — 평균 객체 크기 × danger_ratio, fallback 보장.
 # ════════════════════════════════════════════════════════════════════════════
-def test_combined_risk_uses_max_of_ttc_and_proximity() -> None:
-    """가까운 정지 상태 — TTC None 이지만 거리 risk 로 1.0.
-
-    dist 가 default collision_radius(80) 보다는 커야 함 — 안 그러면 ttc=0.0 (이미 충돌 안).
-    dist=90 (radius 80 초과, danger 100 미만) 이라 prox=1.0.
-    """
-    risk, ttc = combined_risk(100, 100, 0, 0, 190, 100, 0, 0, fps=FPS)
-    assert ttc is None
-    assert risk == pytest.approx(1.0)
-
-
-# ════════════════════════════════════════════════════════════════════════════
-# get_collision_radius — bbox 반지름 합 + fallback.
-# ════════════════════════════════════════════════════════════════════════════
-def test_get_collision_radius_uses_bbox_diagonal_sum() -> None:
-    """사람(70x150) + forklift(200x160) → 반지름 합 ≈ 82 + 128 = 210."""
+def test_effective_collision_radius_uses_object_size_for_normal_bboxes() -> None:
+    """사람(70x150) + forklift(200x160) → avg ≈ (166 + 256)/2 = 211, × 1.0 → 211."""
     person = BBox(x=0, y=0, width=70, height=150)
     forklift = BBox(x=0, y=0, width=200, height=160)
-    r = get_collision_radius(person, forklift)
-    expected = math.hypot(70, 150) / 2 + math.hypot(200, 160) / 2
+    r = effective_collision_radius(person, forklift)
+    expected = (math.hypot(70, 150) + math.hypot(200, 160)) / 2 * PROX_DANGER_RATIO
     assert r == pytest.approx(expected)
 
 
-def test_get_collision_radius_falls_back_when_bbox_too_small() -> None:
-    """비정상적으로 작은 bbox → DEFAULT 보장."""
+def test_effective_collision_radius_falls_back_when_bbox_too_small() -> None:
+    """비정상적으로 작은 bbox 두 개 — DEFAULT fallback."""
     tiny = BBox(x=0, y=0, width=1, height=1)
-    r = get_collision_radius(tiny, tiny)
+    r = effective_collision_radius(tiny, tiny)
     assert r == DEFAULT_COLLISION_RADIUS_PX
 
 

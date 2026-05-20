@@ -33,6 +33,7 @@ docker compose up --build
 
 - 파일 저장 → 서버 자동 재시작 (hot-reload). 재빌드 불필요.
 - 기본은 inference 의 dummy DetectionFrame 이 `/ws/detect` 로 broadcast + DB 적재. 실 모델 쓰려면 `.env` 에 `USE_REAL_INFERENCE=true` 추가 (모델은 `./models/forklift_v1.pt` 위치).
+- ⚠ 충돌 위험 임계값 (`PROX_DANGER_RATIO=1.0`, `PROX_WARNING_RATIO=3.0`) 은 **모든 카메라 공통 baseline** — 시야/각도 다르면 *둔감/과민* 할 수 있어 **카메라마다 `.env` 에서 튜닝** 필요. 캘리브레이션 도입 시 미터 단위로 재설계 예정 (값 변경/이름 변경/제거 예정).
 - DB 조회: `docker exec -it collision_detection-postgres-1 psql -U collision -d collision`
 
 **특정 서비스만 재빌드할 때:**

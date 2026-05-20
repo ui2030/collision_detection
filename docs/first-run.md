@@ -168,3 +168,27 @@ inference 로그에 `TrackerState 초기화 완료` 가 뜨면 실 모델 로드
 
 > Phase 2 시절엔 backend 자체 dummy 생성기(`USE_DUMMY_BROADCAST`) 가 별도로 있었으나
 > Phase 3 통합 시 redundancy 로 제거됨. 이제 dummy/real 토글은 inference 한 곳에서.
+
+---
+
+### 충돌 위험 임계값 튜닝 (`PROX_DANGER_RATIO` / `PROX_WARNING_RATIO`)
+
+실 모드로 띄우면 forklift 가 포함된 트랙 쌍에 대해 `CollisionAlert` 가 발생합니다. 임계값은 *객체 평균 크기 대비 거리 비율* (`dist / avg_bbox_size`) 로 정규화 — 카메라 거리는 자동 보정되지만 **시야/각도가 다르면 둔감하거나 과민**할 수 있습니다.
+
+**baseline** (모든 카메라 공통, `risk.py` 기본값):
+
+| env | 값 | 의미 |
+|-----|---|------|
+| `PROX_DANGER_RATIO` | `1.0` | 객체 평균 크기 이내 거리 → risk 1.0 (거의 닿음) |
+| `PROX_WARNING_RATIO` | `3.0` | 객체 크기 3배 이내 거리 → risk 0~1 선형 보간 |
+
+**카메라마다 튜닝하는 법**:
+
+```bash
+# .env 에 추가 (예: 천장 카메라가 시야 넓어 같은 거리도 더 가깝게 잡힐 때)
+echo "PROX_DANGER_RATIO=0.8" >> .env
+echo "PROX_WARNING_RATIO=2.5" >> .env
+docker compose restart inference
+```
+
+⚠ **이 임계값은 baseline 입니다** — 추후 카메라 캘리브레이션 (호모그래피 + 미터 단위) 도입 시 위 두 env 는 *제거되고* ISO 안전공학 표준 거리 (예: 0.5m 위험, 2m 주의) 로 재설계됩니다. 운영 데이터 보고 임계값 조정을 진행하되, 코드 베이스 자체가 미터 단위로 진화 예정임을 인지해주세요.

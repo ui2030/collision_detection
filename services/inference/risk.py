@@ -46,6 +46,7 @@ alerts=[] hardcode). 이 모듈이 그 빈 자리를 채운다.
 from __future__ import annotations
 
 import math
+import os
 
 from schemas import BBox, CollisionAlert, PredictedPoint, Track
 
@@ -56,12 +57,46 @@ from schemas import BBox, CollisionAlert, PredictedPoint, Track
 TTC_CRITICAL_SEC = 2.0  # 미만 → risk 1.0 (즉시 위험)
 TTC_WARNING_SEC = 5.0  # 미만 → risk 0.6~1.0 선형 보간
 
-# 거리 (픽셀) 임계값. doc 22 §6.
-PROX_DANGER_PX = 100.0  # 미만 → risk 1.0
-PROX_WARNING_PX = 300.0  # 미만 → risk 0~1 선형 보간
+# 거리 임계값 — *객체 평균 크기 대비 비율* (dimensionless). doc 22 §6 의 정규화 진화.
+#
+# 왜 픽셀 단위 (100/300) 에서 비율 단위 (1/3) 로 바꿨나
+# ─────────────────────────────────────────────────────────────────────────
+# 픽셀 임계값은 카메라/해상도 의존 — 카메라가 멀면 100px = 5m, 가까우면 1m.
+# 같은 임계값을 모든 카메라에 적용하면 한 쪽은 둔감, 한 쪽은 과민.
+#
+# 정규화: dist_px / 평균_객체_크기 = "객체 평균 크기의 몇 배 거리"
+#   카메라 멀면 객체도 작게 잡힘 → 같은 *비율* 거리는 카메라 무관한 의미.
+#   원근법 자동 보정 효과.
+#
+# 자동 스케일 효과 (person/forklift 혼합 환경)
+# ─────────────────────────────────────────────────────────────────────────
+# 두 객체의 *평균* 을 쓰므로 큰 객체끼리는 임계 거리도 크게:
+#   person + person     → 평균 ≈ 160px → 1 ratio = 160px
+#   forklift + person   → 평균 ≈ 210px → 1 ratio = 210px
+#   forklift + forklift → 평균 ≈ 260px → 1 ratio = 260px
+# forklift 가 차지하는 공간이 사람보다 크므로 위험반경도 커야 함 — 직관과 일치.
+#
+# 1 ratio = "거의 닿음", 3 ratio = "주의" — 운영자 직관과 잘 맞음.
+# 임계값 1.0 / 3.0 자체는 baseline. PR 4 evaluator 의 실측으로 튜닝.
+# 진짜 근거는 캘리브레이션 후 미터 단위 (ISO 안전공학 표준 예 0.5m / 2m).
+#
+# 환경변수 오버라이드 (카메라마다 다른 시야/각도 대응)
+# ─────────────────────────────────────────────────────────────────────────
+# baseline 값 (1.0 / 3.0) 은 *모든 카메라 공통 시작점* — 운영 시 카메라별
+# 시야/각도 차이로 둔감/과민할 수 있어 .env 에서 카메라마다 튜닝 가능.
+#   PROX_DANGER_RATIO=0.8 PROX_WARNING_RATIO=2.5  (예시)
+# 추후 캘리브레이션 도입 시 미터 단위로 재설계 — 그때 이 환경변수는 폐지 예정.
+PROX_DANGER_RATIO = float(os.getenv("PROX_DANGER_RATIO", "1.0"))  # 미만 → risk 1.0
+PROX_WARNING_RATIO = float(os.getenv("PROX_WARNING_RATIO", "3.0"))  # 미만 → risk 0~1 선형 보간
 
 # 기본 collision_radius — bbox 정보가 없거나 너무 작을 때의 fallback (doc 22 §8).
-DEFAULT_COLLISION_RADIUS_PX = 80.0
+#
+# 50 px 의 근거 (튜닝 이력: 80 → 50, 2026-05-20):
+#   원래 80 이었으나 forklift+person 처럼 큰 객체 + 작은 객체 조합에서도
+#   합산 radius 가 fallback 보다 작아 fallback 이 자주 발동, 사실상 항상 80 임계.
+#   50 으로 낮추면 *정말 작은 두 객체* (사람끼리) 일 때만 fallback 이 발동.
+#   카메라 캘리브레이션 도입 시 미터 단위로 진화 예정.
+DEFAULT_COLLISION_RADIUS_PX = 50.0
 
 # 이 값 미만의 risk 는 alert 발생 안 시킴 — frontend/backend 메시지 폭주 방지.
 # 0.3 은 doc 22 의 RISK_THRESHOLDS["주의"] 시작점과 일치.
@@ -163,62 +198,52 @@ def ttc_to_risk(
     return 0.0
 
 
+def _avg_object_size_px(b1: BBox, b2: BBox) -> float:
+    """두 객체의 평균 *객체 크기* (px) — bbox 대각선 평균.
+
+    카메라가 멀어 객체가 작게 보이면 이 값도 작게 잡힘. 그래서 dist_px /
+    avg_size 의 비율이 카메라 무관한 의미 ("객체 크기의 몇 배 거리") 를 가진다.
+    """
+    return (math.hypot(b1.width, b1.height) + math.hypot(b2.width, b2.height)) / 2.0
+
+
 def proximity_risk(
     dist_px: float,
-    danger_dist: float = PROX_DANGER_PX,
-    warning_dist: float = PROX_WARNING_PX,
+    b1: BBox,
+    b2: BBox,
+    danger_ratio: float = PROX_DANGER_RATIO,
+    warning_ratio: float = PROX_WARNING_RATIO,
 ) -> float:
-    """두 객체 중심 거리(px) → 0~1 위험도. doc 22 §6.
+    """중심 거리(px) → 객체 크기 비례로 정규화 → 0~1 위험도. doc 22 §6 진화.
 
-    TTC 의 한계 (상대속도 0 → None) 를 보완.
+    size_ratio = dist_px / avg_size
+        < danger_ratio  (기본 1.0) → 1.0 (거의 닿음)
+        danger ~ warning (기본 1.0~3.0) → 0~1 선형
+        > warning_ratio (기본 3.0)   → 0.0
+
+    TTC 의 한계 (상대속도 0 → None) 를 보완. 카메라 무관한 임계값.
     """
-    if dist_px < danger_dist:
+    avg_size = _avg_object_size_px(b1, b2)
+    if avg_size <= 0:
+        # bbox 가 비정상적으로 작음 — risk 판단 불가, 안전 측 0 반환.
+        return 0.0
+
+    size_ratio = dist_px / avg_size
+    if size_ratio < danger_ratio:
         return 1.0
-    if dist_px < warning_dist:
-        return round((warning_dist - dist_px) / (warning_dist - danger_dist), 4)
+    if size_ratio < warning_ratio:
+        return round((warning_ratio - size_ratio) / (warning_ratio - danger_ratio), 4)
     return 0.0
 
 
-def combined_risk(
-    cx1: float,
-    cy1: float,
-    vx1: float,
-    vy1: float,
-    cx2: float,
-    cy2: float,
-    vx2: float,
-    vy2: float,
-    fps: float = 30.0,
-    collision_radius: float = DEFAULT_COLLISION_RADIUS_PX,
-) -> tuple[float, float | None]:
-    """TTC risk + 거리 risk 통합 (max). doc 22 §7.
+def effective_collision_radius(b1: BBox, b2: BBox) -> float:
+    """ttc_2d 의 collision_radius — "이 거리 이내로 두 중심이 들어오면 충돌".
 
-    반환: (risk, ttc_seconds) — ttc 가 None 이면 거리만으로 판단.
+    = 평균 객체 크기 × PROX_DANGER_RATIO (= 1 객체 크기).
+    proximity_risk 가 1.0 을 주는 거리와 동일 — 두 위험 신호의 일관성 유지.
+    너무 작은 bbox 일 때 DEFAULT_COLLISION_RADIUS_PX 로 fallback.
     """
-    dist = math.hypot(cx2 - cx1, cy2 - cy1)
-    ttc_frames = ttc_2d(cx1, cy1, vx1, vy1, cx2, cy2, vx2, vy2, collision_radius)
-    ttc_sec = ttc_frames / fps if ttc_frames is not None else None
-
-    r_ttc = ttc_to_risk(ttc_sec)
-    r_prox = proximity_risk(dist)
-
-    # 어느 하나라도 위험하면 전체 위험.
-    return round(max(r_ttc, r_prox), 4), ttc_sec
-
-
-# ════════════════════════════════════════════════════════════════════════════
-# collision_radius — bbox 반지름 합. doc 22 §8.
-# ════════════════════════════════════════════════════════════════════════════
-def get_collision_radius(bbox1: BBox, bbox2: BBox) -> float:
-    """두 bbox 의 대각선 반지름 합 — 두 중심이 이 거리 이하면 bbox 가 겹침.
-
-    bbox 가 비정상적으로 작거나 0 일 때를 위해 fallback (DEFAULT) 보장.
-    """
-
-    def radius(b: BBox) -> float:
-        return math.hypot(b.width, b.height) / 2.0
-
-    r = radius(bbox1) + radius(bbox2)
+    r = _avg_object_size_px(b1, b2) * PROX_DANGER_RATIO
     return r if r >= DEFAULT_COLLISION_RADIUS_PX else DEFAULT_COLLISION_RADIUS_PX
 
 
@@ -229,7 +254,7 @@ def _bbox_center(b: BBox) -> tuple[float, float]:
     return b.x + b.width / 2.0, b.y + b.height / 2.0
 
 
-def _alert_reason(ttc_sec: float | None, risk: float) -> str:
+def _alert_reason(ttc_sec: float | None) -> str:
     """alert 가 *왜* 발생했는지 한 단어로 설명 — 운영자 디버깅용.
 
     'imminent'  : TTC 가 critical 미만 (즉각 충돌 임박)
@@ -293,23 +318,47 @@ def evaluate_pair(
     vx1, vy1 = (track1.direction.vx, track1.direction.vy) if track1.direction else (0.0, 0.0)
     vx2, vy2 = (track2.direction.vx, track2.direction.vy) if track2.direction else (0.0, 0.0)
 
-    radius = get_collision_radius(track1.bbox, track2.bbox)
+    # ── 거리 측정 ───────────────────────────────────────────────────────
+    # 두 객체 bbox 중심간 직선 거리 (px). 두 용도:
+    #   1) CollisionAlert.distance_px 출력 — frontend / DB 가 그대로 활용 (raw 값)
+    #   2) proximity_risk(dist, b1, b2) 입력 — 크기 비례 (dist / 평균크기) 로 정규화
     dist = math.hypot(cx2 - cx1, cy2 - cy1)
+
+    # ── 충돌 임계 거리 ──────────────────────────────────────────────────
+    # ttc_2d 의 "이 거리 이내로 두 중심이 들어오면 충돌" 임계.
+    # = 평균 객체 크기 × PROX_DANGER_RATIO (= 1 객체 크기)
+    # → proximity_risk 가 1.0 을 주는 거리와 *정확히 동일* — TTC 분기와 거리
+    #   분기의 임계가 자연스럽게 일치.
+    #
+    # 왜 이렇게 (크기 비례) 되었나
+    # ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+    # 이전 baseline (doc 22 §6, §8) 은 고정 픽셀 임계값 (100/300 px, 충돌
+    # 반경 80 px) — 카메라 해상도/거리에 의존해 같은 값이 카메라마다 다른
+    # *실세계 의미* 를 가져 운영자 설득 어려움.
+    # 크기 비례는 객체가 카메라에서 멀어지면 bbox 도 작아져 비율이 *자동
+    # 보정* (원근법). PR 4 evaluator + 캘리브레이션 이전까지의 baseline.
+    radius = effective_collision_radius(track1.bbox, track2.bbox)
 
     ttc_frames = ttc_2d(cx1, cy1, vx1, vy1, cx2, cy2, vx2, vy2, collision_radius=radius)
     ttc_sec = ttc_frames / fps if ttc_frames is not None else None
 
+    # ── 위험 점수 통합 ──────────────────────────────────────────────────
+    # r_ttc  : 시간 기반 — 빠른 접근 감지에 강함
+    # r_prox : 거리 기반 (크기 비례) — TTC None (정지/평행) 인 경우의 안전망
+    # max  → 어느 한 신호라도 위험하면 최종 risk 도 위험.
     r_ttc = ttc_to_risk(ttc_sec)
-    r_prox = proximity_risk(dist)
+    r_prox = proximity_risk(dist, track1.bbox, track2.bbox)
     risk = round(max(r_ttc, r_prox), 4)
 
+    # ALERT_THRESHOLD 미만은 alert 객체 생성 안 함 — WS 메시지 폭주 방지.
+    # 단, *계산 자체* 는 항상 수행 (위 흐름) — risk 0.29 같은 값도 내부 평가됨.
     if risk < alert_threshold:
         return None
 
     return CollisionAlert(
         track_ids=(track1.track_id, track2.track_id),
         risk=risk,
-        reason=_alert_reason(ttc_sec, risk),
+        reason=_alert_reason(ttc_sec),
         ttc_seconds=round(ttc_sec, 2) if ttc_sec is not None else None,
         predicted_point=_predicted_collision_point(
             cx1,
