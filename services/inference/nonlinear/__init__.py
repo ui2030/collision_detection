@@ -22,13 +22,14 @@ server.py 가 분기 코드 없이 두 방식을 모두 사용할 수 있다 (St
     predictor = make_predictor(os.getenv("PREDICTOR", "linear"))
 
 지원 이름:
-    "linear" — 기존 (vx, vy) 직선 외삽 (LinearPredictor, commit 1).
-    "imm"    — IMM (CV+CA+CTRV) 비선형 예측 (IMMPredictor, commit 2 에서 추가).
+    "linear" — 기존 (vx, vy) 직선 외삽 (LinearPredictor).
+    "imm"    — IMM (CV+CA+CTRV) 비선형 예측 (IMMPredictor).
 
 관련 파일 (Related)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 - services/inference/nonlinear/base.py             ← Predictor Protocol 정의
 - services/inference/nonlinear/linear_predictor.py ← 기존 compute_predicted_path wrap
+- services/inference/nonlinear/imm_predictor.py    ← IMM (CV+CA+CTRV) 비선형 예측
 - services/inference/extrapolation.py              ← LinearPredictor 가 호출하는 원 함수
 - services/inference/server.py                     ← make_predictor 사용처
 - handoff_nonlinear.md                             ← 설계 배경 / 결정 근거
@@ -42,21 +43,27 @@ def make_predictor(name: str) -> Predictor:
     """이름으로 Predictor 인스턴스 생성 (factory).
 
     인자:
-        name: "linear" | "imm" (commit 2 에서 추가).
+        name: "linear" | "imm".
 
     반환:
         Predictor Protocol 을 만족하는 객체. 동일 인터페이스로 호출 가능.
 
     예외:
         ValueError — 미지원 이름. 환경변수 오타 즉시 발견 위해 silent fallback 안 함.
+
+    구현 메모: 'imm' 분기는 filterpy 의존성을 가진 imm_predictor 모듈을 *지연 import*
+    하므로, 'linear' 만 쓰는 환경에서는 filterpy 가 없어도 동작한다 (inference
+    컨테이너 빌드 직전 같은 부분 환경).
     """
     normalized = name.strip().lower()
     if normalized == "linear":
         return LinearPredictor()
-    # "imm" 은 commit 2 에서 추가됨 — 그 전엔 명시적 ValueError 로 알린다.
-    raise ValueError(
-        f"Unknown predictor: {name!r}. Supported: 'linear' (commit 2 에서 'imm' 추가 예정)."
-    )
+    if normalized == "imm":
+        # 지연 import — filterpy 미설치 환경에서 'linear' 만 쓰면 import 비용 / 오류 회피.
+        from .imm_predictor import IMMPredictor
+
+        return IMMPredictor()
+    raise ValueError(f"Unknown predictor: {name!r}. Supported: 'linear', 'imm'.")
 
 
 __all__ = ["LinearPredictor", "Predictor", "make_predictor"]

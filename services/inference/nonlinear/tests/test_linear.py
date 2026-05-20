@@ -114,9 +114,9 @@ def test_make_predictor_case_insensitive() -> None:
 def test_make_predictor_unknown_raises() -> None:
     """미지원 이름은 ValueError — 환경변수 오타 silent fallback 방지.
 
-    'imm' 도 commit 2 전에는 ValueError (의도된 동작). 그 시점에 이 테스트도 함께 갱신.
+    'linear' 와 'imm' 은 정상 인스턴스 반환 — 'imm' 동작 검증은 test_imm.py.
     """
     with pytest.raises(ValueError, match="Unknown predictor"):
         make_predictor("nope")
     with pytest.raises(ValueError, match="Unknown predictor"):
-        make_predictor("imm")  # commit 2 추가 후엔 이 줄 제거 + IMM test 추가
+        make_predictor("")
