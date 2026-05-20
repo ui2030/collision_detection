@@ -1,8 +1,6 @@
 // 선택된 카메라의 CCTV 영상 영역을 기존 대시보드 디자인 그대로 표시하는 컴포넌트
 import { useMemo, useState } from 'react';
-import { MdForklift } from 'react-icons/md';
-import { FaWalking } from 'react-icons/fa';
-import { PiSirenDuotone } from 'react-icons/pi';
+import { DetectionOverlay } from './DetectionOverlay';
 import { useCameras } from '../../cameras/hooks/useCameras';
 import { getDisplayStreamUrl, getCameraStreamPath } from '../streams/videoStream';
 
@@ -63,26 +61,7 @@ export function VideoMonitor({ selectedCameraId }: VideoMonitorProps) {
 
         <div className="video-dim-layer" />
 
-        <div className="bbox bbox-person">
-          <span className="bbox-label">
-            <FaWalking size={15} /> 사람
-          </span>
-        </div>
-
-        <div className="bbox bbox-forklift">
-          <span className="bbox-label">
-            <MdForklift size={16} /> 지게차
-          </span>
-        </div>
-
-        <div className="danger-zone-beam" />
-
-        <div className="alert-overlay-banner">
-          <div className="alert-icon">
-            <PiSirenDuotone size={24} color="#fff8d2" />
-          </div>
-          충돌 위험 감지
-        </div>
+        <DetectionOverlay selectedCameraId={selectedCameraId} />
       </div>
     </main>
   );
