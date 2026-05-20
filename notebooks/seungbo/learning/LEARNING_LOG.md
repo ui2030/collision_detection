@@ -115,3 +115,19 @@ NMS 가 "이 박스들 같은 객체야?" 판단하려면 **얼마나 겹치는�
 검출 누락 frame 의 **Lost 상태 트랙**은 BoT-SORT 내부에 있지만 외부 API 로 노출 X.
 
 → 다음 단계: 내부 `lost_stracks` 직접 접근해서 점선 박스 그리기.
+
+### 2-2. Lost 트랙 점선 그리기 (이슈 3 보완)
+
+`step02_track.py` 에 두 함수 추가:
+
+| 함수 | 역할 |
+|---|---|
+| `draw_dotted_rect()` | 점선 박스 유틸 (cv2 기본 함수에 점선 없어서 짧은 선분 여러 개) |
+| `draw_lost_tracks()` | `model.predictor.trackers[0].lost_stracks` 접근 → 점선 박스 + `[L]` 라벨 |
+
+핵심 — Lost 트랙의 `mean[0:4] = (cx, cy, w, h)` 를 bbox 로 변환:
+- `x1 = cx - w/2`, `y1 = cy - h/2`, `x2 = cx + w/2`, `y2 = cy + h/2`
+
+→ Tracked 박스 (실선, ultralytics 가 그림) + Lost 박스 (빨강 점선, 직접 그림) 같이 표시.
+
+**기대 효과**: 검출 누락 frame 에서도 박스 사라지지 않고 점선으로 유지 → 이슈 3 보완.

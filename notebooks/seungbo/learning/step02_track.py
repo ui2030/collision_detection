@@ -34,8 +34,69 @@ MODEL_PATH = (
     / "weights"
     / "best.pt"
 )
-VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main2.mp4"
-OUTPUT_PATH = HERE / "step02_output.mp4"
+VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main3.mp4"
+OUTPUT_PATH = HERE / "step02_main3.mp4"
+
+
+# ═══════════════════════════════════════════════════════════════
+# 2단계 — Lost 트랙 점선 그리기 (이슈 3 보완)
+# ═══════════════════════════════════════════════════════════════
+def draw_dotted_rect(img, pt1, pt2, color, thickness=2, gap=10):
+    """직사각형을 점선으로 그림 (Lost 상태 시각화용).
+
+    실선은 cv2.rectangle 한 줄이지만, 점선은 cv2 기본 함수 없어서
+    짧은 선분 여러 개를 그려 점선 효과.
+    """
+    x1, y1 = pt1
+    x2, y2 = pt2
+    # 위·아래 변
+    for i in range(x1, x2, gap * 2):
+        cv2.line(img, (i, y1), (min(i + gap, x2), y1), color, thickness)
+        cv2.line(img, (i, y2), (min(i + gap, x2), y2), color, thickness)
+    # 좌·우 변
+    for i in range(y1, y2, gap * 2):
+        cv2.line(img, (x1, i), (x1, min(i + gap, y2)), color, thickness)
+        cv2.line(img, (x2, i), (x2, min(i + gap, y2)), color, thickness)
+
+
+def draw_lost_tracks(annotated, model, class_names: dict):
+    """BoT-SORT 내부의 lost_stracks 를 가져와 빨강 점선 박스로 그림.
+
+    하는 일:
+        1. model.predictor.trackers[0].lost_stracks 접근
+           → ultralytics 가 외부 API 로 노출 안 하는 Lost 상태 트랙들
+        2. 각 lost 트랙의 mean[0:4] = (cx, cy, w, h) → bbox (x1,y1,x2,y2) 변환
+        3. 점선 박스 + [L] 라벨 그리기
+
+    why annotated 위에 그리나:
+        annotated = results[0].plot() 이 이미 Tracked 박스를 그려둠.
+        그 위에 Lost 박스 추가 → 한 frame 에 둘 다 표시.
+    """
+    tracker = model.predictor.trackers[0]
+    color = (0, 0, 255)  # BGR 빨강
+
+    for lost in tracker.lost_stracks:
+        if lost.mean is None:
+            continue
+        cx, cy, w, h = lost.mean[:4]
+        x1 = int(cx - w / 2)
+        y1 = int(cy - h / 2)
+        x2 = int(cx + w / 2)
+        y2 = int(cy + h / 2)
+
+        draw_dotted_rect(annotated, (x1, y1), (x2, y2), color, thickness=2, gap=10)
+
+        cls_name = class_names.get(int(lost.cls), "?")
+        label = f"[L] {cls_name} #{lost.track_id}"
+        cv2.putText(
+            annotated,
+            label,
+            (x1, y1 - 10),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.6,
+            color,
+            2,
+        )
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -106,6 +167,10 @@ def run_tracking_on_video(
                 verbose=False,
             )
             annotated = results[0].plot()
+
+            # Lost 트랙도 그리기 (이슈 3 보완) — 검출 누락 frame 의 박스 유지
+            draw_lost_tracks(annotated, model, model.names)
+
             writer.write(annotated)
 
             if frame_idx % fps == 0:
