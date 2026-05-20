@@ -10,9 +10,9 @@ import { AllAlertsModal } from '../features/alerts/components/AllAlertsModal';
 import { RecentAlertList } from '../features/alerts/components/RecentAlertList';
 import { RiskTrendChart } from '../features/stats/components/RiskTrendChart';
 import { QuickActions } from '../features/actions/components/QuickActions';
+import { VideoMonitor } from '../features/monitoring/components/VideoMonitor';
 import { MdForklift, MdPerson } from "react-icons/md";
-import { FaRegBell, FaShieldAlt, FaWalking } from "react-icons/fa";
-import { PiSirenDuotone } from "react-icons/pi";
+import { FaRegBell, FaShieldAlt } from "react-icons/fa";
 import './DashboardPage.css';
 
 
@@ -50,35 +50,7 @@ function DashboardPage() {
           onOpenManage={() => setIsCameraManageOpen(true)}
         />
 
-        <main className="main-video-stream">
-          <div className="video-header">
-            <div className="video-title">
-              <span>1F 입구-북측</span>
-              <span className="live-badge">● LIVE</span>
-            </div>
-            <span className="video-specs">1920 x 1080&nbsp;&nbsp;|&nbsp;&nbsp;H.264</span>
-          </div>
-
-          <div className="video-screen-area">
-            <div className="video-placeholder-bg" />
-            <div className="video-dim-layer" />
-
-            <div className="bbox bbox-person">
-              <span className="bbox-label"><FaWalking size={15}/> 사람</span>
-            </div>
-
-            <div className="bbox bbox-forklift">
-              <span className="bbox-label"><MdForklift size={16} /> 지게차</span>
-            </div>
-
-            <div className="danger-zone-beam" />
-
-            <div className="alert-overlay-banner">
-              <div className="alert-icon"><PiSirenDuotone size={24} color='#fff8d2'/></div>
-              충돌 위험 감지
-            </div>
-          </div>
-        </main>
+        <VideoMonitor selectedCameraId={selectedCameraId} />
 
         <section className="sidebar-widgets">
 
