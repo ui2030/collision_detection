@@ -60,14 +60,14 @@ function DashboardPage() {
     <div className="dashboard-container">
       <header className="dashboard-header">
         <div className="header-logo">
-          <span className="logo-icon"><FaShieldAlt /></span>
+          <span className="logo-icon"><FaShieldAlt size={16}/></span>
           <h1>지게차 충돌 방지 모니터링 시스템</h1>
         </div>
         <div className="header-info">
           <span className="server-time">2025-05-20 14:32:45</span>
-          <span className="header-icon header-bell"><FaRegBell /></span>
+          <span className="header-icon header-bell"><FaRegBell size={18}/></span>
           <div className="user-profile">
-            <span className='header-icon header-person'><MdPerson size={23}/></span>
+            <span className='header-icon header-person'><MdPerson size={20}/></span>
             <span className="user-name">운영자</span>
             <span className="dropdown-arrow">▼</span>
           </div>
@@ -98,7 +98,7 @@ function DashboardPage() {
               ))}
             </div>
           </div>
-          <button className="manage-btn" type="button"><FaCog viewBox="0 0 512 420"/> 카메라 관리</button>
+          <button className="manage-btn" type="button"><FaCog size={15}/> 카메라 관리</button>
         </aside>
 
         <main className="main-video-stream">
@@ -115,17 +115,17 @@ function DashboardPage() {
             <div className="video-dim-layer" />
 
             <div className="bbox bbox-person">
-              <span className="bbox-label"><FaWalking viewBox="0 0 320 500" size={19}/> 사람</span>
+              <span className="bbox-label"><FaWalking size={15}/> 사람</span>
             </div>
 
             <div className="bbox bbox-forklift">
-              <span className="bbox-label"><MdForklift viewBox="0 0 24 16" size={19} /> 지게차</span>
+              <span className="bbox-label"><MdForklift size={16} /> 지게차</span>
             </div>
 
             <div className="danger-zone-beam" />
 
             <div className="alert-overlay-banner">
-              <div className="alert-icon"><PiSirenDuotone viewBox="0 0 256 200" size={30} color='#fff8d2'/></div>
+              <div className="alert-icon"><PiSirenDuotone size={24} color='#fff8d2'/></div>
               충돌 위험 감지
             </div>
           </div>
@@ -162,17 +162,52 @@ function DashboardPage() {
               <div className="gauge-section">
                 <h4 className="section-title">실시간 위험 점수</h4>
                 <div className="gauge-wrapper">
-                  <div className="gauge-semi-circle">
-                    <div className="gauge-bg-track" />
-                    <div className="gauge-color-fill" />
-                  </div>
+
+                  {/* viewBox "0 0 200 130"로 자체 고정 비율(비례 좌표계)을 생성 */}
+                  <svg viewBox="0 0 200 130" className="gauge-svg">
+                    <defs>
+                      {/* 해결 1: 색상 지정 문제 완벽 해결 (여기서 색상과 영역 비율 마음대로 조절 가능) */}
+                      <linearGradient id="riskGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#22c55e" />   {/* 0점~ 구역: 초록 */}
+                        <stop offset="50%" stopColor="#facc15" />  {/* 중간 구역: 노랑 */}
+                        <stop offset="100%" stopColor="#ef4444" /> {/* 100점 구역: 빨강 */}
+                      </linearGradient>
+                    </defs>
+
+                    {/* 배경 회색 트랙 */}
+                    <path
+                      d="M 20 100 A 80 80 0 0 1 180 100"
+                      fill="none"
+                      stroke="#1e293b"
+                      strokeWidth="18"
+                      strokeLinecap="round"
+                    />
+
+                    {/* 컬러 게이지 트랙 */}
+                    {/* 팁: React 상태(State)와 연동할 때 
+                        점수가 N점이라면 strokeDashoffset을 `251.2 * (1 - (N / 100))` 로 설정하면 게이지가 움직입니다. */}
+                    <path
+                      d="M 20 100 A 80 80 0 0 1 180 100"
+                      fill="none"
+                      stroke="url(#riskGrad)"
+                      strokeWidth="18"
+                      strokeLinecap="round"
+                      strokeDasharray="251.2" /* 전체 궤도 길이: 2 * π * 80 * (180/360) = 약 251.2 */
+                      strokeDashoffset="62.8" /* 75점 예시: 251.2 * (1 - 0.75) = 62.8 */
+                    />
+
+                    {/* 해결 2: SVG 좌표계 내부에 텍스트를 박제하여 해상도가 변해도 게이지 궤도 주변에 절대 고정 */}
+                    <text x="20" y="125" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">0</text>
+                    <text x="31" y="32.5" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">25</text>
+                    <text x="100" y="9.5" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">50</text>
+                    <text x="173" y="32.5" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">75</text>
+                    <text x="180" y="125" fill="#8fa6c6" fontSize="12" textAnchor="middle" fontWeight="700">100</text>
+                  </svg>
+                  
                   <div className="gauge-text-center">
-                    <p className="score-num">78 <span className="score-max">/100</span></p>
+                    <p className="score-num">75 <span className="score-max">/100</span></p>
                     <span className="status-badge-high">높음</span>
                   </div>
-                  <span className="gauge-tick tick-left">0</span>
-                  <span className="gauge-tick tick-mid">50</span>
-                  <span className="gauge-tick tick-right">100</span>
                 </div>
               </div>
             </div>
@@ -181,7 +216,7 @@ function DashboardPage() {
               <h4 className="section-title">최고 위험 객체</h4>
               <div className="object-info">
                 <div className="object-info-left">
-                  <span className="object-icon"><MdForklift color='yellow' size={"6rem"} viewBox="0 0 25 20"/></span>
+                  <span className="object-icon"><MdForklift color='orange' className='responsive-forklift-icon'/></span>
                   <div>
                     <p className="object-label">최고 위험 객체</p>
                     <p className="object-name">지게차</p>
@@ -222,7 +257,7 @@ function DashboardPage() {
           <div className="log-list-scroll">
             {logs.map((log) => (
               <div key={`${log.loc}-${log.time}`} className="log-row">
-                <span className={`log-type-col ${log.className}`}><PiWarningDuotone viewBox="0 0 256 200" size={14} color='#ffbb00'/> {log.type}</span>
+                <span className={`log-type-col ${log.className}`}><PiWarningDuotone size={14} color='#ffbb00'/> {log.type}</span>
                 <span className="log-loc-col">{log.loc}</span>
                 <span className="log-msg-col">{log.msg}</span>
                 <span className="log-time-col">{log.time}</span>
@@ -237,19 +272,19 @@ function DashboardPage() {
           <div className="step-action-grid">
             <div className="step-card card-step1">
               <span className="step-badge badge-step1">1단계</span>
-              <span className="step-icon"><PiMegaphoneDuotone color='#ffffff' viewBox="0 0 256 240" size={"4rem"}/></span>
+              <span className="step-icon"><PiMegaphoneDuotone color='#ffffff'/></span>
               <p className="step-title">긴급 방송</p>
               <p className="step-desc">현장 경고 및 방송 송출</p>
             </div>
             <div className="step-card card-step2">
               <span className="step-badge badge-step2">2단계</span>
-              <span className="step-icon"><MdSpeed color='#ffffff' viewBox="0 0 24 20" size={"4rem"}/></span>
+              <span className="step-icon"><MdSpeed color='#ffffff' /></span>
               <p className="step-title">지게차 속도 제한</p>
               <p className="step-desc">지게차 최고 속도 제한</p>
             </div>
             <div className="step-card card-step3">
               <span className="step-badge badge-step3">3단계</span>
-              <span className="step-icon"><MdPerson color='#ffffff' viewBox="0 0 24 20" size={"4rem"}/></span>
+              <span className="step-icon"><MdPerson color='#ffffff' /></span>
               <p className="step-title">관리자 호출</p>
               <p className="step-desc">관리자에게 긴급 알림</p>
             </div>
