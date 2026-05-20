@@ -193,3 +193,65 @@ frame N 도착
 | 변화율 (vw, vh) | 고정 |
 
 → Lost 가 너무 오래 가면 (`track_buffer` 초과, 기본 30 frame) 트랙 완전 삭제.
+
+### 2-4. 트래커 메모리 구조
+
+**한 줄 요약**: `tracker = 3개 strack 리스트 모음 + 매 frame strack 이 리스트 사이를 이동`
+
+```python
+tracker (BOTSORT 객체 1개)
+{
+    "frame_id": 105,              # 현재 처리 중 frame
+    "max_time_lost": 30,          # track_buffer (Lost 유지 max)
+    "kalman_filter": <공용>,      # 모든 strack 공유
+
+    "tracked_stracks": [          # ◆ 현재 활성
+        { track_id, cls, score, state="Tracked",
+          mean=[cx, cy, w, h, vx, vy, vw, vh],
+          covariance, frame_id, start_frame, end_frame, ... },
+        ...
+    ],
+
+    "lost_stracks": [             # ◆ 검출 누락 (track_buffer 안)
+        { ... state="Lost",
+          end_frame=95, ... },    # 마지막 매칭 frame
+        ...
+    ],
+
+    "removed_stracks": [          # ◆ 완전 삭제 (track_buffer 초과)
+        { ... state="Removed", ... },
+        ...
+    ],
+}
+```
+
+**state 관리** — strack 객체가 리스트 간 이동:
+
+```
+새 객체
+   │
+   ▼
+tracked_stracks  (Tracked)
+   │
+   ├─ 매칭 성공      → 유지 (mean update)
+   ├─ Lost 였다 매칭  → tracked 로 복귀
+   │
+   └─ 매칭 실패
+        │
+        ▼
+   lost_stracks  (Lost)
+        │
+        ├─ 재검출+매칭  → tracked 로 복귀
+        │
+        └─ track_buffer (30 frame) 초과
+             │
+             ▼
+        removed_stracks  (Removed, 완전 삭제)
+```
+
+**우리 코드 접근**:
+```python
+tracker = model.predictor.trackers[0]
+tracker.tracked_stracks    # 실선 박스 (Tracked)
+tracker.lost_stracks       # 점선 박스 (Lost) ← draw_lost_tracks 가 사용
+```
