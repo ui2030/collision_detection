@@ -48,15 +48,21 @@ def draw_extrapolation(annotated, model, fps: int):
     """매 트랙의 1초·2초 후 위치를 작은 점으로 표시.
 
     하는 일:
-        1. tracker.tracked_stracks 순회 (Lost 는 위치 부정확해서 skip)
+        1. tracker.tracked_stracks + tracker.lost_stracks 모두 순회
+           → Lost 트랙도 외삽 (검출 실패 frame 에도 미래 위치 보여야 함)
         2. mean 에서 cx, cy, vx, vy 추출
         3. 미래 위치 = (cx + vx·N, cy + vy·N)
            - N = fps    → 1초 후 (노랑 점)
            - N = fps×2  → 2초 후 (빨강 점)
+
+    Lost 외삽 주의:
+        - 마지막 매칭 시점의 vx, vy 사용 → 시간 지날수록 부정확
+        - 그래도 안 그리는 것보다 나음 (사용자 인지 측면)
     """
     tracker = model.predictor.trackers[0]
+    all_stracks = list(tracker.tracked_stracks) + list(tracker.lost_stracks)
 
-    for strack in tracker.tracked_stracks:
+    for strack in all_stracks:
         if strack.mean is None:
             continue
         cx, cy = float(strack.mean[0]), float(strack.mean[1])
