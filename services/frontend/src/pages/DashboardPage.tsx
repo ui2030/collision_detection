@@ -12,6 +12,7 @@ import { RiskTrendChart } from '../features/stats/components/RiskTrendChart';
 import { QuickActions } from '../features/actions/components/QuickActions';
 import { VideoMonitor } from '../features/monitoring/components/VideoMonitor';
 import { RiskScoreCard } from '../features/monitoring/components/RiskScoreCard';
+import { useCurrentTime } from '../shared/hooks/useCurrentTime';
 import { MdPerson } from "react-icons/md";
 import { FaRegBell, FaShieldAlt } from "react-icons/fa";
 import './DashboardPage.css';
@@ -25,6 +26,8 @@ function DashboardPage() {
   const [isAllAlertsOpen, setIsAllAlertsOpen] = useState(false);
   const incidentSummary = useDummyIncidents();
 
+  const currentTime = useCurrentTime();
+
 
   return (
     <div className="dashboard-container">
@@ -34,7 +37,7 @@ function DashboardPage() {
           <h1>지게차 충돌 방지 모니터링 시스템</h1>
         </div>
         <div className="header-info">
-          <span className="server-time">2025-05-20 14:32:45</span>
+          <span className="server-time">{currentTime}</span>
           <span className="header-icon header-bell"><FaRegBell size={18}/></span>
           <div className="user-profile">
             <span className='header-icon header-person'><MdPerson size={20}/></span>
