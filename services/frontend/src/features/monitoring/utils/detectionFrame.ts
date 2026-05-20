@@ -176,7 +176,12 @@ export function normalizeDetectionFrame(message: unknown): DetectionFrame {
     ),
     frame_idx: frame.frame_idx === undefined ? undefined : toNumber(frame.frame_idx),
     timestamp_sec: frame.timestamp_sec === undefined ? undefined : toNumber(frame.timestamp_sec),
-    camera_id: typeof frame.camera_id === 'string' ? frame.camera_id : undefined,
+    // camera_id와 cam_id를 프론트 표준 camera_id로 통일.
+    camera_id: typeof frame.camera_id === 'string'
+      ? frame.camera_id
+      : typeof frame.cam_id === 'string'
+        ? frame.cam_id
+        : undefined,
     frame_size: isRecord(frame.frame_size)
       ? {
           w: toNumber(frame.frame_size.w),
