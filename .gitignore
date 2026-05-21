@@ -61,6 +61,7 @@ mlruns/
 .env.*
 !.env.example
 !.env.ci.example
+!.env.*.example
 # SSH 키 — 절대 커밋 금지
 *.pem
 *.key
