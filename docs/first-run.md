@@ -11,6 +11,8 @@
 
 ## 사전 준비
 
+### 1. Docker 환경
+
 | 항목              | 확인 방법                | 최소 버전               |
 | ----------------- | ------------------------ | ----------------------- |
 | Docker Desktop    | `docker --version`       | 24.0 이상               |
@@ -19,6 +21,36 @@
 | 포트 여유         | 아래 포트 표 참고        | —                       |
 
 > **Windows 팁**: Docker Desktop이 실행 중인지 확인 (트레이 아이콘). WSL2 백엔드 권장.
+
+### 2. 프로젝트 파일 체크리스트 (클론 직후 — *이거 안 두면 안 돔*)
+
+repo 클론한 직후, 메인 폴더에 다음 3 가지 파일/디렉토리가 준비되어야 합니다:
+
+| 항목 | 경로 | 어떻게 받나 | 안 두면 |
+|------|-----|----------|--------|
+| **`.env`** | 메인 폴더 / `.env` | `cp .env.example .env` (필요 시 `USE_REAL_INFERENCE=true` 추가) | 환경변수 기본값 — 실 모델 안 켜짐 |
+| **`models/forklift_v1.pt`** | `models/forklift_v1.pt` (~5.5 MB) | 팀 공유 (Seungbo 또는 팀 클라우드) | inference 가 dummy 모드 자동 fallback (warning 로그) |
+| **mock 영상** | `data/video/test5.mp4`, `data/video/test6.mp4` | 팀 공유 (mock-camera 시나리오용) | mock-camera 가 RTSP stream 못 만듦 |
+
+확인 명령 (메인 폴더에서):
+
+```bash
+ls .env                            # 있어야 함
+ls -lh models/forklift_v1.pt       # ~5.5MB 보여야
+ls -lh data/video/test5.mp4 data/video/test6.mp4   # 둘 다 있어야
+```
+
+> `.env.example` 의 변수 설명은 그 파일 안에 있음. 새 변수 (`PROX_DANGER_RATIO` / `DB_ALERT_THROTTLE_SEC` 등) 추가 시 거기 먼저 적기.
+
+### 3. 흔한 함정 — *컨테이너 재생성*
+
+`.env` 를 *나중에 수정* 한 경우, **`docker compose restart` 만으로는 env 가 다시 안 읽힘**. *재생성* 필요:
+
+```bash
+docker compose up -d --force-recreate
+```
+
+→ `restart` 는 *옛 env 그대로 유지*. `up --force-recreate` 가 *새 컨테이너* 만들어서 `.env` 다시 적용.
 
 ## 실행
 
@@ -144,6 +176,73 @@ docker compose logs inference # 해당 서비스 에러 로그 확인
 ```
 
 로그에서 `ImportError` 나 `ModuleNotFoundError` 가 보이면 → Dockerfile 이나 `pyproject.toml` deps 문제. 팀 리드(Jun)에게 공유.
+
+### 인퍼런스(추론) 가 안 켜져요 — 단계별 진단
+
+증상: `.env` 에 `USE_REAL_INFERENCE=true` 넣고 띄웠는데도 *실 모델이 안 도는 것 같음* (화면에 사람/지게차 박스 안 보임, 또는 dummy 두 개만 보임).
+
+순서대로 4 단계 점검 — 막힌 단계에서 즉시 멈추고 해당 줄 해결:
+
+#### 1단계 — 호스트의 `.env` 와 모델 파일 확인
+
+```bash
+# Mac / Linux / Windows (PowerShell, WSL2) 공통
+cat .env | findstr USE_REAL_INFERENCE   # Windows
+cat .env | grep USE_REAL_INFERENCE      # Mac / Linux / WSL2
+ls -lh models/forklift_v1.pt            # 모델 파일 (~5.5MB) 있어야
+```
+
+- `USE_REAL_INFERENCE=true` 안 보이면 → `.env` 끝에 추가
+- `models/forklift_v1.pt` *없으면* → 팀에서 받아서 위치에 두기 (이게 가장 흔한 함정)
+
+#### 2단계 — 컨테이너 *환경변수 진짜 들어갔는지*
+
+```bash
+docker compose exec inference env | grep USE_REAL_INFERENCE   # Mac / Linux / WSL2
+docker compose exec inference env | findstr USE_REAL_INFERENCE  # Windows PowerShell
+```
+
+- `USE_REAL_INFERENCE=true` 보이면 OK → 3 단계로
+- *안 보이거나 false* → `.env` 변경 후 *재생성 안 함*. 해결:
+
+```bash
+docker compose up -d --force-recreate
+```
+
+> 다시: `docker compose restart` 는 *옛 env 그대로*. `--force-recreate` 필수.
+
+#### 3단계 — inference 로그에서 *모델 로드 성공* 확인
+
+**Mac / Linux / WSL2**:
+```bash
+docker compose logs inference 2>&1 | grep -iE "TrackerState|dummy|모델" | tail -10
+```
+
+**Windows PowerShell**:
+```powershell
+docker compose logs inference 2>&1 | Select-String -Pattern "TrackerState|dummy|모델" | Select-Object -Last 10
+```
+
+**OS 무관 — 안전한 fallback** (출력 직접 봄):
+```bash
+docker compose logs --tail 50 inference
+```
+
+기대 출력:
+```
+inference-1  | YOLO 모델 로드: /app/models/forklift_v1.pt
+inference-1  | [cam cam-01] TrackerState 초기화 완료 (model=/app/models/forklift_v1.pt)
+```
+
+만약 `dummy fallback` 또는 `모델 파일 없음` 같은 메시지 → 1단계의 모델 파일 다시 확인 + 재생성.
+
+#### 4단계 — WS 메시지가 frontend 까지 오는지
+
+3단계까지 OK 인데 화면에 박스 안 보이면 WS / frontend 문제:
+
+1. 브라우저 (http://localhost:5173) 열기 → F12 → Network → WS 필터
+2. `ws/detect` 클릭 → Messages 탭
+3. 매 0.1초마다 메시지 흐르면 OK. 안 흐르면 backend 또는 frontend 문제
 
 ---
 
