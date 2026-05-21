@@ -479,7 +479,7 @@ class EpisodeItem(BaseModel):
         EventItem    = 사건 안의 frame 1개 row (디버깅 / 학습용)
         EpisodeItem  = 사건 전체를 1줄로 집계 (운영 화면용)
 
-    자세한 spec / 화면 매핑 가이드: docs/frontend/recent-alerts-episode-api.md
+    자세한 spec / 화면 매핑 가이드: docs/api-contract/recent-alerts-episode-api.md
     """
 
     episode_id: str  # 사건 UUID — 같은 사건의 모든 frame row 가 공유

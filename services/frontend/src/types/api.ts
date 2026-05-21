@@ -54,7 +54,7 @@ export interface EventsResponse {
 //   EventItem    = frame 1개 row (디버깅 / 학습용)
 //   EpisodeItem  = 사건 전체를 1줄로 집계 (운영 화면용)
 //
-// 자세한 spec / 화면 매핑 가이드: docs/frontend/recent-alerts-episode-api.md
+// 자세한 spec / 화면 매핑 가이드: docs/api-contract/recent-alerts-episode-api.md
 export interface EpisodeItem {
   episode_id: string              // 사건 UUID — 같은 사건의 모든 frame row 가 공유
   cam_id: string | null           // 카메라 ("cam-01"). null = 옛 데이터 (단일 카메라 시절)
@@ -95,7 +95,7 @@ export interface LevelCounts {
 // 모든 수치는 *사건(episode) 단위*. 같은 사고 (30 fps × 5초 = 150 row) 가
 // 1 사건으로 카운트. episode_id NULL row (단발성 alert) 는 통계에서 제외.
 //
-// 자세한 카드별 화면 매핑: docs/frontend/today-kpi-cards.md
+// 자세한 카드별 화면 매핑: docs/api-contract/today-kpi-cards.md
 export interface StatsSummaryResponse {
   // 오늘 자정 UTC 이후 발생한 사건 수 (= 고유 episode_id 수).
   today_total: number

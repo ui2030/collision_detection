@@ -341,7 +341,7 @@ async def get_event_episodes(
     = 150 row 로 흘러와도 응답에선 1 item.
 
     episode_id NULL row (단발성 alert) 는 *제외* — 사건 단위 집계 의미 없음.
-    더 자세한 spec / 화면 매핑: docs/frontend/recent-alerts-episode-api.md
+    더 자세한 spec / 화면 매핑: docs/api-contract/recent-alerts-episode-api.md
     """
     cutoff = datetime.now(UTC) - timedelta(hours=since_hours)
 
