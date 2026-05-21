@@ -1,9 +1,11 @@
 # 첫 실행 가이드 (Docker)
 
-> 로컬에서 Docker 로 처음 전체 스택을 띄울 때 보는 문서. 흔한 트러블슈팅 + Docker 실행에서 자주 만지는 env 도 여기 있음 (`USE_REAL_INFERENCE`, 충돌 임계값 `PROX_*_RATIO`).
+> 로컬에서 Docker 로 처음 전체 스택을 띄울 때 보는 문서. 흔한 *첫 실행* 트러블슈팅 + Docker 실행에서 자주 만지는 env 도 여기 있음 (`USE_REAL_INFERENCE`, 충돌 임계값 `PROX_*_RATIO`).
 >
 > 다른 주제는 따로:
 > - 어떤 env 가 있는지 전체 보려면 — [`.env.example`](../.env.example) 한 곳에 다 적혀 있음
+> - **운영 중 발생하는 진단 흐름 (502/404/ECONNREFUSED, MJPEG vs WS 채널, mock-camera DNS 실패 등)** — [docs/troubleshooting.md](troubleshooting.md)
+> - **Docker Desktop 자체 손상 / 디스크 정리** — [docs/docker-cleanup.md](docker-cleanup.md)
 > - EC2 배포 / 이미지로만 실행 — [docs/ec2-deploy.md](ec2-deploy.md)
 > - Python 가상환경 셋업 (CV / backend 코드 작성) — [README.md](../README.md) Setup 섹션
 > - 시스템 구조 / 데이터 흐름 / API — [docs/architecture.md](architecture.md)
@@ -148,7 +150,9 @@ mock-camera 컨테이너가 `Exited` 면:
 docker compose logs mock-camera   # 오류 메시지 확인
 ```
 
-가장 흔한 원인: `infra/video/test.mp4` 파일이 없음. 해당 경로에 mp4 파일 복사 후 재시작.
+가장 흔한 원인: `data/video/test5.mp4` 같은 mp4 파일이 없음. 해당 경로에 mp4 파일 복사 후 재시작.
+
+만약 inference 로그에 `Failed to resolve hostname mock-camera` 가 보이면 mock-camera 가 *같은 네트워크* 에 없는 것 → [docs/troubleshooting.md §1.D](troubleshooting.md#d-inference-로그에-failed-to-resolve-hostname-mock-camera) 참고.
 
 ### 브라우저에서 `/stream.mjpg` 가 까만 화면
 

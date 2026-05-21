@@ -88,6 +88,8 @@ sequenceDiagram
 
 ## 서비스 구성 (5개 컨테이너)
 
+> `cd-net` 은 `docker-compose.yml` 의 top-level `networks:` 블록에 선언된 **Compose 가 자동 생성하는 bridge 네트워크**. 같은 네트워크 안 컨테이너끼리는 `http://backend:8080` 처럼 서비스명을 hostname 으로 호출. 자동 생성 메커니즘 / 라이프사이클 / `external: true` 차이는 [learning/17-docker-port-mapping.md §5](learning/17-docker-port-mapping.md#5-더-나은-패턴--docker-network--서비스명-통신) 참고.
+
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                        cd-net (Docker bridge)               │

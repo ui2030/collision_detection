@@ -148,6 +148,78 @@ location /api/ {
 prod 모드 (Nginx) 에선 이게 동작. dev 모드 (Vite) 에서도 `vite.config.ts` 의
 proxy target 을 `http://backend:8080` (서비스명) 으로 설정해두면 컨테이너 안에서도 동작한다.
 
+### 5-1. `cd-net` 은 누가 만드나? — Compose 의 네트워크 자동 생성
+
+`docker compose up` 했을 때, `docker network create cd-net` 같은 명령을 따로
+안 쳤는데도 통신이 되는 이유는 **Compose 가 알아서 만들어주기 때문**.
+
+동작 순서 (한 번의 `docker compose up` 안에서):
+
+1. Compose 파일의 **top-level `networks:` 블록**을 읽음
+2. 해당 이름의 네트워크가 **이미 있으면 재사용**, 없으면 **`bridge` 드라이버로 생성**
+3. 생성되는 실제 이름은 `<프로젝트명>_<네트워크명>` — 우리 프로젝트는
+   `collision_detection_cd-net`
+   - 프로젝트명 기본값은 compose 파일이 있는 폴더명. `-p myproj` 옵션이나
+     `COMPOSE_PROJECT_NAME` 환경변수로 override 가능.
+4. 각 서비스의 `networks: - cd-net` 에 맞춰 컨테이너를 attach
+5. 컨테이너 안의 DNS resolver 에 다른 서비스명들을 등록 (이걸로 `http://backend:8080` 가 동작)
+
+확인 명령:
+
+```bash
+docker network ls | grep cd-net
+# → collision_detection_cd-net   bridge   local
+
+docker network inspect collision_detection_cd-net
+# Containers 항목에 backend / frontend / inference / postgres 가 보여야 정상
+```
+
+### 5-2. top-level `networks:` 선언이 빠지면?
+
+서비스 안에서 `networks: - cd-net` 만 쓰고 top-level 선언이 없으면 Compose 가 거부:
+
+```text
+service "backend" refers to undefined network cd-net
+```
+
+→ **반드시 top-level 에도 `networks: cd-net:` 가 있어야** 자동 생성 대상이 됨.
+
+### 5-3. `networks:` 를 아예 안 쓰면?
+
+서비스 어디에도 `networks:` 가 없으면 Compose 가 **default 네트워크**
+(`<프로젝트명>_default`) 를 자동 생성하고 모든 서비스를 거기 붙임. 서비스명 DNS 도
+똑같이 동작.
+
+→ 그럼 왜 `cd-net` 을 굳이 명시했나? **이름을 명확히** (디버깅·로그 식별 쉬움) +
+나중에 여러 네트워크 분리 (예: `cd-net` + `db-net` 으로 DB 격리) 로 확장할 여지를
+열어둔 것.
+
+### 5-4. 라이프사이클 — 언제 사라지나?
+
+| 명령                       | 네트워크                | 볼륨 (`pg_data`)        |
+| -------------------------- | ----------------------- | ----------------------- |
+| `docker compose stop`      | 유지                    | 유지                    |
+| `docker compose down`      | **제거**                | 유지                    |
+| `docker compose down -v`   | 제거                    | **제거**                |
+| `docker compose up` (재실행) | 없으면 재생성, 있으면 재사용 | 항상 재사용             |
+
+볼륨은 `-v` 가 있어야 지워지지만 **네트워크는 `down` 만으로 사라진다** — 헷갈리지
+말 것.
+
+### 5-5. `external: true` — 외부 네트워크 재사용
+
+여러 compose 프로젝트가 **하나의 공통 네트워크** 를 공유해야 할 때 사용:
+
+```yaml
+networks:
+  cd-net:
+    external: true   # Compose 가 만들지 않음, 이미 있어야 함
+```
+
+이 경우 사용자가 미리 `docker network create cd-net` 으로 만들어둬야 하고,
+`docker compose down` 으로도 **삭제되지 않음**. 우리 프로젝트는 지금
+external 안 쓰므로 **항상 자동 생성/삭제 모드**.
+
 ## 6. 자주 막히는 케이스 체크리스트
 
 | 증상                                         | 원인                                       | 해결                                                                    |
