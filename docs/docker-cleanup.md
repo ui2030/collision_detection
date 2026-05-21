@@ -103,3 +103,72 @@ Mac은 Apple Silicon(ARM64), EC2는 Intel(AMD64).
 아키텍처가 달라서 Mac에서 그냥 빌드한 이미지를 EC2에 올리면 실행 오류가 납니다.
 `buildx --platform linux/amd64`로 크로스컴파일해서 AMD64 이미지로 빌드하는 것.
 Docker Compose YAML은 실행 담당, buildx는 빌드(크로스컴파일) 담당으로 역할이 다릅니다.
+
+---
+
+## Docker Desktop 손상 복구 (containerd content store 깨짐)
+
+증상 — `docker system prune` / 빌드 / pull 중 갑자기:
+
+```
+Error response from daemon: rpc error: code = Unknown desc = blob sha256:... expected at
+/var/lib/desktop-containerd/.../blobs/sha256/...: input/output error
+```
+
+또는:
+
+```
+request returned 500 Internal Server Error for API route ... /containers/prune
+```
+
+= **Docker Desktop 의 containerd 메타데이터엔 blob 이 적혀있는데 실제 파일 읽기 실패**. 이전 prune / 빌드가 중간에 강제 종료됐거나 VM 디스크 손상.
+
+### 1단계 — Docker Desktop 재시작 (가장 약한 처방, 잘 안 풀림)
+
+```bash
+osascript -e 'quit app "Docker"'    # Mac
+# Windows: 트레이 아이콘 우클릭 → Quit Docker Desktop
+open -a Docker                       # Mac
+```
+
+대부분 이 단계에선 풀리지 않습니다 (content store 자체가 깨진 거라).
+
+### 2단계 — Docker Desktop GUI 의 Troubleshoot (추천, 클릭 한 번)
+
+1. Docker Desktop 메뉴바 → ⚙️ Settings
+2. 좌측 하단 🐞 **Troubleshoot**
+3. **"Clean / Purge data"** 클릭 → 이미지/컨테이너/볼륨 모두 삭제, 앱 설정은 유지
+
+`Reset to factory defaults` 는 설정까지 초기화 — Clean 으로 안 풀릴 때만.
+
+### 3단계 — CLI 강제 초기화 (Mac, Troubleshoot 실패 시)
+
+⚠ **모든 Docker 데이터 (이 프로젝트뿐 아니라 전부) 삭제**. 다른 프로젝트 이미지 / DB 도 같이 사라짐.
+
+```bash
+osascript -e 'quit app "Docker"'
+rm -rf ~/Library/Containers/com.docker.docker/Data/vms
+rm -rf ~/Library/Group\ Containers/group.com.docker
+open -a Docker
+```
+
+Docker Desktop 이 *첫 실행처럼* 권한 다이얼로그 + 라이선스 동의를 다시 띄울 수 있음. 그 단계 통과해야 daemon 올라옴.
+
+### 4단계 — 복구 확인 + 재빌드
+
+```bash
+docker info        # daemon 살아있는지 (Cannot connect ... 아니어야)
+docker ps -a       # 컨테이너 0개
+docker images      # 이미지 0개
+docker volume ls   # 볼륨 0개
+
+cd <project>
+docker compose up -d --build   # 처음부터 다시 빌드 (5~15분)
+```
+
+빌드 진행 보고 싶으면 `-d` 빼고 실행. 끝나면 `docker compose ps` 로 모든 서비스 `Up` 확인.
+
+### 예방
+
+- prune / 빌드 *중간에 강제 종료 (Ctrl+C, 컴퓨터 절전)* 하지 않기. 진행 중이면 끝까지 기다리기.
+- 디스크 공간 여유 부족하면 prune 중 같은 손상 또 남 — `df -h ~` 로 사전 확인.

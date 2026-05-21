@@ -14,7 +14,9 @@
 | **NVIDIA GPU 활용** (Linux 또는 Windows+WSL2, EC2 G/P 인스턴스) | 아래 **빠른 시작 → GPU 활용** + [docs/first-run.md §GPU](docs/first-run.md) |
 | Python 코드 작성 (CV / backend) | 아래 **Setup** |
 | `.env` 에 어떤 변수가 있나 | **[.env.example](.env.example)** — env 는 여기 한 곳에서 관리 |
-| 포트 충돌 / 빌드 오류 / 기타 트러블 | [docs/first-run.md](docs/first-run.md) 트러블슈팅 |
+| 처음 띄울 때 포트 충돌 / 빌드 오류 | [docs/first-run.md](docs/first-run.md) 트러블슈팅 |
+| **운영 중 502 / 404 / 영상 안 나옴 / mock-camera DNS 실패** | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| **Docker Desktop 자체 손상** (`input/output error` 등) | [docs/docker-cleanup.md §Docker Desktop 손상 복구](docs/docker-cleanup.md) |
 | 시스템 구조 / API 목록 | [docs/architecture.md](docs/architecture.md) |
 | 현재 Phase / 미결 / URL 표 | [docs/STATUS.md](docs/STATUS.md) |
 | 데이터 보존 정책 (90일 등) | [docs/data-governance.md](docs/data-governance.md) |
@@ -195,7 +197,9 @@ pre-commit run --all-files
 |------|------|
 | 현재 Phase / 미결 항목 | [docs/STATUS.md](docs/STATUS.md) |
 | 시스템 구조 / 데이터 흐름 | [docs/architecture.md](docs/architecture.md) |
-| 로컬 Docker 상세 가이드 / 트러블슈팅 | [docs/first-run.md](docs/first-run.md) |
+| 로컬 Docker 첫 실행 가이드 | [docs/first-run.md](docs/first-run.md) |
+| 운영 트러블슈팅 (502/404, 영상, DNS) | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Docker 용량 / Desktop 손상 복구 | [docs/docker-cleanup.md](docs/docker-cleanup.md) |
 | EC2 배포 상세 | [docs/ec2-deploy.md](docs/ec2-deploy.md) |
 | 데이터 보존 정책 | [docs/data-governance.md](docs/data-governance.md) |
 
