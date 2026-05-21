@@ -62,6 +62,12 @@ export interface EpisodeItem {
   ended_at: string                // ISO 8601 UTC. 사건 마지막 frame 시각
   max_risk: number                // 0.0 ~ 1.0. 사건 동안 가장 큰 위험도
   level: RiskLevel                // max_risk 에서 파생: "주의" | "경고" | "위험"
+  // 사건의 두 트랙 ID (예: [10, 20]). 사건 첫 row 의 track_ids.
+  // "최고 위험 객체" 카드의 "지게차 #7" 같은 표시에 사용 (#7 = track_ids[0]).
+  // ⚠ track_id 는 *세션 식별자* — 영구 ID 아님 (재검출 시 새 번호 부여).
+  // 영구 운영번호 (asset_id "FK-007") 가 필요하면 자산관리 시스템 도입 후.
+  // null = tracks_snapshot 이 비어있는 비정상 케이스 (드뭄).
+  track_ids: number[] | null
   // 충돌 관련 두 객체 종류 (예: ["forklift", "person"]).
   // null = 사건 첫 row 의 tracks_snapshot 이 비어있는 케이스 (드뭄).
   track_classes: [string, string] | null
@@ -84,10 +90,22 @@ export interface LevelCounts {
   위험: number
 }
 
+// GET /stats/summary 응답 — 대시보드 KPI 카드 통합.
+//
+// 모든 수치는 *사건(episode) 단위*. 같은 사고 (30 fps × 5초 = 150 row) 가
+// 1 사건으로 카운트. episode_id NULL row (단발성 alert) 는 통계에서 제외.
+//
+// 자세한 카드별 화면 매핑: docs/frontend/today-kpi-cards.md
 export interface StatsSummaryResponse {
+  // 오늘 자정 UTC 이후 발생한 사건 수 (= 고유 episode_id 수).
   today_total: number
+  // 사건의 max_risk 기준 단계별 분류 — *한 사건 = 한 단계에만* 카운트.
+  // 예: risk 0.5 → 0.9 변화한 사건은 max=0.9 라 "위험" 1건에만 들어감.
   by_level: LevelCounts
+  // 가장 최근 *사건* 의 max_risk. DB 비어있으면 null.
   latest_risk: number | null
+  // 오늘의 *최고 위험* 사건 1개 — "최고 위험 객체" 카드용. DB 비어있으면 null.
+  top_risk_episode: EpisodeItem | null
 }
 
 // ── GET /stats/hourly ────────────────────────────────────────────────────────

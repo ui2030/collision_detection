@@ -488,6 +488,12 @@ class EpisodeItem(BaseModel):
     ended_at: datetime  # 사건 마지막 frame 시각 (= MAX(created_at))
     max_risk: float  # 사건 동안 가장 큰 risk (= MAX(risk))
     level: RiskLevel  # max_risk → 주의/경고/위험 매핑
+    # 사건의 두 트랙 ID (예: [10, 20]). 사건 첫 row 의 track_ids 그대로.
+    # frontend "최고 위험 객체" 카드의 "지게차 #7" 같은 표시에 사용.
+    # ⚠ track_id 는 *세션 식별자* — 영구 ID 아님 (BoT-SORT 재검출 시 새 번호).
+    # 영구 운영번호 (asset_id) 가 필요하면 자산관리 시스템 도입 후 backend 가 매핑.
+    # null = tracks_snapshot 이 비어있는 비정상 케이스 (드뭄).
+    track_ids: list[int] | None = None
     # 충돌 관련 두 객체 종류 — tracks_snapshot 에서 추출.
     # 예: ("forklift", "person"). null = 첫 row 의 snapshot 이 비어있는 케이스 (드뭄).
     track_classes: tuple[str, str] | None = None
@@ -513,16 +519,24 @@ class LevelCounts(BaseModel):
 
 
 class StatsSummaryResponse(BaseModel):
-    """GET /stats/summary 응답 — 대시보드 KPI 카드.
+    """GET /stats/summary 응답 — 대시보드 KPI 카드 통합.
 
-    today_total: 오늘 자정 UTC 이후 발생한 전체 이벤트 수.
-    by_level: 오늘 단계별 분류.
-    latest_risk: 가장 최근 이벤트의 risk 값. DB 가 비어있으면 None.
+    *모든 수치는 사건(episode) 단위*. frame 단위가 아님. 같은 사고가 30 fps ×
+    5초 = 150 row 로 흘러와도 *1 사건* 으로 카운트.
+    episode_id NULL row (단발성 alert) 는 통계에서 제외.
+
+    today_total: 오늘 자정 UTC 이후 발생한 *사건* 수 (= 고유 episode_id 수).
+    by_level: 사건의 max_risk 기준 단계별 분류 — *한 사건은 한 단계에만* 카운트
+              (예: risk 0.5 → 0.9 변화한 사건은 max=0.9 라 "위험" 에만).
+    latest_risk: 가장 최근 *사건* 의 max_risk. DB 가 비어있으면 None.
+    top_risk_episode: 오늘의 *최고 위험* 사건 1개 — "최고 위험 객체" 카드용.
+                     DB 가 비어있으면 None.
     """
 
     today_total: int
     by_level: LevelCounts
     latest_risk: float | None
+    top_risk_episode: EpisodeItem | None = None
 
 
 class HourlyBucket(BaseModel):

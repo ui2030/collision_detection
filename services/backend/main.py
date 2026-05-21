@@ -392,7 +392,6 @@ async def get_event_episodes(
     # episode_id IN (...) + ORDER BY created_at ASC 로 한 episode 당 첫 row 만 pick.
     # PostgreSQL DISTINCT ON 으로 한 번에 처리 (가장 효율).
     episode_ids = [row.episode_id for row in agg_rows]
-    from sqlalchemy import distinct  # noqa: F401  # 미사용이지만 PostgreSQL DISTINCT ON 의도 명시
 
     first_row_stmt = (
         select(
@@ -444,44 +443,137 @@ async def get_event_episodes(
 async def get_stats_summary(
     session: SessionDep,
 ) -> StatsSummaryResponse:
-    """오늘(UTC 자정 이후) 이벤트 집계 — 대시보드 KPI 카드용.
+    """오늘(UTC 자정 이후) *사건 단위* 집계 — 대시보드 KPI 카드용.
 
-    today_total : 오늘 발생한 전체 이벤트 수.
-    by_level    : 위험 단계별 건수 (주의 / 경고 / 위험).
-    latest_risk : 가장 최근 이벤트의 risk 값. 이벤트가 없으면 null.
+    이전 frame 단위 count 의 문제 (한 사건이 ~150 row 라 숫자 10배 부풀고, 사건이
+    risk 0.5→0.9 변하면 주의/경고/위험 모두 카운트) 를 해결. episode_id 로 group
+    by 해서:
+      today_total : 오늘 발생한 *사건 수* (고유 episode_id).
+      by_level    : 각 사건의 max_risk 기준 단계 분류 — *한 사건 = 한 단계만*.
+      latest_risk : 가장 최근 *사건* 의 max_risk.
+      top_risk_episode : 오늘 max(max_risk) 사건 1개 (최고 위험 객체 카드용).
 
-    오늘 기준은 서버 UTC 자정. 타임존 처리:
-      DB 의 created_at 은 timezone=True (timestamptz) — UTC 로 저장됨.
-      여기서 만드는 today_start 도 UTC aware datetime 으로 비교 → 정확.
+    episode_id NULL row (단발성 alert) 는 통계에서 제외 — 사건 단위 의미 없음.
+
+    오늘 기준: 서버 UTC 자정. 타임존: DB 의 created_at 은 timestamptz (UTC),
+    today_start 도 UTC aware datetime 으로 비교 → 정확.
     """
     today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 
-    today_filter = CollisionEvent.created_at >= today_start
+    # ── 사건 단위 집계 subquery ─────────────────────────────────────────────
+    # 오늘의 episode 별 (episode_id, cam_id, started_at, ended_at, max_risk, frame_count).
+    # 이걸 base 로 today_total / by_level / latest_risk / top_risk_episode 다 도출.
+    today_episodes_stmt = (
+        select(
+            CollisionEvent.episode_id.label("episode_id"),
+            CollisionEvent.cam_id.label("cam_id"),
+            func.min(CollisionEvent.created_at).label("started_at"),
+            func.max(CollisionEvent.created_at).label("ended_at"),
+            func.max(CollisionEvent.risk).label("max_risk"),
+            func.count().label("frame_count"),
+        )
+        .where(
+            CollisionEvent.created_at >= today_start,
+            CollisionEvent.episode_id.isnot(None),
+        )
+        .group_by(CollisionEvent.episode_id, CollisionEvent.cam_id)
+        .subquery()
+    )
 
+    # today_total = 오늘 사건 수.
     today_total: int = (
-        await session.execute(select(func.count()).select_from(CollisionEvent).where(today_filter))
+        await session.execute(select(func.count()).select_from(today_episodes_stmt))
     ).scalar_one()
 
+    # by_level = 사건의 max_risk 기준 분류. 한 사건은 한 단계에만.
     counts: dict[str, int] = {}
     for lv, (lo, hi) in RISK_THRESHOLDS.items():
         counts[lv] = (
             await session.execute(
                 select(func.count())
-                .select_from(CollisionEvent)
-                .where(today_filter, CollisionEvent.risk >= lo, CollisionEvent.risk < hi)
+                .select_from(today_episodes_stmt)
+                .where(
+                    today_episodes_stmt.c.max_risk >= lo,
+                    today_episodes_stmt.c.max_risk < hi,
+                )
             )
         ).scalar_one()
 
+    # latest_risk = 가장 최근 *사건* 의 max_risk (started_at 가장 늦은 것).
     latest_risk: float | None = (
         await session.execute(
-            select(CollisionEvent.risk).order_by(CollisionEvent.created_at.desc()).limit(1)
+            select(today_episodes_stmt.c.max_risk)
+            .order_by(today_episodes_stmt.c.started_at.desc())
+            .limit(1)
         )
     ).scalar_one_or_none()
+
+    # top_risk_episode = max(max_risk) 사건 1개. 동률이면 더 늦게 시작한 것.
+    top_row = (
+        await session.execute(
+            select(
+                today_episodes_stmt.c.episode_id,
+                today_episodes_stmt.c.cam_id,
+                today_episodes_stmt.c.started_at,
+                today_episodes_stmt.c.ended_at,
+                today_episodes_stmt.c.max_risk,
+                today_episodes_stmt.c.frame_count,
+            )
+            .order_by(
+                today_episodes_stmt.c.max_risk.desc(),
+                today_episodes_stmt.c.started_at.desc(),
+            )
+            .limit(1)
+        )
+    ).one_or_none()
+
+    top_risk_episode: EpisodeItem | None = None
+    if top_row is not None:
+        # top episode 의 첫 row 에서 track_ids + tracks_snapshot + reason 추출.
+        first_row = (
+            await session.execute(
+                select(
+                    CollisionEvent.track_ids,
+                    CollisionEvent.tracks_snapshot,
+                    CollisionEvent.reason,
+                )
+                .where(CollisionEvent.episode_id == top_row.episode_id)
+                .order_by(CollisionEvent.created_at.asc())
+                .limit(1)
+            )
+        ).one_or_none()
+
+        track_ids: list[int] | None = None
+        track_classes: tuple[str, str] | None = None
+        reason: str | None = None
+        if first_row is not None:
+            track_ids = list(first_row.track_ids) if first_row.track_ids else None
+            reason = first_row.reason
+            snap = first_row.tracks_snapshot
+            if snap and len(snap) >= 2:
+                c0 = snap[0].get("class_name")
+                c1 = snap[1].get("class_name")
+                if c0 and c1:
+                    track_classes = (c0, c1)
+
+        top_risk_episode = EpisodeItem(
+            episode_id=top_row.episode_id,
+            cam_id=top_row.cam_id,
+            started_at=top_row.started_at,
+            ended_at=top_row.ended_at,
+            max_risk=top_row.max_risk,
+            level=_risk_to_level(top_row.max_risk),  # type: ignore[arg-type]
+            track_ids=track_ids,
+            track_classes=track_classes,
+            reason=reason,
+            frame_count=top_row.frame_count,
+        )
 
     return StatsSummaryResponse(
         today_total=today_total,
         by_level=LevelCounts(**counts),
         latest_risk=latest_risk,
+        top_risk_episode=top_risk_episode,
     )
 
 
