@@ -80,6 +80,8 @@ from schemas import (
     CameraInfo,
     CamerasResponse,
     CleanupResponse,
+    EpisodeItem,
+    EpisodesResponse,
     EventItem,
     EventsResponse,
     HeatmapPoint,
@@ -322,6 +324,120 @@ async def get_events(
         for row in rows
     ]
     return EventsResponse(items=items, total=total, limit=limit, offset=offset)
+
+
+@app.get("/events/episodes", response_model=EpisodesResponse)
+async def get_event_episodes(
+    session: SessionDep,
+    limit: int = Query(20, ge=1, le=100, description="페이지당 사건 수 (최대 100)"),
+    offset: int = Query(0, ge=0, description="건너뛸 사건 수"),
+    since_hours: int = Query(24, ge=1, le=168, description="최근 N시간 안의 사건만 (1~168=일주일)"),
+    cam_id: str | None = Query(None, description="특정 카메라만 필터 ('cam-01' 등)"),
+    level: str | None = Query(None, description="위험 단계 필터: 주의 | 경고 | 위험"),
+) -> EpisodesResponse:
+    """사건(episode) 단위 집계 — "최근 알림" 패널용.
+
+    같은 episode_id 의 frame row 들을 1줄로 묶어서 반환. 한 사고가 30 fps × 5초
+    = 150 row 로 흘러와도 응답에선 1 item.
+
+    episode_id NULL row (단발성 alert) 는 *제외* — 사건 단위 집계 의미 없음.
+    더 자세한 spec / 화면 매핑: docs/frontend/recent-alerts-episode-api.md
+    """
+    cutoff = datetime.now(UTC) - timedelta(hours=since_hours)
+
+    # ── Step 1: episode 별 집계 (group by episode_id) ──────────────────────
+    # MIN/MAX(created_at) = 사건 시작/종료, MAX(risk) = 사건 동안 가장 큰 위험,
+    # COUNT(*) = 그 episode 가 throttle 통과한 frame row 수 (참고용).
+    # cam_id 는 GROUP BY 에 같이 — 한 episode 안에서는 같은 카메라 (정상 케이스).
+    base_where = [
+        CollisionEvent.created_at >= cutoff,
+        CollisionEvent.episode_id.isnot(None),
+    ]
+    if cam_id:
+        base_where.append(CollisionEvent.cam_id == cam_id)
+
+    agg_stmt = (
+        select(
+            CollisionEvent.episode_id,
+            CollisionEvent.cam_id,
+            func.min(CollisionEvent.created_at).label("started_at"),
+            func.max(CollisionEvent.created_at).label("ended_at"),
+            func.max(CollisionEvent.risk).label("max_risk"),
+            func.count().label("frame_count"),
+        )
+        .where(*base_where)
+        .group_by(CollisionEvent.episode_id, CollisionEvent.cam_id)
+        .order_by(func.min(CollisionEvent.created_at).desc())
+    )
+
+    # level 필터는 HAVING — episode 의 max_risk 가 해당 단계에 속하는지.
+    if level in RISK_THRESHOLDS:
+        lo, hi = RISK_THRESHOLDS[level]
+        agg_stmt = agg_stmt.having(
+            func.max(CollisionEvent.risk) >= lo,
+            func.max(CollisionEvent.risk) < hi,
+        )
+
+    # 총 사건 수 (페이지네이션 UI 용) — agg_stmt 의 subquery 로 count.
+    total: int = (
+        await session.execute(select(func.count()).select_from(agg_stmt.subquery()))
+    ).scalar_one()
+
+    agg_rows = (await session.execute(agg_stmt.limit(limit).offset(offset))).all()
+    if not agg_rows:
+        return EpisodesResponse(items=[], total=total, limit=limit, offset=offset)
+
+    # ── Step 2: 각 episode 의 *첫 row* 의 tracks_snapshot + reason 추출 ────
+    # track_classes / reason 은 사건 *시작 시점* 값을 보여줌 — frame 단위 변화는 무시.
+    # episode_id IN (...) + ORDER BY created_at ASC 로 한 episode 당 첫 row 만 pick.
+    # PostgreSQL DISTINCT ON 으로 한 번에 처리 (가장 효율).
+    episode_ids = [row.episode_id for row in agg_rows]
+    from sqlalchemy import distinct  # noqa: F401  # 미사용이지만 PostgreSQL DISTINCT ON 의도 명시
+
+    first_row_stmt = (
+        select(
+            CollisionEvent.episode_id,
+            CollisionEvent.reason,
+            CollisionEvent.tracks_snapshot,
+        )
+        .where(CollisionEvent.episode_id.in_(episode_ids))
+        .order_by(CollisionEvent.episode_id, CollisionEvent.created_at.asc())
+        .distinct(CollisionEvent.episode_id)  # PostgreSQL DISTINCT ON
+    )
+    first_rows = (await session.execute(first_row_stmt)).all()
+    # episode_id → (reason, tracks_snapshot) 매핑.
+    first_by_eid: dict[str, tuple[str | None, list[dict] | None]] = {
+        r.episode_id: (r.reason, r.tracks_snapshot) for r in first_rows
+    }
+
+    # ── Step 3: 응답 조립 ──────────────────────────────────────────────────
+    items: list[EpisodeItem] = []
+    for row in agg_rows:
+        reason, snapshot = first_by_eid.get(row.episode_id, (None, None))
+        # tracks_snapshot 에서 첫 두 객체의 class_name 추출.
+        # db.py 의 snapshot 생성이 track_ids 순서를 보장 → snapshot[0/1] 이 짝.
+        track_classes: tuple[str, str] | None = None
+        if snapshot and len(snapshot) >= 2:
+            c0 = snapshot[0].get("class_name")
+            c1 = snapshot[1].get("class_name")
+            if c0 and c1:
+                track_classes = (c0, c1)
+
+        items.append(
+            EpisodeItem(
+                episode_id=row.episode_id,
+                cam_id=row.cam_id,
+                started_at=row.started_at,
+                ended_at=row.ended_at,
+                max_risk=row.max_risk,
+                level=_risk_to_level(row.max_risk),  # type: ignore[arg-type]
+                track_classes=track_classes,
+                reason=reason,
+                frame_count=row.frame_count,
+            )
+        )
+
+    return EpisodesResponse(items=items, total=total, limit=limit, offset=offset)
 
 
 @app.get("/stats/summary", response_model=StatsSummaryResponse)

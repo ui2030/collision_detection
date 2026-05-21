@@ -45,6 +45,37 @@ export interface EventsResponse {
   offset: number
 }
 
+// "최근 알림" 패널용 — 사건(episode) 단위 집계.
+//
+// GET /api/events/episodes 의 한 항목. 같은 episode_id 의 frame row 들을
+// backend 가 group by 해서 1줄로 반환합니다.
+//
+// EventItem (frame 단위) 과의 관계:
+//   EventItem    = frame 1개 row (디버깅 / 학습용)
+//   EpisodeItem  = 사건 전체를 1줄로 집계 (운영 화면용)
+//
+// 자세한 spec / 화면 매핑 가이드: docs/frontend/recent-alerts-episode-api.md
+export interface EpisodeItem {
+  episode_id: string              // 사건 UUID — 같은 사건의 모든 frame row 가 공유
+  cam_id: string | null           // 카메라 ("cam-01"). null = 옛 데이터 (단일 카메라 시절)
+  started_at: string              // ISO 8601 UTC. 사건 첫 frame 시각
+  ended_at: string                // ISO 8601 UTC. 사건 마지막 frame 시각
+  max_risk: number                // 0.0 ~ 1.0. 사건 동안 가장 큰 위험도
+  level: RiskLevel                // max_risk 에서 파생: "주의" | "경고" | "위험"
+  // 충돌 관련 두 객체 종류 (예: ["forklift", "person"]).
+  // null = 사건 첫 row 의 tracks_snapshot 이 비어있는 케이스 (드뭄).
+  track_classes: [string, string] | null
+  reason: string | null           // 사건 첫 row 의 reason 영어 코드 ("imminent" 등)
+  frame_count: number             // 이 episode 의 DB row 수 (참고용)
+}
+
+export interface EpisodesResponse {
+  items: EpisodeItem[]
+  total: number
+  limit: number
+  offset: number
+}
+
 // ── GET /stats/summary ───────────────────────────────────────────────────────
 
 export interface LevelCounts {

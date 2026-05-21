@@ -469,6 +469,41 @@ class EventsResponse(BaseModel):
     offset: int
 
 
+class EpisodeItem(BaseModel):
+    """GET /events/episodes 응답의 사건 1건.
+
+    같은 episode_id 의 collision_events row 들을 집계해 1줄로 반환.
+    "최근 알림" 같은 운영자 UI 가 사건 단위로 표시할 때 사용.
+
+    EventItem (frame 단위) 와의 관계:
+        EventItem    = 사건 안의 frame 1개 row (디버깅 / 학습용)
+        EpisodeItem  = 사건 전체를 1줄로 집계 (운영 화면용)
+
+    자세한 spec / 화면 매핑 가이드: docs/frontend/recent-alerts-episode-api.md
+    """
+
+    episode_id: str  # 사건 UUID — 같은 사건의 모든 frame row 가 공유
+    cam_id: str | None  # 카메라 식별자 ("cam-01" 등). null = 옛 데이터
+    started_at: datetime  # 사건 첫 frame 시각 (= MIN(created_at))
+    ended_at: datetime  # 사건 마지막 frame 시각 (= MAX(created_at))
+    max_risk: float  # 사건 동안 가장 큰 risk (= MAX(risk))
+    level: RiskLevel  # max_risk → 주의/경고/위험 매핑
+    # 충돌 관련 두 객체 종류 — tracks_snapshot 에서 추출.
+    # 예: ("forklift", "person"). null = 첫 row 의 snapshot 이 비어있는 케이스 (드뭄).
+    track_classes: tuple[str, str] | None = None
+    reason: str | None  # 사건 첫 row 의 reason 영어 코드 ("imminent" / "approach" / "proximity")
+    frame_count: int  # 이 episode 의 DB row 수 (= COUNT(*)). 참고용.
+
+
+class EpisodesResponse(BaseModel):
+    """GET /events/episodes 페이지네이션 응답."""
+
+    items: list[EpisodeItem]
+    total: int  # 필터 조건 포함 전체 사건 수
+    limit: int
+    offset: int
+
+
 class LevelCounts(BaseModel):
     """위험 단계별 건수."""
 
