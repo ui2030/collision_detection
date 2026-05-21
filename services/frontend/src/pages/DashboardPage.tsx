@@ -12,6 +12,7 @@ import { RiskTrendChart } from '../features/stats/components/RiskTrendChart';
 import { QuickActions } from '../features/actions/components/QuickActions';
 import { VideoMonitor } from '../features/monitoring/components/VideoMonitor';
 import { RiskScoreCard } from '../features/monitoring/components/RiskScoreCard';
+import { useDetectionStream } from '../features/monitoring/hooks/useDetectionStream';
 import { useCurrentTime } from '../shared/hooks/useCurrentTime';
 import { MdPerson } from "react-icons/md";
 import { FaRegBell, FaShieldAlt } from "react-icons/fa";
@@ -27,7 +28,7 @@ function DashboardPage() {
   const incidentSummary = useDummyIncidents();
 
   const currentTime = useCurrentTime();
-
+  const detectionStream = useDetectionStream();
 
   return (
     <div className="dashboard-container">
@@ -54,7 +55,7 @@ function DashboardPage() {
           onOpenManage={() => setIsCameraManageOpen(true)}
         />
 
-        <VideoMonitor selectedCameraId={selectedCameraId} />
+        <VideoMonitor selectedCameraId={selectedCameraId} latestFrame={detectionStream.latestFrame} />
 
         <section className="sidebar-widgets">
 
@@ -64,7 +65,10 @@ function DashboardPage() {
             onOpenHistory={() => setIsIncidentHistoryOpen(true)}
           />
           
-          <RiskScoreCard selectedCameraId={selectedCameraId} />
+          <RiskScoreCard
+            selectedCameraId={selectedCameraId}
+            latestFrame={detectionStream.latestFrame}
+          />
         </section>
       </section>
 

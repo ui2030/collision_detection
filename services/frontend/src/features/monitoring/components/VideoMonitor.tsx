@@ -3,12 +3,14 @@ import { useMemo, useState } from 'react';
 import { DetectionOverlay } from './DetectionOverlay';
 import { useCameras } from '../../cameras/hooks/useCameras';
 import { getDisplayStreamUrl, getCameraStreamPath } from '../streams/videoStream';
+import type { DetectionFrame } from '../types/detection';
 
 interface VideoMonitorProps {
   selectedCameraId: string;
+  latestFrame: DetectionFrame | null;
 }
 
-export function VideoMonitor({ selectedCameraId }: VideoMonitorProps) {
+export function VideoMonitor({ selectedCameraId, latestFrame }: VideoMonitorProps) {
   const [isStreamLoaded, setIsStreamLoaded] = useState(false);
   const [isStreamError, setIsStreamError] = useState(false);
 
@@ -61,7 +63,7 @@ export function VideoMonitor({ selectedCameraId }: VideoMonitorProps) {
 
         <div className="video-dim-layer" />
 
-        <DetectionOverlay selectedCameraId={selectedCameraId} />
+        <DetectionOverlay selectedCameraId={selectedCameraId} latestFrame={latestFrame} />
       </div>
     </main>
   );
