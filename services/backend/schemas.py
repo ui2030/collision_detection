@@ -557,25 +557,6 @@ class StatsHourlyResponse(BaseModel):
     hours: int  # 조회 범위 (과거 몇 시간)
 
 
-class DetectionCountBucket(BaseModel):
-    """GET /stats/detection-counts 응답의 감지 건수 버킷 1개.
-
-    bucket_start: interval_minutes 기준으로 잘린 시작 시각.
-    interval_minutes=30이면 00:00, 00:30, 01:00 같은 단위로 내려간다.
-    """
-
-    bucket_start: datetime
-    count: int
-
-
-class StatsDetectionCountsResponse(BaseModel):
-    """GET /stats/detection-counts 응답 — 위험 추세 그래프용 감지 건수 집계."""
-
-    buckets: list[DetectionCountBucket]
-    hours: int
-    interval_minutes: int
-
-
 class RiskTypeResponse(BaseModel):
     """GET /stats/risk-type 응답 — 도넛 차트용 위험 유형별 분포.
 
