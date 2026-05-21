@@ -24,7 +24,6 @@ REST (대시보드):
   GET  /events             충돌 이벤트 목록 — 페이지네이션 + 위험 단계 필터
   GET  /stats/summary      오늘 KPI 카드 (총 건수, 단계별 건수, 최신 risk)
   GET  /stats/hourly       시간대별 이벤트 건수 (바 차트용, 기본 24h)
-  GET  /stats/detection-counts 30분 등 지정 간격별 이벤트 건수
   GET  /stats/risk-type    위험 유형별 분포 (도넛 차트용, reason 기반)
   GET  /cameras            카메라 목록 + 연결 상태 (현재 mock-camera 고정값)
   GET  /system/status      백엔드 업타임 + 카메라 수
@@ -87,13 +86,11 @@ from schemas import (
     EventsResponse,
     HeatmapPoint,
     HeatmapResponse,
-    DetectionCountBucket,
     HourlyBucket,
     LevelCounts,
     RiskHistoryPoint,
     RiskHistoryResponse,
     RiskTypeResponse,
-    StatsDetectionCountsResponse,
     StatsHourlyResponse,
     StatsSummaryResponse,
     SystemStatusResponse,
@@ -611,44 +608,6 @@ async def get_stats_hourly(
     rows = (await session.execute(stmt)).all()
     buckets = [HourlyBucket(hour=row.hour, count=row.count) for row in rows]
     return StatsHourlyResponse(buckets=buckets, hours=hours)
-
-
-@app.get("/stats/detection-counts", response_model=StatsDetectionCountsResponse)
-async def get_stats_detection_counts(
-    session: SessionDep,
-    hours: int = Query(24, ge=1, le=168, description="과거 몇 시간 조회 (최대 168 = 7일)"),
-    interval_minutes: int = Query(30, ge=1, le=1440, description="집계 간격 분 단위"),
-) -> StatsDetectionCountsResponse:
-    """지정 간격별 이벤트 건수 — 위험 추세 그래프용.
-
-    프론트의 시간대별 위험 추세는 30분 단위 tooltip을 사용하기로 했으므로,
-    기존 /stats/hourly 와 별도로 interval_minutes 기반 집계 API를 제공한다.
-    """
-    cutoff = datetime.now(UTC) - timedelta(hours=hours)
-    interval_seconds = interval_minutes * 60
-
-    # PostgreSQL epoch 초를 interval_seconds로 내림해서 30분 등 지정 간격 bucket 생성.
-    bucket_col = func.to_timestamp(
-        func.floor(func.extract("epoch", CollisionEvent.created_at) / interval_seconds)
-        * interval_seconds
-    )
-
-    stmt = (
-        select(bucket_col.label("bucket_start"), func.count().label("count"))
-        .where(CollisionEvent.created_at >= cutoff)
-        .group_by(bucket_col)
-        .order_by(bucket_col)
-    )
-
-    rows = (await session.execute(stmt)).all()
-    buckets = [
-        DetectionCountBucket(bucket_start=row.bucket_start, count=row.count) for row in rows
-    ]
-    return StatsDetectionCountsResponse(
-        buckets=buckets,
-        hours=hours,
-        interval_minutes=interval_minutes,
-    )
 
 
 @app.get("/stats/risk-type", response_model=RiskTypeResponse)
