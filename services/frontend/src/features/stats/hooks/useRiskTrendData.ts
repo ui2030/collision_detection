@@ -1,4 +1,4 @@
-// 위험 추세 차트에 바로 넣을 30분 단위 병합 데이터를 제공하는 React 훅
+// 위험 추세 차트에 바로 넣을 30분 단위 데이터를 제공하는 React 훅
 import { useCallback } from 'react';
 import { getAllEventEpisodes } from '../../alerts/api/eventsApi';
 import { usePollingQuery } from '../../../shared/hooks/usePollingQuery';
