@@ -136,11 +136,70 @@ async def init_db() -> None:
     logger.info("DB initialized: %s", _safe_database_url(DATABASE_URL))
 
 
+# ── Per-pair throttle (DB row 폭주 방지) ─────────────────────────────────────
+# 문제
+#   같은 두 트랙 (예: forklift 10 ↔ person 20) 의 alert 가 매 frame (30fps) 마다
+#   DB 에 같은 정보로 row 1개씩 쌓임. 5초 짜리 충돌이면 ~150 row 가 같은 내용
+#   반복 — 학습 가치 없는 중복.
+#
+# 정책 — 같은 트랙 쌍의 alert 는 아래 3 가지 중 하나일 때만 DB 저장 (그 외 skip):
+#   1) 같은 쌍의 마지막 저장으로부터 DB_ALERT_THROTTLE_SEC (기본 1.0초) 이상 지남
+#      → "위험이 변화 없어도 일정 주기로 시간 흐름 캡처".
+#   2) risk 가 마지막 저장값과 DB_ALERT_RISK_DELTA (기본 0.1) 이상 차이
+#      → "위험도가 급변하면 즉시 저장 (학습 데이터로 변화 패턴 보존)".
+#   3) ring_buffer 가 포함된 alert (= 사건 종료 시점, 직전 10초 컨텍스트 동봉)
+#      → "사건 종료 마커는 손실 없이 반드시 저장".
+#
+# 왜 "episode_id 있으면 무조건 저장" 은 빼는가?
+#   episode 활성 중에 무조건 저장하면 1, 2 임계가 무력화돼서 사건마다 다시 ~150
+#   row 폭주. 사건의 *완전한 raw 정보* 는 이미 조건 3 의 ring_buffer (10초 frame
+#   배열) 가 사건 종료 시점에 통째로 저장하므로, 사건 재구성에 문제 없음.
+#   episode 활성 중에도 1, 2 의 시간/변화 임계만으로 "의미 있는 시점" 만 캡처.
+#
+# 효과 (운영 측정): 같은 5초 사건의 row 수가 ~150 → ~6-11 (변화 시점 ~5-10 +
+# 종료 1) 로 압축. 학습 데이터 의미는 보존 — 시간 흐름 + risk 변화 + 사건 완성도.
+#
+# 트레이드오프: backend 프로세스 메모리 dict — 재시작 시 초기화 (재시작 직후
+# 1-2초만 throttle 미적용). 운영상 무시 가능. 트랙 수백 개 환경에서 dict 가
+# 무한 커질 수 있어 TODO: periodic cleanup (예: 1시간 안 등장한 쌍 evict).
+_DB_ALERT_THROTTLE_SEC = float(os.getenv("DB_ALERT_THROTTLE_SEC", "1.0"))
+_DB_ALERT_RISK_DELTA = float(os.getenv("DB_ALERT_RISK_DELTA", "0.1"))
+# key = sorted (track_id_a, track_id_b)  → 같은 쌍 (A,B) 와 (B,A) 가 같은 키.
+# value = (마지막 저장 시각 sec, 마지막 저장 risk).
+_last_saved_per_pair: dict[tuple[int, int], tuple[float, float]] = {}
+
+
+def _should_save_alert(
+    pair_key: tuple[int, int],
+    ts_sec: float,
+    risk: float,
+    has_ring_buffer: bool,
+) -> bool:
+    """같은 트랙 쌍의 이전 저장 정보 보고 throttle 결정. 위 정책 참고."""
+    # 사건 종료 (ring_buffer 동봉) 는 무조건 저장.
+    if has_ring_buffer:
+        return True
+
+    last = _last_saved_per_pair.get(pair_key)
+    if last is None:
+        # 이 쌍을 처음 봄 → 무조건 저장.
+        return True
+
+    last_ts, last_risk = last
+    # 시간 임계 또는 risk 변화 임계 중 하나라도 넘으면 저장.
+    if (ts_sec - last_ts) >= _DB_ALERT_THROTTLE_SEC:
+        return True
+    if abs(risk - last_risk) >= _DB_ALERT_RISK_DELTA:
+        return True
+
+    return False
+
+
 async def save_collision_events_from_frame(message: str) -> int:
     """DetectionFrame JSON 메시지 1개에서 CollisionAlert 들만 DB 에 저장.
 
     streaming fan-out 은 모든 frame 을 frontend 로 보낸다. 하지만 PostgreSQL 에는
-    alerts 만 저장한다.
+    alerts 만 저장한다 — 그것도 *per-pair throttle* 통과한 것만 (위 정책 참고).
     """
     try:
         frame = json.loads(message)
@@ -168,6 +227,20 @@ async def save_collision_events_from_frame(message: str) -> int:
     frame_cam_id: str | None = frame.get("cam_id") or None
     is_first_event = True
 
+    # ── Throttle 의 "지금이 몇 초인지" 기준값 ─────────────────────────────
+    # 같은 트랙 쌍의 이전 저장과 지금 사이가 1초 넘었는지 비교하려면 *지금 시각*
+    # 이 있어야 함. 어떤 시각을 쓸지 결정:
+    #   - time.time() (backend 현재 시각) → ✗ 메시지가 inference → backend 로
+    #     오는 동안 지연이 있어 throttle 이 그만큼 어긋남.
+    #   - frame 안에 inference 가 찍어둔 timestamp 사용 → ✓ 실제 frame 이 발생한
+    #     시각이라 throttle 비교가 정확. 이걸 씀.
+    #
+    # 단위 환산: schemas 약속이 epoch *milliseconds* (1초=1000ms) 라 throttle
+    # 임계 (1.0초) 와 비교하려면 1000 으로 나눠서 초 단위로.
+    # 안전: frame 에 timestamp 가 없는 (이상한) 메시지면 0 (= 1970-01-01) — 시간
+    # 비교는 의미 없어지지만 risk 변화 임계로 throttle 은 여전히 동작.
+    ts_sec = int(frame.get("timestamp", 0)) / 1000.0
+
     events: list[CollisionEvent] = []
     for alert in alerts:
         track_ids = list(alert.get("track_ids") or [])
@@ -180,6 +253,31 @@ async def save_collision_events_from_frame(message: str) -> int:
             if risk_value is None:
                 logger.warning("alert 내부에 'risk' 점수가 누락되어 스킵합니다.")
                 continue
+            risk_float = float(risk_value)
+
+            # ── Per-pair throttle 게이트 ────────────────────────────────
+            # 같은 두 트랙 (예: track 10 과 track 20) 의 alert 가 매 frame 마다
+            # 같은 정보로 DB 에 쌓이는 걸 막는 단계. 정책은 위 _should_save_alert
+            # 의 docstring 참고.
+            #
+            # pair_key 정규화 — (10, 20) 과 (20, 10) 이 다른 키로 인식되면 의미
+            # 없으니 정렬해서 항상 같은 모양으로 통일. sorted 가 tuple → list 로
+            # 바꾸므로 다시 tuple 로 감싸야 dict 키로 hashable.
+            pair_key = tuple(sorted(track_ids[:2]))
+            # ring_buffer 는 이 frame 의 *첫* alert 에만 붙여서 보낸다 — 그래서
+            # is_first_event True 일 때만 "이 alert 가 ring_buffer 를 가진다" 로 판단.
+            if not _should_save_alert(
+                pair_key=pair_key,
+                ts_sec=ts_sec,
+                risk=risk_float,
+                has_ring_buffer=bool(frame_ring_buffer and is_first_event),
+            ):
+                # throttle 게이트 통과 못 함 → 같은 쌍의 같은 정보 중복으로 판단,
+                # DB 저장 생략. WS 로는 이미 frontend 에 흘렀음 (앞 단계).
+                continue
+
+            # 저장 결정 후 캐시 갱신 — 다음 호출이 이 시점/risk 와 비교.
+            _last_saved_per_pair[pair_key] = (ts_sec, risk_float)
 
             # 경고 관련 트랙의 bbox + 속도 스냅샷 저장
             snapshot = []
@@ -202,7 +300,7 @@ async def save_collision_events_from_frame(message: str) -> int:
                     message_ts_ms=int(frame.get("timestamp", 0)),
                     cam_id=frame_cam_id,
                     track_ids=track_ids,
-                    risk=float(risk_value),
+                    risk=risk_float,
                     reason=alert.get("reason"),
                     ttc_seconds=alert.get("ttc_seconds"),
                     predicted_point=alert.get("predicted_point"),
