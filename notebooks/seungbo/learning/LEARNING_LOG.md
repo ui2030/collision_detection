@@ -407,6 +407,106 @@ history.append(theta_now)
 
 → **남은 작업** : Step 3 (트래커 튜닝) + 화이트리스트 + dedup. ID switch / 도메인 다양성 문제가 이 단계에서 해결.
 
+---
+
+## 🔄 검출 → 트래킹 전체 실질 flow
+
+매 frame 동작을 단계·차원별로 정리.
+
+```
+[검출 단계 — YOLO]
+   │
+   │ conf 임계 (예: 0.1)  → 이 미만 박스 자체 X
+   │ NMS iou 임계 (0.45)  → 같은 클래스 중복 박스 합치기 (class-aware)
+   ▼
+박스들 (xyxy, cls, conf)
+   │
+   ▼
+[트래커 단계 — BoT-SORT]
+   │
+   ▼ ① 박스 conf 분류
+   │   ┌──────────────────────────────────────────────────┐
+   │   │ conf ≥ track_high_thresh (0.3): "신뢰"  → 1차    │
+   │   │ track_low_thresh (0.01) ≤ conf < high : "약함" → 2차 │
+   │   │ conf < track_low_thresh                : 무시    │
+   │   └──────────────────────────────────────────────────┘
+   │
+   ▼ ② 1차 매칭 (신뢰 박스 ↔ Tracked)
+   │   Hungarian cost matrix (cost = 1 - IoU, fuse_score 옵션)
+   │   - proximity_thresh (1.0): 거리 멀면 후보 제외
+   │   - match_thresh (0.8):    cost 이 이하면 매칭 성공
+   │
+   ├─ 매칭 성공 → Kalman update (mean 8개 가중평균, score 갱신)
+   │
+   └─ Tracked 매칭 안 된 것 + Lost 트랙
+        │
+        ▼ ③ 2차 매칭 (약한 박스 ↔ 위 + Lost) — BYTE 핵심
+        │   같은 cost matrix 방식 (낮은 conf 박스 활용)
+        │
+        ├─ 매칭 성공 → Kalman update
+        │   (Lost 매칭 시 → Tracked 복귀, ID 유지)
+        │
+        └─ 트랙 매칭 안 됨
+             ├─ Tracked → Lost 이동 (state 변경)
+             └─ Lost 가 track_buffer (60) 초과 → Removed
+   │
+   ▼ ④ 매칭 안 된 신뢰 박스 → 새 트랙 등록
+   │   - new_track_thresh (0.4) 이상 → 임시 트랙 후보 (is_activated=False)
+   │   - 다음 frame 또 매칭되면 → 활성화 (ID 부여, 외부 노출)
+   │   - 활성화 못 함 → 후보 삭제
+   │
+   ▼ ⑤ Kalman predict (모든 strack 다음 frame 준비)
+   │   - 위치 (cx, cy) 진행: cx += vx, cy += vy
+   │   - 속도·크기·변화율 그대로
+   │
+   ▼ 다음 frame 으로
+```
+
+### 각 임계의 차원 (다 다름)
+
+| 임계 | 차원 | 역할 |
+|---|---|---|
+| YOLO `conf` | conf | 검출 단계 게이트 (트래커가 아예 못 봄) |
+| NMS `iou` | 박스 겹침 | 같은 클래스 중복 박스 합치기 |
+| `track_high_thresh` | conf | 신뢰 검출 분류 (1차 매칭 대상) |
+| `track_low_thresh` | conf | 약한 검출 분류 (2차 매칭 대상) |
+| `new_track_thresh` | conf | 신규 트랙 등록 게이트 |
+| `match_thresh` | 종합 매칭 점수 | Hungarian cost (낮을수록 매칭) |
+| `proximity_thresh` | 위치 거리 | 멀면 매칭 후보 제외 |
+| `fuse_score` | 점수 계산 방식 | cost = IoU vs IoU × conf |
+| `track_buffer` | 시간 (frame) | Lost 유지 max frame |
+| `appearance_thresh` / `with_reid` | 외형 | ReID 임베딩 거리 (사용 시) |
+| `gmc_method` | 카메라 모션 | 카메라 흔들림 보정 방식 |
+
+### 응용 단 (트래커 외부) — 트래커가 못 하는 영역
+
+| 메커니즘 | 역할 |
+|---|---|
+| 화이트리스트 (`confirmed_ids: set`) | "한 번이라도 conf ≥ X 잡힌 ID 만 알람" — 트랙 평생 이력 검증 |
+| `dedup_same_class` | 트래커도 못 잡은 잔존 중복 박스 IoU > 0.4 합치기 |
+| `is_driver` | forklift 안의 person bbox containment 80%+ → 운전자 제외 |
+| Hysteresis (ON/OFF) | 알람 깜빡임 방지 — ON 0.6, OFF 0.3 다르게 |
+| Episode merge gap | 5초 이내 재발 = 동일 사고로 묶음 |
+| TTC 등급화 | 충돌 시각 기반 경고/위험/충돌임박 분류 |
+
+### 한눈에 — 단계별 게이트
+
+```
+검출 게이트 (YOLO)        : conf, NMS iou
+↓
+트래커 분류 게이트         : track_high/low_thresh
+↓
+트래커 매칭 게이트         : match_thresh, proximity_thresh, fuse_score
+↓
+트래커 등록 게이트         : new_track_thresh, 활성화 (2 frame)
+↓
+트래커 시간 게이트         : track_buffer (Lost 유지)
+↓
+응용 단 추가 게이트        : 화이트리스트, dedup, hysteresis (안전 critical)
+```
+
+→ 한 검출이 알람으로 가려면 **여러 게이트** 통과. 각자 다른 차원의 검증.
+
 ### 4-2. 통합본 인퍼런스 파일 — `inference.py`
 
 프론트 송출용 JSON 빌드. 시각화 X, 필수 함수만:
