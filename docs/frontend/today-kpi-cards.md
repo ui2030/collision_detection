@@ -1,4 +1,4 @@
-# 대시보드 상단 KPI 카드 3개 — frontend 형 전달용
+# 대시보드 상단 KPI 카드 3개 — 프론트 전달용
 
 > 작성: 2026-05-21. 구현 PR (`fix/stats-summary-episode-count`) 진행 중.
 > 직전 spec: [recent-alerts-episode-api.md](recent-alerts-episode-api.md) ("최근 알림" 패널).

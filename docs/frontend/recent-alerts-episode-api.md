@@ -1,6 +1,6 @@
 # "최근 알림" 패널 — 사건 단위 집계 API 스펙
 
-> frontend 형 전달용. backend 가 이 spec 대로 `/api/events/episodes` 엔드포인트 추가.
+> 프론트 전달용. backend 가 이 spec 대로 `/api/events/episodes` 엔드포인트 추가.
 > 작성: 2026-05-21. 구현 PR 진행 중 (`feat/events-episode-aggregation`).
 
 ## 1. 배경
