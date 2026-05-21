@@ -305,20 +305,7 @@
 }
 
 .video-placeholder-bg {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(180deg, rgba(4, 12, 24, 0.05), rgba(4, 12, 24, 0.42)),
-    url('https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?q=80&w=1400&auto=format&fit=crop');
-  background-size: cover;
-  background-position: center;
-  opacity: 0.78;
-}
-
-.video-dim-layer {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 58% 22%, rgba(255,255,255,0.22), transparent 18%);
+  display: none;
 }
 
 .bbox {
@@ -340,10 +327,6 @@
 }
 
 .bbox-person {
-  top: 43%;
-  left: 31%;
-  width: 13%;
-  height: 43%;
   border-color: #ef4444;
 }
 
@@ -352,10 +335,6 @@
 }
 
 .bbox-forklift {
-  top: 22%;
-  right: 5%;
-  width: 32%;
-  height: 55%;
   border-color: #f59e0b;
 }
 
@@ -365,12 +344,7 @@
 
 .danger-zone-beam {
   position: absolute;
-  top: 49%;
-  left: 43%;
-  width: 27%;
-  height: 16%;
   background: linear-gradient(to right, rgba(239, 68, 68, 0.75), rgba(239, 68, 68, 0.08));
-  clip-path: polygon(0 50%, 100% 0, 100% 100%);
   pointer-events: none;
   filter: drop-shadow(0 0 18px rgba(239, 68, 68, 0.52));
 }
@@ -1083,7 +1057,11 @@
 }
 
 .video-stream-image.loaded {
-  opacity: 0.78;
+  opacity: 1;
+}
+
+.video-dim-layer {
+  display: none;
 }
 
 .offline-live-badge {

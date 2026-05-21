@@ -1,18 +1,19 @@
 // 실시간 위험 점수와 최고 위험 객체 카드를 표시하는 컴포넌트
 import { MdForklift } from 'react-icons/md';
 import { useCameras } from '../../cameras/hooks/useCameras';
-import { useDetectionStream } from '../hooks/useDetectionStream';
 import {
   getRealtimeRiskViewModel,
   getTopRiskObjectViewModel,
   isSelectedCameraFrame,
 } from '../utils/riskScore';
+import type { DetectionFrame } from '../types/detection';
 
 interface RiskScoreCardProps {
   selectedCameraId: string;
+  latestFrame: DetectionFrame | null;
 }
 
-export function RiskScoreCard({ selectedCameraId }: RiskScoreCardProps) {
+export function RiskScoreCard({ selectedCameraId, latestFrame: streamFrame }: RiskScoreCardProps) {
   const camerasQuery = useCameras();
   const cameras = camerasQuery.data?.cameras ?? [];
 
@@ -20,9 +21,8 @@ export function RiskScoreCard({ selectedCameraId }: RiskScoreCardProps) {
   const selectedCamera = cameras.find((camera) => camera.id === selectedCameraId) ?? cameras[0] ?? null;
   const locationName = selectedCamera?.location_name ?? selectedCamera?.name ?? '1층 입구-북측';
 
-  const detectionStream = useDetectionStream();
-  const latestFrame = isSelectedCameraFrame(detectionStream.latestFrame, selectedCameraId)
-    ? detectionStream.latestFrame
+  const latestFrame = isSelectedCameraFrame(streamFrame, selectedCameraId)
+    ? streamFrame
     : null;
 
   const risk = getRealtimeRiskViewModel(latestFrame);

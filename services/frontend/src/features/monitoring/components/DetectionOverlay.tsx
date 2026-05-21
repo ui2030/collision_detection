@@ -3,11 +3,11 @@ import type { CSSProperties } from 'react';
 import { MdForklift } from 'react-icons/md';
 import { FaWalking } from 'react-icons/fa';
 import { PiSirenDuotone } from 'react-icons/pi';
-import { useDetectionStream } from '../hooks/useDetectionStream';
 import type { CollisionAlert, DetectionFrame, Track } from '../types/detection';
 
 interface DetectionOverlayProps {
   selectedCameraId: string;
+  latestFrame: DetectionFrame | null;
 }
 
 function isSelectedCameraFrame(frame: DetectionFrame | null, selectedCameraId: string) {
@@ -90,10 +90,7 @@ function getMainAlert(alerts: CollisionAlert[]) {
   }, null);
 }
 
-export function DetectionOverlay({ selectedCameraId }: DetectionOverlayProps) {
-  const detectionStream = useDetectionStream();
-  const latestFrame = detectionStream.latestFrame;
-
+export function DetectionOverlay({ selectedCameraId, latestFrame }: DetectionOverlayProps) {
   if (!isSelectedCameraFrame(latestFrame, selectedCameraId)) {
     return null;
   }

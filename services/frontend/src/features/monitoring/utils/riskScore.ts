@@ -120,7 +120,7 @@ export function getTopRiskObjectViewModel(
         : `지게차 #${highestTrack.track_id}`
       : highestTrack.class_name,
     location: locationName,
-    time: frame ? new Date(frame.timestamp * 1000).toLocaleTimeString('ko-KR', { hour12: false }) : '-',
+    time: frame ? new Date(frame.timestamp).toLocaleTimeString('ko-KR', { hour12: false }) : '-',
     score,
   };
 }
