@@ -309,6 +309,7 @@ async def get_events(
             id=row.id,
             created_at=row.created_at,
             frame_id=row.frame_id,
+            cam_id=row.cam_id,
             track_ids=row.track_ids,
             risk=row.risk,
             level=_risk_to_level(row.risk),  # type: ignore[arg-type]

@@ -58,6 +58,8 @@ class CollisionEvent(Base):
         # 주의: create_all 은 테이블 없을 때만 생성. 기존 DB 에 인덱스 추가하려면 Alembic 필요.
         Index("ix_collision_events_created_at", "created_at"),
         Index("ix_collision_events_risk", "risk"),
+        # 카메라별 최근 이벤트 조회 패턴 — GET /events?cam_id=... + ORDER BY created_at.
+        Index("ix_collision_events_cam_id", "cam_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -69,6 +71,12 @@ class CollisionEvent(Base):
 
     frame_id: Mapped[int] = mapped_column(Integer, nullable=False)
     message_ts_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+    # 어느 카메라에서 발생한 이벤트인지. inference 가 DetectionFrame.cam_id 로 보내는
+    # 값 ("cam-01", "cam-02" 등). multi-camera 환경에서 카메라별 통계/필터에 필수.
+    # nullable=True 인 이유: 이 컬럼 추가 이전에 저장된 row 들은 cam_id 가 없음
+    # (backfill 안 함 — 단일 카메라 시절 데이터라 의미 추정 어려움).
+    cam_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     track_ids: Mapped[list[int]] = mapped_column(JSONB, nullable=False)
     risk: Mapped[float] = mapped_column(Float, nullable=False)
@@ -114,6 +122,17 @@ async def init_db() -> None:
         await conn.execute(
             text("ALTER TABLE collision_events ADD COLUMN IF NOT EXISTS episode_id VARCHAR(36)")
         )
+        # cam_id 컬럼 + 카메라별 조회 인덱스 — multi-camera 지원.
+        # 기존 row 들은 cam_id NULL 로 남음 (단일 카메라 시절이라 의미 추정 X).
+        await conn.execute(
+            text("ALTER TABLE collision_events ADD COLUMN IF NOT EXISTS cam_id VARCHAR(32)")
+        )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_collision_events_cam_id "
+                "ON collision_events (cam_id)"
+            )
+        )
     logger.info("DB initialized: %s", _safe_database_url(DATABASE_URL))
 
 
@@ -143,6 +162,10 @@ async def save_collision_events_from_frame(message: str) -> int:
     frame_ring_buffer: list | None = frame.get("ring_buffer") or None
     # episode_id 는 에피소드가 활성 중인 모든 프레임에 포함되며, 모든 alert 행에 동일하게 복사.
     frame_episode_id: str | None = frame.get("episode_id") or None
+    # 어느 카메라에서 발생한 frame 인지 — 모든 alert 가 같은 frame 소속이라 한 번만 읽음.
+    # multi-camera 환경에서 카메라별 통계/필터에 필수. inference 가 항상 채워 보내지만
+    # 이상한 메시지 대비 안전하게 .get(...) 사용 (없으면 None → 기존 row 와 동일 의미).
+    frame_cam_id: str | None = frame.get("cam_id") or None
     is_first_event = True
 
     events: list[CollisionEvent] = []
@@ -177,6 +200,7 @@ async def save_collision_events_from_frame(message: str) -> int:
                 CollisionEvent(
                     frame_id=int(frame.get("frame_id", 0)),
                     message_ts_ms=int(frame.get("timestamp", 0)),
+                    cam_id=frame_cam_id,
                     track_ids=track_ids,
                     risk=float(risk_value),
                     reason=alert.get("reason"),

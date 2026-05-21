@@ -23,6 +23,11 @@ export interface EventItem {
   id: number
   created_at: string      // ISO 8601 UTC
   frame_id: number
+  // 어느 카메라에서 발생한 이벤트인지 ("cam-01", "cam-02" 등).
+  // multi-camera 환경에서 카메라별 알림 필터링/표시에 사용.
+  // null: 이 컬럼이 DB 에 추가되기 이전 (= 단일 카메라 시절) 의 옛 row.
+  // backend(services/backend/schemas.py) + DB 컬럼 (services/backend/db.py) 과 동기화.
+  cam_id: string | null
   track_ids: number[]
   risk: number            // 0.0 ~ 1.0
   level: RiskLevel

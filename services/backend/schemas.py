@@ -446,6 +446,10 @@ class EventItem(BaseModel):
     id: int
     created_at: datetime
     frame_id: int
+    # 어느 카메라에서 발생했나 ("cam-01", "cam-02" 등). multi-camera 환경에서
+    # frontend 가 카메라별 알림 필터링에 사용.
+    # None: 이 컬럼 추가 이전에 저장된 row (= 단일 카메라 시절 데이터).
+    cam_id: str | None = None
     track_ids: list[int]  # 위험 쌍 [track_id_a, track_id_b]
     risk: float
     level: RiskLevel  # risk 에서 파생된 위험 단계
