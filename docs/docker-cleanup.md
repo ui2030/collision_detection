@@ -43,6 +43,19 @@ docker buildx prune -f
 
 ## 용량 확보 단계별 메뉴
 
+### 0단계 — macOS raw disk 압축 (데이터 안 날리고 공간 회수)
+
+⚠ macOS Docker Desktop 만 해당. Docker 안에서 `prune` 으로 이미지/캐시 지워도 macOS 의 `Docker.raw` 가상 디스크 파일 크기는 *그대로 유지됨* — Docker 가 내부에선 free space 처리하지만 macOS 한테 공간 반환은 안 함.
+
+이걸 회수하는 GUI 방법 (이미지/볼륨 *유지*):
+
+1. Docker Desktop 메뉴바 → ⚙️ **Settings** → **Resources** → **Advanced**
+2. "Disk usage" 표시 아래의 **"Reclaim disk space"** 버튼 클릭 (Docker Desktop v4.30+)
+   - 옛 버전엔 "Compact" 또는 같은 위치에 비슷한 버튼
+3. 5~10 분 대기 (sparse 부분만 회수)
+
+> 데이터 삭제 (Clean / Purge) 와 **다름** — 이건 이미지/컨테이너/볼륨 다 유지하고 *VM 디스크 파일* 만 압축. 아래 1~3단계 prune 명령 후 0단계 실행해야 macOS 파일시스템 레벨까지 실제 회수됨.
+
 ### 1단계 — 가벼운 정리 (빌드 캐시만, 재빌드 시간 약간 증가)
 
 ```bash
