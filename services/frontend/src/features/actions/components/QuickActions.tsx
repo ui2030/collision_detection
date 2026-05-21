@@ -6,6 +6,7 @@ export function QuickActions() {
   return (
     <div className="panel-box actions-panel">
       <h4 className="section-title">단계별 대응</h4>
+
       <div className="step-action-grid">
         <button type="button" className="step-card card-step1">
           <span className="step-badge badge-step1">1단계</span>

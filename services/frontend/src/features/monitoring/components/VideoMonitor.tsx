@@ -69,7 +69,9 @@ export function VideoMonitor({ selectedCameraId, latestFrame }: VideoMonitorProp
 
         <div className="video-dim-layer" />
 
-        <DetectionOverlay selectedCameraId={selectedCameraId} latestFrame={latestFrame} />
+        {selectedCamera && (
+          <DetectionOverlay selectedCameraId={selectedCameraId} latestFrame={latestFrame} />
+        )}
       </div>
     </main>
   );
