@@ -586,13 +586,19 @@ CameraStatus = Literal["online", "offline"]
 class CameraInfo(BaseModel):
     """GET /cameras 응답의 카메라 1대 정보.
 
-    현재는 docker-compose 의 mock-camera 1대만 존재.
-    실제 카메라 관리는 카메라 등록 API 구현 후 DB 로 이관 예정.
+    현재는 docker-compose 의 mock-camera 기반. 실제 카메라 관리는 카메라 등록
+    API (POST/PATCH/DELETE) 구현 후 DB 로 이관 예정.
     """
 
     id: str  # 카메라 식별자 (예: "cam-01")
-    name: str
-    stream_url: str  # RTSP 스트림 주소
+    name: str  # UI 헤더의 짧은 이름 (예: "CAM 01")
+    # 카메라 설치 위치 라벨 (예: "1층 자재창고 입구"). frontend 가 카메라 목록 /
+    # 알림 위치 표시에 사용. 옛 데이터 / 미설정 시 None — frontend 가 cam_id 자체 표시.
+    location: str | None = None
+    # frontend 가 바로 표시 가능한 *MJPEG endpoint 경로* (예: "/stream/cam-01.mjpg").
+    # 옛 시그니처는 RTSP URL 이었으나, 브라우저는 RTSP 직접 못 봐서 MJPEG 경로로 통일.
+    # Vite proxy / Nginx 가 이 경로를 inference 컨테이너로 forward.
+    stream_url: str
     status: CameraStatus
 
 
@@ -654,6 +660,33 @@ class RiskHistoryResponse(BaseModel):
 
     points: list[RiskHistoryPoint]  # 오래된 것 → 최신 순 정렬
     minutes: int  # 조회 범위 (과거 몇 분)
+
+
+class RiskTrendBucket(BaseModel):
+    """GET /stats/risk-trend 응답의 시간 bucket 1개 — 시간대별 위험 추세 차트용.
+
+    *사건(episode) 단위 집계*. raw frame row 카운트가 아님.
+    """
+
+    start_at: datetime  # bucket 시작 시각 (UTC, 분 단위로 floor — 30분이면 00:00, 00:30, ...)
+    max_risk: float  # 이 bucket 안 사건들의 *max(max_risk)* — 가장 위험했던 사건의 점수
+    episode_count: int  # 이 bucket 안에 *시작한 사건 수* (고유 episode_id 수)
+
+
+class RiskTrendResponse(BaseModel):
+    """GET /stats/risk-trend 응답 — 시간대별 위험 추세 (사건 단위).
+
+    frontend "시간대별 위험 추세" 라인 차트용. 두 라인:
+        위험 점수 = bucket 의 max_risk (× 100 으로 표시)
+        위험 감지 건수 = bucket 의 episode_count
+
+    bucket_minutes 로 단위 조정 (기본 30분). 빈 bucket 은 응답에 포함 안 됨 —
+    frontend 가 *00:00 ~ 24:00 연속 라인* 으로 그릴 때 빈 곳 0 채우기.
+    """
+
+    buckets: list[RiskTrendBucket]
+    hours: int  # 조회 범위 (과거 몇 시간)
+    bucket_minutes: int  # bucket 크기 (분)
 
 
 # ════════════════════════════════════════════════════════════════════════════

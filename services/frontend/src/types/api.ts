@@ -143,12 +143,41 @@ export interface RiskHistoryResponse {
   minutes: number
 }
 
+// ── GET /stats/risk-trend ────────────────────────────────────────────────────
+//
+// "시간대별 위험 추세" 차트용 — *사건(episode) 단위* 집계.
+// 같은 사고가 30 fps × 5초 = ~150 row 라도 *1 사건* 으로 카운트.
+//
+// 두 라인:
+//   위험 점수 = max_risk × 100 (좌측 y축 0~100)
+//   위험 감지 건수 = episode_count (우측 y축)
+//
+// 자세한 spec: docs/frontend/risk-trend-chart.md
+export interface RiskTrendBucket {
+  start_at: string         // ISO 8601 UTC. bucket 시작 시각 (분 단위로 floor)
+  max_risk: number         // 0.0 ~ 1.0. 이 bucket 안 사건들의 최대 max_risk
+  episode_count: number    // 이 bucket 안에 *시작한* 사건 수
+}
+
+export interface RiskTrendResponse {
+  buckets: RiskTrendBucket[]   // 빈 bucket 은 응답에 없음 — frontend 가 0 채움
+  hours: number                 // 조회 범위
+  bucket_minutes: number        // bucket 크기 (분)
+}
+
 // ── GET /cameras ─────────────────────────────────────────────────────────────
 
 export interface CameraInfo {
-  id: string
-  name: string
+  id: string                  // 카메라 식별자 ("cam-01")
+  name: string                // UI 헤더용 짧은 이름 ("CAM 01")
+  // 카메라 설치 위치 라벨 ("1층 자재창고 입구"). 알림 위치 표시 등에 사용.
+  // null = 옛 데이터 또는 미설정 — frontend 가 cam_id 자체 표시 fallback.
+  location: string | null
+  // frontend 가 바로 표시 가능한 MJPEG 경로 ("/stream/cam-01.mjpg").
+  // RTSP URL 아님 — 브라우저는 RTSP 직접 못 봐서 backend 가 MJPEG endpoint 로 변환.
   stream_url: string
+  // 백엔드 측 등록 상태 ("online"/"offline"). 실제 영상 가용성은 frontend 가
+  // <img onError> 또는 WS 메시지 부재로 별도 감지해서 "오프라인" 표시.
   status: CameraStatus
 }
 

@@ -72,6 +72,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from db import CollisionEvent, cleanup_old_events, get_session, init_db
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
@@ -90,6 +91,8 @@ from schemas import (
     LevelCounts,
     RiskHistoryPoint,
     RiskHistoryResponse,
+    RiskTrendBucket,
+    RiskTrendResponse,
     RiskTypeResponse,
     StatsHourlyResponse,
     StatsSummaryResponse,
@@ -140,19 +143,43 @@ def _max_risk_to_zone_level(max_risk: float, event_count: int) -> ZoneRiskLevel:
 _CAMERAS: list[CameraInfo] = [
     CameraInfo(
         id="cam-01",
-        name="카메라 1 (정문)",
-        stream_url=os.getenv("CAMERA_1_URL", "rtsp://mock-camera:8554/live"),
+        name="CAM 01",
+        location="1층 자재창고 입구",
+        # frontend 가 직접 표시 가능한 MJPEG 경로 (Vite proxy / Nginx 가 inference 로 forward).
+        # 브라우저는 RTSP 직접 못 봐서 MJPEG 으로 통일.
+        stream_url="/stream/cam-01.mjpg",
         status="online",
     ),
     CameraInfo(
         id="cam-02",
-        name="카메라 2 (창고)",
-        stream_url=os.getenv("CAMERA_2_URL", "rtsp://mock-camera:8554/live"),
+        name="CAM 02",
+        location="1층 자재 구역",
+        stream_url="/stream/cam-02.mjpg",
+        # status 는 백엔드 측 "등록되어 있음" 의미 — 실제 영상 가용성은 frontend 가
+        # <img onError> 또는 WS 메시지 부재로 별도 감지해서 "오프라인" 표시.
+        # 카메라 등록 CRUD API (POST/PATCH/DELETE) 도입 시 DB 기반으로 진화.
         status="online",
     ),
 ]
 
 logger = logging.getLogger(__name__)
+
+# ── 시간대 헬퍼 ────────────────────────────────────────────────────────────
+# DB 의 created_at 은 timestamptz (UTC) 저장. "오늘" 기준은 한국 운영자 시점
+# 이라 KST 자정 ~ 다음 KST 자정 으로 잡아야 함. UTC 자정 (= KST 09:00) 으로
+# 자르면 KST 0~9 시 사건이 "어제" 로 빠져서 KPI 카드가 매일 오전에 0 으로
+# 리셋되는 것처럼 보임.
+_KST = ZoneInfo("Asia/Seoul")
+
+
+def today_start_utc() -> datetime:
+    """한국 운영자 시점 "오늘 자정" 을 UTC aware datetime 으로 반환.
+
+    DB (timestamptz) 의 created_at 과 그대로 비교 가능. 예:
+        KST 2026-05-21 00:00 → UTC 2026-05-20 15:00.
+    """
+    return datetime.now(_KST).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
 
 # ── 설정 ──────────────────────────────────────────────────────────────────
 
@@ -455,10 +482,11 @@ async def get_stats_summary(
 
     episode_id NULL row (단발성 alert) 는 통계에서 제외 — 사건 단위 의미 없음.
 
-    오늘 기준: 서버 UTC 자정. 타임존: DB 의 created_at 은 timestamptz (UTC),
-    today_start 도 UTC aware datetime 으로 비교 → 정확.
+    오늘 기준: **KST 자정** (Asia/Seoul). 한국 운영자 시점 "오늘" 에 맞춤.
+    UTC 자정 으로 자르면 KST 0~9 시 사건이 "어제" 로 빠져 카드가 매일 오전에
+    리셋되는 것처럼 보임. 헬퍼 today_start_utc() 참고.
     """
-    today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    today_start = today_start_utc()
 
     # ── 사건 단위 집계 subquery ─────────────────────────────────────────────
     # 오늘의 episode 별 (episode_id, cam_id, started_at, ended_at, max_risk, frame_count).
@@ -722,6 +750,78 @@ async def get_stats_risk_history(
 
     points = [RiskHistoryPoint(timestamp=row.created_at, risk=row.risk) for row in rows]
     return RiskHistoryResponse(points=points, minutes=minutes)
+
+
+@app.get("/stats/risk-trend", response_model=RiskTrendResponse)
+async def get_stats_risk_trend(
+    session: SessionDep,
+    hours: int = Query(24, ge=1, le=168, description="과거 N 시간 조회 (기본 24h)"),
+    bucket_minutes: int = Query(30, ge=5, le=120, description="bucket 크기 (분, 기본 30)"),
+) -> RiskTrendResponse:
+    """시간대별 위험 추세 — *사건(episode) 단위* 집계. "시간대별 위험 추세" 차트용.
+
+    두 라인 데이터를 한 번에 반환:
+        max_risk       = 이 bucket 안 사건들의 가장 큰 max_risk (위험 점수)
+        episode_count  = 이 bucket 안에 *시작한* 사건 수 (위험 감지 건수)
+
+    "frame 단위 카운트가 아닌 *episode 단위*" 가 핵심. 같은 사고가 30 fps × 5초
+    = ~150 row 라도 *1 사건* 으로만 카운트.
+
+    bucket 기준: episode 의 *시작 시각* (= 그 episode 의 첫 row created_at). 한
+    사건이 여러 bucket 에 걸쳐 있어도 *시작 bucket 1 개* 에만 카운트.
+
+    bucket_minutes 가변. 기본 30 분이지만 5~120 사이 자유. 빈 bucket 은 응답에
+    없음 — frontend 가 연속 라인 그릴 때 0 으로 채움.
+    """
+    cutoff = datetime.now(UTC) - timedelta(hours=hours)
+
+    # ── Step 1: 사건 (episode) 별 시작 시각 + max_risk ─────────────────────
+    # 한 사건이 여러 frame 에 걸쳐 있어도 시작 시각 (MIN(created_at)) 으로 묶음.
+    episode_stmt = (
+        select(
+            CollisionEvent.episode_id,
+            func.min(CollisionEvent.created_at).label("started_at"),
+            func.max(CollisionEvent.risk).label("max_risk"),
+        )
+        .where(
+            CollisionEvent.created_at >= cutoff,
+            CollisionEvent.episode_id.isnot(None),
+        )
+        .group_by(CollisionEvent.episode_id)
+        .subquery()
+    )
+
+    # ── Step 2: 사건의 *시작 시각* 을 bucket 단위로 floor ──────────────────
+    # date_trunc 는 hour/minute/second 같은 *고정 단위* 만. 30분 같은 임의 간격은
+    # epoch 초 단위 floor 로 처리 — PostgreSQL 표준, 버전 무관.
+    #   bucket_seconds = bucket_minutes * 60
+    #   bucket_start = floor(epoch / bucket_seconds) * bucket_seconds
+    #   → timestamp 복원: to_timestamp(bucket_start)
+    bucket_seconds = bucket_minutes * 60
+    epoch_sec = func.extract("epoch", episode_stmt.c.started_at)
+    bucket_epoch = func.floor(epoch_sec / bucket_seconds) * bucket_seconds
+    bucket_col = func.to_timestamp(bucket_epoch)
+
+    bucket_agg_stmt = (
+        select(
+            bucket_col.label("start_at"),
+            func.max(episode_stmt.c.max_risk).label("max_risk"),
+            func.count().label("episode_count"),
+        )
+        .group_by(bucket_col)
+        .order_by(bucket_col)
+    )
+
+    rows = (await session.execute(bucket_agg_stmt)).all()
+    buckets = [
+        RiskTrendBucket(
+            start_at=row.start_at,
+            max_risk=float(row.max_risk),
+            episode_count=row.episode_count,
+        )
+        for row in rows
+    ]
+    return RiskTrendResponse(buckets=buckets, hours=hours, bucket_minutes=bucket_minutes)
 
 
 @app.get("/zones", response_model=ZonesResponse)
