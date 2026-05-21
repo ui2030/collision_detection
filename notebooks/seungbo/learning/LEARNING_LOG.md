@@ -349,6 +349,64 @@ history.append(theta_now)
 
 → 영상에서 같은 forklift 가 직선 이동 시 CV·CTRV 거의 같음. 회전 시 CTRV 가 더 정확.
 
+---
+
+## 🛠 전체 문제 ↔ 해결 flow (정리)
+
+학습 트랙에서 발견된 문제 4가지 — 각자 **다른 단계의 다른 메커니즘**으로 잡아야 함.
+
+### 파이프라인 단계별 책임
+
+```
+[검출 (YOLO)]
+   ├─ conf 임계          → 약한 검출 거름
+   ├─ NMS iou 임계       → 같은 객체 중복 박스 합치기
+   ▼
+[트래커 (BoT-SORT)]
+   ├─ match_thresh        → 트랙 ↔ 검출 매칭 임계
+   ├─ fuse_score          → 매칭 점수 (위치만 vs 위치 × conf)
+   ├─ proximity_thresh    → 위치 차이 허용 (충돌 시 ID 유지)
+   ├─ track_buffer        → Lost 트랙 유지 frame
+   ▼
+[후처리 (우리 코드)]
+   ├─ 화이트리스트         → 신뢰할 객체만 (한 번이라도 conf ≥ 0.5)
+   ├─ dedup_same_class    → 트래커도 못 잡은 잔존 중복 박스 합치기
+   ▼
+[최종 출력]
+```
+
+### 문제 ↔ 해결 매트릭스
+
+| # | 문제 (정식 명칭) | 해결 단계 | 메커니즘 |
+|---|---|---|---|
+| 1 | 오탐 (false positive) — 상자·컨테이너를 forklift 로 | 검출 | `conf` 임계 ↑ (예: 0.5) |
+| 2 | Duplicate detection — 같은 객체에 박스 여러 개 | 검출 | NMS `iou` 임계 ↓ (예: 0.45) |
+| 3 | **ID switch / Track fragmentation** — 같은 객체에 다른 ID 분열 | 트래커 | `match_thresh`, `fuse_score`, `proximity_thresh` |
+| 4 | 도메인 다양성 — 영상마다 검출률 달라서 단일 conf 불가 | 검출 + 후처리 | conf 낮춤 + **화이트리스트** |
+| (4+) | 위 단계로도 남은 잔존 중복 | 후처리 | **dedup_same_class** (IoU > 0.4) |
+
+### 사용자 직관 정리
+
+```
+1. conf      → 오탐 해결
+2. iou       → 검출 중복 해결
+3. 트래커    → 같은 객체 다른 ID 처럼 보이는 거 (ID switch) 해결
+4. 화이트리스트 → conf 낮춰야 하는 도메인 보완 + 가짜 차단
+5. dedup     → 그래도 남은 중복 청소
+```
+
+### 학습 트랙 현재 상태
+
+| 메커니즘 | 적용 여부 | 위치 |
+|---|---|---|
+| conf 임계 | ✅ 0.5 (또는 0.2 실험) | Step 1 |
+| iou (NMS) | ✅ 0.45 | Step 1 |
+| 트래커 파라미터 | ⏳ ultralytics 기본값 사용 중 (Step 3 스킵) |
+| 화이트리스트 | ⏳ 미적용 |
+| dedup | ⏳ 미적용 |
+
+→ **남은 작업** : Step 3 (트래커 튜닝) + 화이트리스트 + dedup. ID switch / 도메인 다양성 문제가 이 단계에서 해결.
+
 ### 4-2. 통합본 인퍼런스 파일 — `inference.py`
 
 프론트 송출용 JSON 빌드. 시각화 X, 필수 함수만:
