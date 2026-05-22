@@ -745,3 +745,143 @@ new_track_thresh → 오탐 차단의 핵심
 ### 발표 어필 한 줄
 
 > **"검출은 받아주고 (낮은 YOLO conf), 트래커 안 다중 게이트로 진짜 객체만 ID 등록, plot 우회 없이 트래커 관리 객체만 송출. 단일 임계가 아닌 4 단계 게이트가 도메인 다양성과 오탐을 동시에 해결."**
+
+---
+
+## 🔁 Kalman predict / update 사이클 & Lost 생존
+
+### 매 frame 사이클
+
+```
+1. predict()  ── 모든 트랙 (Tracked + Lost) mean 외삽
+                  mean[0] += vx, mean[1] += vy ...
+                  covariance += Q  (불확실성 ↑)
+
+2. 매칭 시도 (1차 high conf → 2차 low conf BYTE)
+   ├─ 성공 → update(검출)
+   │           mean = Kalman gain 으로 예측↔검출 가중평균 (보정)
+   │           covariance ↓
+   │           state → Tracked
+   │
+   └─ 실패 → update X
+              state → Lost (state 만 변경)
+              mean 은 predict 결과 그대로 유지
+```
+
+### predict vs update — 둘 다 mean 메모리 수정
+
+| | 호출 시점 | 하는 일 |
+|---|---|---|
+| `predict()` | **매 frame 무조건** | 속도로 외삽 (`mean += velocity`) |
+| `update()` | **매칭 성공 시만** | 검출 위치로 보정 (Kalman gain) |
+
+→ Lost 박스가 매 frame 움직이는 이유: **predict 가 mean 을 계속 갱신**. update 메서드 호출은 안 됐어도 메모리값은 변함.
+
+### Lost 상태 전이
+
+```
+Tracked
+  ↓ 매칭 실패
+mark_lost()  ── state 만 Lost. mean / track_id / features 보존
+  ↓ 매 frame predict 계속 (외삽 누적)
+  ↓ 매칭 시도 계속 (lost_stracks 도 strack_pool 에 포함)
+  │
+  ├─ 매칭 성공 → re_activate() → 같은 ID 로 Tracked 복귀
+  │
+  └─ frame - end_frame > track_buffer → mark_removed()
+                                          → 새 검출은 새 ID 부여 (ID switch)
+```
+
+### `track_buffer` = Lost 생존 frame 수
+
+```python
+self.max_frames_lost = args.track_buffer   # fps 변환 없음
+if self.frame_id - track.end_frame > self.max_frames_lost:
+    track.mark_removed()
+```
+
+24fps 기준 환산:
+| `track_buffer` | 실시간 |
+|---|---|
+| 20 (현재) | ≈ 0.83초 |
+| 30 (기본) | ≈ 1.25초 |
+| 90 | ≈ 3.75초 |
+
+### Lost 박스가 실제와 어긋나는 이유
+
+1. **vx, vy 고정** — 마지막 매칭 시점 속도로 외삽. 사람이 멈추거나 방향 바꿔도 모름
+2. **외삽 시간 누적** — frame N+k 면 `mean += [vx*k, vy*k]`. k 클수록 오차 ↑
+3. **CV 가정 (등속 직선)** — 비선형 움직임 (회전, 정지) 못 잡음
+4. **covariance 증가** — 불확실성 자체가 시간에 비례
+
+---
+
+## 🧮 매칭 임계 파라미터 정리
+
+### `match_thresh` — 매칭 거리 임계
+
+[byte_tracker.py:327](viz.py) `linear_assignment(dists, thresh=match_thresh)`
+
+- `dists = 1 − IoU` (IoU 거리, 작을수록 가까움)
+- 거리 ≤ `match_thresh` 면 매칭 성공
+- `match_thresh: 0.8` → IoU ≥ **0.2** 면 매칭
+
+| 값 | 효과 |
+|---|---|
+| 작게 (0.7) | 엄격 — 잘 겹쳐야 매칭 → 새 ID 부여 ↑ |
+| **0.9 (현재)** | 관대 — 덜 겹쳐도 매칭 → ID 유지 ↑, ID swap 위험 ↓ |
+
+### `proximity_thresh` — ReID 적용 범위 (위치 IoU 게이트)
+
+[bot_sort.py:214](viz.py) `dists_mask = dists > (1 - proximity_thresh)`
+
+- "위치 IoU 거리 > 1 − proximity_thresh" 인 쌍에는 ReID 무시
+- 즉 **가까운 쌍에만 ReID (외형 매칭) 적용**
+
+| 값 | 효과 |
+|---|---|
+| 0.3 | 매우 가까운 쌍에만 ReID (좁음) |
+| **0.5 (기본)** | 표준 |
+| **0.8 (현재)** | 더 떨어진 쌍에도 ReID (관대) |
+| ≥ 1.0 | 수식 깨짐 → **ReID 무력화 ⚠** |
+
+### `appearance_thresh` — ReID 외형 임계
+
+- ReID 임베딩 거리가 이 값 이하면 같은 객체
+- 작을수록 엄격, 클수록 관대
+- 현재 `0.1` = 매우 엄격 (외형 거의 일치해야 매칭)
+
+### `with_reid: True + model: auto`
+
+[track.py](viz.py) — YOLO detect 모델이면 backbone 의 Detect layer input 을 hook 으로 가로채 ReID feature 로 사용. **외부 ReID 모델 다운로드 X**.
+
+---
+
+## 🧷 NMS / IoU 와 박스 묶임 (under-segmentation)
+
+### `model.track(iou=X)` — NMS 임계
+
+- 같은 클래스 박스 두 개의 IoU 가 X 이상이면 conf 낮은 거 제거
+- X 가 클수록 NMS 관대 → 약한 박스 살아남기 어려움 → 두 객체가 한 박스로 잘못 잡힐 위험
+- X 가 작을수록 NMS 엄격 → 두 박스 분리 유지
+
+### 가까이 붙은 두 forklift 한 박스로 묶이는 현상
+
+YOLO 가 두 객체를 큰 박스 하나로 잘못 검출 (under-segmentation). NMS 가 그 큰 박스 + 작은 박스 사이 IoU 가 크면 작은 박스 제거.
+
+해결:
+- `iou` 낮춤 (0.4 → 0.2 → 0.03) — 두 박스 겹쳐도 둘 다 유지
+- conf 높임 — 약한 큰 박스 자동 제거 (가능성)
+- 근본: 학습 데이터에 두 객체 가까이 있는 케이스 추가
+
+---
+
+## 🧹 시각 dedup 하지 말기 (현업 관점)
+
+`filter_lost_duplicates` 같은 시각 후처리는:
+
+1. **트래커 자체가 이미 함** — `remove_duplicate_stracks` 매 frame 자동 호출
+2. **데이터 흐름과 시각이 어긋남** — 화면엔 1개, JSON 송출엔 2개 → 충돌 판정 흔들림
+3. **본질이 ID switch** — 시각 dedup 은 증상 가림. 진짜 해결은 트래커 튜닝 / ReID / 화이트리스트 (데이터 레이어 통합)
+
+→ 학습 트랙 시각도 트래커 결과 그대로 노출하는 게 정직. 한계 (ID switch, 박스 묶임) 가 보여야 어떻게 해결할지 판단 가능.
