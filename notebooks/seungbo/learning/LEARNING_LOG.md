@@ -431,22 +431,22 @@ history.append(theta_now)
    │   │ conf < track_low_thresh                : 무시    │
    │   └──────────────────────────────────────────────────┘
    │
-   ▼ ② 1차 매칭 (신뢰 박스 ↔ Tracked)
+   ▼ ② 1차 매칭 (신뢰 박스 ↔ Tracked + Lost)  ← ★ Lost 도 같이!
    │   Hungarian cost matrix (cost = 1 - IoU, fuse_score 옵션)
    │   - proximity_thresh (1.0): 거리 멀면 후보 제외
    │   - match_thresh (0.8):    cost 이 이하면 매칭 성공
    │
    ├─ 매칭 성공 → Kalman update (mean 8개 가중평균, score 갱신)
+   │   - Lost 매칭 시 → Tracked 복귀, ID 유지 ★
    │
-   └─ Tracked 매칭 안 된 것 + Lost 트랙
+   └─ Tracked 매칭 안 된 것 (Lost 는 빠짐)
         │
-        ▼ ③ 2차 매칭 (약한 박스 ↔ 위 + Lost) — BYTE 핵심
+        ▼ ③ 2차 매칭 (약한 박스 ↔ 1차 잔여 Tracked **만**)  ← Lost X
         │   같은 cost matrix 방식 (낮은 conf 박스 활용)
+        │   왜 Lost 빠지나: 약한 conf × 부정확한 Lost 위치 = 잘못된 매칭 위험
         │
         ├─ 매칭 성공 → Kalman update
-        │   (Lost 매칭 시 → Tracked 복귀, ID 유지)
-        │
-        └─ 트랙 매칭 안 됨
+        └─ 매칭 실패 → 다음
              ├─ Tracked → Lost 이동 (state 변경)
              └─ Lost 가 track_buffer (60) 초과 → Removed
    │
@@ -543,3 +543,205 @@ history.append(theta_now)
 **용도**:
 - backend (FastAPI/WebSocket) 안에서 매 frame 호출 → `websocket.send_json(data)`
 - 또는 데모: `python inference.py` → stdout ndjson
+
+---
+
+## 📌 frame 별 상세 동작 (첫 frame / 이후 frame)
+
+`🔄 검출 → 트래킹 전체 실질 flow` 섹션의 단계별 동작을 **frame 시간순**으로 풀어쓴 정리.
+
+### [첫 frame] strack 메모리 비어있음
+
+```
+① 기존 strack 없음 → predict() 할 대상 X (skip)
+
+② YOLO 검출 (conf ≥ 0.1 박스 들어옴)
+
+③ 박스 분류  ← ★ track_high/low_thresh
+   ├─ conf ≥ track_high (0.3)       → 신뢰 박스
+   ├─ track_low ≤ conf < high       → 약한 박스
+   └─ conf < track_low (0.01)       → 무시
+
+④ 매칭 시도 → 기존 strack 없음 → 모두 매칭 실패
+
+⑤ 신뢰 박스 → new_track_thresh (0.4) 검사  ← ★ 신규 게이트
+   ├─ 통과 → strack 후보 생성 (is_activated=False, 활성화 대기)
+   └─ 미통과 → 버림  ← ★ 가짜 차단
+
+⑥ 약한 박스 → 매칭 대상 없음 → 무조건 버림 (신규 등록 X)
+
+→ frame 종료. strack 후보들만 메모리에 (ID 미부여, 화면 안 보임)
+```
+
+### [두 번째 frame ~] 활성화 검증 + 정상 매칭
+
+```
+① predict() — 모든 strack (후보 + Tracked + Lost) 위치 진행
+   cx += vx, cy += vy  (속도 0 이면 위치 그대로)
+
+② YOLO 검출
+
+③ 박스 분류 (첫 frame 과 동일)
+
+④ 1차 매칭 (신뢰 박스 ↔ Tracked + Lost)  ← ★ Lost 도 같이!
+   ├─ Tracked 매칭 → update()  (mean 갱신, ID 유지)
+   ├─ Lost 매칭   → Tracked 복귀, ID 유지 ★
+   └─ 실패 → 다음
+
+⑤ 2차 매칭 (약한 박스 ↔ 1차 잔여 Tracked **만**)  ← Lost X
+   왜 Lost 빠지나: 약한 conf × 부정확한 Lost 위치 = 잘못된 매칭 위험
+   ├─ 성공 → update()
+   └─ 실패 → 다음
+
+⑥ 활성화 매칭 (남은 신뢰 박스 ↔ 활성화 대기 후보)
+   ├─ 매칭 성공 → ★ 활성화! ID 부여 (Tracked 가 됨)
+   └─ 실패 → 다음
+
+⑦ 매칭 실패한 신뢰 박스 → new_track_thresh 검사
+   ├─ 통과 → 새 strack 후보 (다음 frame 활성화 대기)
+   └─ 미통과 → 버림  ← ★ 가짜 차단
+
+⑧ 매칭 실패한 약한 박스 → 무조건 버림 (신규 등록 X)
+
+⑨ 활성화 못 한 후보 (이전 frame 후보 + 이번도 매칭 X)
+   → 후보 삭제 (영영 사라짐)  ← ★ 1 frame 짜리 가짜 차단
+
+⑩ 매칭 안 된 Tracked → state = Lost
+   기존 Lost > track_buffer (60) → state = Removed
+```
+
+### ★ Lost 가 어디에 들어가나 — 1차 vs 2차 비교
+
+| 매칭 단계 | 박스 종류 | 매칭 대상 | Lost 포함? |
+|---|---|---|---|
+| **1차** | 신뢰 박스 (conf ≥ 0.3) | Tracked **+ Lost** | ✅ |
+| **2차** | 약한 박스 (0.01~0.3) | 1차 잔여 Tracked **만** | ❌ |
+
+**왜 2차에 Lost 안 들어감**:
+- Lost = predict 만 계속, 위치 부정확 (시간 지날수록 오차 ↑)
+- 약한 박스 = conf 낮음, 위치 신뢰도 ↓
+- **부정확 × 부정확 = 잘못된 매칭 위험 큼** → 격리
+
+→ Lost 재매칭은 **강한 박스 (1차) 가 시도**. 약한 박스 (2차) 는 안전한 Tracked 잔여 와만.
+
+### 트래커별 매칭 단계 비교 (참고)
+
+| 단계 | ByteTrack (원본) | BoT-SORT (ultralytics) |
+|---|---|---|
+| 1차 | 강한 박스 ↔ Tracked 만 | 강한 박스 ↔ **Tracked + Lost** |
+| 2차 | 약한 박스 ↔ 1차 잔여 Tracked | 약한 박스 ↔ 1차 잔여 Tracked |
+| Lost 재매칭 | **별도 3단계** (강한 박스 ↔ Lost) | 1차에 통합 |
+| 새 트랙 | high 박스 중 모두 매칭 안 된 것 | 동일 |
+
+→ **ByteTrack 은 Lost 별도 단계, BoT-SORT 는 1차에 통합**. 다만 둘 다 **2차에 Lost 안 들어감** 은 공통.
+
+### 트랙 라이프사이클
+
+```
+[YOLO 검출]
+    │ conf ≥ track_high 통과 + 매칭 실패
+    ▼
+[새 strack 후보 (is_activated=False)]
+    │
+    ├─ 다음 frame 매칭 성공 → [Tracked]  ★ 활성화, ID 부여
+    │                            │
+    │                            ├─ 매칭 성공 → Tracked 유지 (update)
+    │                            └─ 매칭 실패 → [Lost]
+    │                                            ├─ 재매칭 → Tracked 복귀
+    │                                            └─ track_buffer 초과 → [Removed]
+    │
+    └─ 매칭 실패 → 후보 삭제 (영영 사라짐)
+```
+
+### 가짜 차단 4 단계 게이트
+
+```
+가짜 검출
+   │
+   ▼ ① YOLO conf (0.1)
+   │     미만 → 박스 자체 X (트래커 못 봄)
+   │
+   ▼ ② track_high_thresh (0.3)
+   │     미만 → 약한 박스 → 매칭 실패 시 그냥 버림
+   │
+   ▼ ③ new_track_thresh (0.4)
+   │     미만 → 신규 strack 등록 X
+   │
+   ▼ ④ 활성화 (다음 frame 매칭)
+   │     실패 → 후보 삭제
+   │
+   ⑤ (응용 단) 화이트리스트 STRICT_CONF (0.5)
+         미만 → confirmed_ids 미등록 → 알람 X
+```
+
+### 진짜 vs 가짜 시나리오 비교
+
+```
+진짜 객체 (한 번이라도 conf ≥ 0.4)
+   첫 frame:   new_track_thresh 통과 → 후보 생성
+   둘째 frame: 매칭 성공 → 활성화 (ID 부여)
+   이후:       Tracked / Lost 사이 이동 (ID 유지)
+   ✅ 화면·알람 정상
+
+가짜 박스 (conf 0.4 까지만)
+   첫 frame:   new_track_thresh (0.4) 못 넘음 → 버림
+   영원히 strack 없음
+   ❌ 화면·알람 안 나타남
+```
+
+→ **첫 frame 부터 4 단계 게이트 작동**. 가짜는 단계 중 어딘가에서 차단.
+
+---
+
+## 💡 학습으로 얻은 핵심 통찰
+
+### 5 가지 결론
+
+| # | 통찰 | 이유 |
+|---|---|---|
+| 1 | **YOLO conf 는 낮게** 설정이 필수 | 너무 높으면 트래커 임계들 묻힘 (BYTE, 활성화 게이트 의미 X) |
+| 2 | **track_high_thresh** 는 YOLO conf 보다 높고, 신뢰할만한 임계 (0.3~0.5) | 너무 낮으면 가짜도 1차 매칭 / 너무 높으면 진짜 약한 검출 못 받음 |
+| 3 | **track_low_thresh** 는 크게 중요 X — 안전한 낮은 값 (0.01) | YOLO conf 가 더 엄격이면 묻힘 |
+| 4 | **new_track_thresh** = 오탐 차단의 핵심 — 가짜 conf 보다 살짝 위 | 진짜 객체가 한 번이라도 임계 넘어야 등록됨. 평생 약하면 파인튜닝 필요 |
+| 5 | **plot 안 쓰고** 트래커 관리 ID 만 그리기·송출 | 자동으로 게이트 통과한 것만 보임. 운영 통합의 정석 |
+
+### 권장 임계 패턴
+
+```
+YOLO conf  <  track_low_thresh  <  track_high_thresh  <  new_track_thresh
+   0.1         0.01 (안전값)         0.3                    오탐 conf + 0.05
+   ↓               ↓                       ↓                       ↓
+"받아주기"       "최저선"             "신뢰 분류"            "오탐 차단 게이트"
+```
+
+### 발견의 본질 — 역할 분리
+
+```
+YOLO conf      → "받아주는" 역할 (게이트 X)
+                  ↓
+트래커 안 임계  → 진짜 게이트 (BYTE 2-stage + 활성화)
+                  ↓
+new_track_thresh → 오탐 차단의 핵심
+                  ↓
+시각화/송출    → 트래커 관리 ID 만 (plot 우회 X)
+                  ↓
+응용 단 (선택)  → 화이트리스트 (평생 conf 검증), dedup, hysteresis
+```
+
+### 가짜 차단 = 다중 게이트 패턴
+
+```
+가짜 검출
+   ↓ ① YOLO conf (0.1)         → 매우 약한 가짜 차단
+   ↓ ② track_high_thresh (0.3) → 약한 박스 1차 매칭 자격 차단
+   ↓ ③ new_track_thresh (0.4)  → ★ 신규 등록 차단
+   ↓ ④ 활성화 (2 frame 매칭)    → 1 frame 짜리 가짜 차단
+   ⑤ (응용) 화이트리스트       → 지속 가짜도 차단
+
+   각 단계가 다른 차원의 가짜 차단
+   → 단일 임계로 못 푸는 도메인 다양성 해결
+```
+
+### 발표 어필 한 줄
+
+> **"검출은 받아주고 (낮은 YOLO conf), 트래커 안 다중 게이트로 진짜 객체만 ID 등록, plot 우회 없이 트래커 관리 객체만 송출. 단일 임계가 아닌 4 단계 게이트가 도메인 다양성과 오탐을 동시에 해결."**
