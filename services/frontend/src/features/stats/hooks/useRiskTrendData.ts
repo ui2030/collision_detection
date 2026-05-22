@@ -15,7 +15,6 @@ export function useRiskTrendData(hours = 24, intervalMinutes = 30, intervalMs = 
       getAllEventEpisodes({
         since_hours: hours,
       }),
-    ]);
 
     return buildRiskTrendPoints(
       riskHistory.points,
