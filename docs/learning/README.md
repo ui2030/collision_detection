@@ -32,6 +32,11 @@
 | 21   | [21-yolo-ultralytics.md](21-yolo-ultralytics.md)                         | YOLO11 추론·학습·export·평가 — ultralytics 인자 전체              |
 | 22   | [22-ttc-risk-scoring.md](22-ttc-risk-scoring.md)                         | TTC 계산 (1D/2D 이차방정식) + 위험 점수화 로직                    |
 | 24   | [24-docker-compose-layering.md](24-docker-compose-layering.md)           | Compose 파일 5개 계층화 + Phase 3 통합 시 만난 4박스 문제 사례    |
+| 26   | [26-rtsp-packet-loss-detection-accuracy.md](26-rtsp-packet-loss-detection-accuracy.md) | RTSP 패킷 손실 → YOLO 검출 정확도 영향, Phase 3 실 영상 사례      |
+| 27   | [27-filterpy-imm-ekf-api.md](27-filterpy-imm-ekf-api.md)                 | filterpy API — KalmanFilter / EKF / IMMEstimator                  |
+| 28   | [28-yaw-rate-omega-explained.md](28-yaw-rate-omega-explained.md)         | ω (yaw rate) 가 비선형 궤적 예측에 반복 등장하는 이유             |
+| 29   | [29-imm-code-walkthrough.md](29-imm-code-walkthrough.md)                 | IMM 비선형 예측 코드 walkthrough — `services/inference/nonlinear/` |
+| 30   | [30-node-base-image-and-rollup-bug.md](30-node-base-image-and-rollup-bug.md) | Node alpine vs slim (musl/glibc), rollup native deps, `.dockerignore` 트랩 |
 
 ## 사용 흐름
 

@@ -51,6 +51,15 @@ mlruns/
 *.pkl
 *.onnx
 
+# Node / Frontend
+# 호스트 (Mac) 에 깔린 node_modules 가 컨테이너 (Linux) 빌드 컨텍스트에 들어가면
+# platform-specific native binaries (esbuild, rollup 등) 불일치로 빌드 실패.
+# 컨테이너는 자기 안에서 npm install 로 깐 node_modules 만 써야 함.
+node_modules/
+**/node_modules/
+# Vite/TSC 빌드 산출물도 컨테이너에서 새로 생성
+services/frontend/dist/
+
 # Env (loaded via compose env_file or environment)
 .env
 .env.*

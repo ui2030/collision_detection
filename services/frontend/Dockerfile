@@ -15,7 +15,11 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Stage 1: 빌드 ────────────────────────────────────────────────────────────
-FROM node:22-alpine AS builder
+# debian-slim 사용 (alpine 아님) — alpine 의 musl libc 환경에서 rollup 의 platform-specific
+# optional deps (@rollup/rollup-linux-arm64-musl) 가 npm 버그로 빠지는 이슈 회피.
+# 알려진 npm 버그: https://github.com/npm/cli/issues/4828
+# 어차피 빌드 단계 (dist/ 만 다음 stage 로) 라 base 크기 영향은 최종 이미지에 없음.
+FROM node:22-slim AS builder
 
 WORKDIR /app
 
@@ -23,7 +27,9 @@ WORKDIR /app
 # 소스 코드만 바뀌면 deps 설치 레이어 재사용 → 빠름.
 # package-lock.json 은 아직 없을 수 있어 와일드카드 (* 글롭) 으로 옵셔널 처리.
 COPY services/frontend/package*.json ./
-RUN npm install
+# package-lock.json 은 호스트 (Mac/ARM64 macOS) 에서 생성됐을 수 있음 — 컨테이너 플랫폼과
+# 불일치 시 platform-specific optional deps 가 빠질 수 있어 lock 삭제 후 새로 설치.
+RUN rm -f package-lock.json && npm install
 
 # 소스 복사 후 빌드.
 # npm run build = tsc (타입 체크) → vite build (번들링) → dist/ 생성.
