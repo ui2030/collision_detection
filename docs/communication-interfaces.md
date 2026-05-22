@@ -140,6 +140,98 @@
 }
 ```
 
+### 1-8. 다중 카메라 송신 정책 (메시지 묶음 vs 인터리브)
+
+카메라 N대를 동시에 추론할 때 **어떻게 결과를 backend 로 보내는가** 의 약속. 코드: [services/inference/server.py](../services/inference/server.py).
+
+#### 결론 한 줄
+
+> 카메라 N대의 결과를 **하나의 WebSocket 연결** 위에 **묶지 않고 한 프레임씩 인터리브 (interleave)** 해서 보낸다. 구분자는 메시지 안의 `cam_id` 필드.
+
+#### 메시지 단위
+
+- **1 DetectionFrame = 1 `ws.send` 호출 = 1 메시지**
+- 여러 카메라/프레임을 묶어 보내는 batch 메시지 없음
+- 메시지 안에 `cam_id` 필드 (예: `"cam-01"`, `"cam-02"`) 가 박혀 있어 수신측이 라벨로 분리
+
+#### 전체 흐름
+
+```mermaid
+sequenceDiagram
+    participant CAM1 as rtsp_loop (cam-01)
+    participant CAM2 as rtsp_loop (cam-02)
+    participant Q as detection_queue<br/>(공용, maxsize=50)
+    participant PUSH as backend_pusher
+    participant ING as backend<br/>/internal/ingest
+    participant MGR as ConnectionManager
+    participant FE1 as Frontend client 1
+    participant FE2 as Frontend client 2
+
+    Note over CAM1,CAM2: 각 카메라당 1 asyncio task<br/>독립 slot / ring_buffer / episode state / tracker
+    CAM1->>Q: put(DetectionFrame JSON, cam_id="cam-01")
+    CAM2->>Q: put(DetectionFrame JSON, cam_id="cam-02")
+    CAM1->>Q: put(DetectionFrame JSON, cam_id="cam-01")
+    Note over Q: 카메라 구분 없이 FIFO 인터리브
+    PUSH->>Q: get() → cam-01 msg
+    PUSH->>ING: ws.send(msg)
+    PUSH->>Q: get() → cam-02 msg
+    PUSH->>ING: ws.send(msg)
+    PUSH->>Q: get() → cam-01 msg
+    PUSH->>ING: ws.send(msg)
+    Note over ING: 파싱 안 함 — 그대로 fan-out
+    ING->>MGR: broadcast(msg)
+    MGR->>FE1: ws.send(msg)
+    MGR->>FE2: ws.send(msg)
+    Note over FE1,FE2: msg.cam_id 로 분배해서<br/>각 카메라 영상 위 SVG 에 박스 렌더
+```
+
+#### ASCII 요약 (시스템 개요 스타일)
+
+```
+cam-01 rtsp_loop ─┐
+                  │  put(JSON with cam_id="cam-01")
+                  ├─▶ detection_queue ─▶ ws.send (1 msg = 1 frame, cam_id 라벨)
+cam-02 rtsp_loop ─┘  put(JSON with cam_id="cam-02")    │
+                                                       ▼
+                                          backend /internal/ingest
+                                                       │
+                                                       ├─▶ manager.broadcast → frontend N명
+                                                       └─▶ DB 저장 (cam_id, episode_id 별)
+```
+
+#### 카메라별 격리 자료구조
+
+inference 컨테이너 안에서 카메라마다 1세트씩 독립으로 보유 (한 카메라의 상태가 다른 카메라를 오염시키지 않음):
+
+| 자료구조 | 키 | 용도 |
+|---|---|---|
+| `CAMERA_SLOTS` | `cam_id` | 최신 JPEG 프레임 슬롯 (MJPEG 송출용) |
+| `CAMERA_RING_BUFFERS` | `cam_id` | 최근 N초치 추론 결과 deque (에피소드 종료 시 저장) |
+| `CAMERA_EPISODE_STATES` | `cam_id` | hysteresis / merge-gap 상태 머신 |
+| `CAMERA_TRACKERS` | `cam_id` | YOLO+BoT-SORT TrackerState (lazy init) |
+
+→ track_id 도 **카메라 안에서만 의미** 있음. cam-01 의 `track_id=1` 과 cam-02 의 `track_id=1` 은 완전 별개 객체.
+
+#### 왜 묶지 않는가 (설계 의도)
+
+1. **카메라마다 fps / 추론 시간이 다름** — 강제로 묶으면 빠른 쪽이 느린 쪽을 기다려야 함. 라이브 스트리밍 latency 손해.
+2. **라이브 스트리밍 정책 — 한 프레임 늦거나 drop 돼도 다음 프레임이 곧 옴**. 묶음 단위 atomic 보장 불필요. *최신 정보 > 완전한 정보*.
+3. **frontend 분배 단순화** — `msg.cam_id` 로 라우팅만 하면 끝. 묶음 풀고 다시 분배하는 로직 불필요.
+4. **단일 producer 가정과 잘 맞음** — backend `/internal/ingest` 는 inference 컨테이너 1개 연결을 가정. 메시지 1개 단위로 들어와야 fan-out + DB 저장 처리가 단순.
+
+#### 단점 / 주의사항
+
+- **공용 queue 가 가득 차면 카메라 구분 없이 drop**. cam-02 가 빠르게 채우면 cam-01 프레임도 같이 손해. 현재 `DETECTION_QUEUE_MAXSIZE=50` 으로 여유 있지만, 카메라 수 늘리면 카메라별 큐 분리 검토 (예: dict[cam_id, asyncio.Queue]).
+- **WebSocket 연결 단일 SPOF** — backend 와 끊기면 모든 카메라가 같이 영향. 재연결 로직은 [server.py:646~](../services/inference/server.py#L646) `backend_pusher` 에서 처리.
+- **순서 보장은 카메라 단위만** — 같은 cam_id 의 frame_id 는 단조 증가 보장. 카메라 간 순서는 보장 안 함 (인터리브 특성).
+- **카메라 간 시각 동기화는 `timestamp` 필드로** — frame_id 가 아니라 unix epoch ms 기준. frame_id 는 카메라마다 독립 카운터.
+
+#### 미래 확장 시 검토 포인트
+
+- 카메라 10대 이상 → 카메라별 queue 분리 + 카메라별 backend WS 연결 (multiplexing)
+- 카메라별 다른 모델 / 파라미터 → `CAMERA_TRACKERS` 키 확장
+- 한 카메라가 backend 와 분리된 추론 경로 (예: GPU 노드 분산) → 메시지 envelope 에 routing key 추가
+
 ---
 
 ## 2. Video Upload / Result (REST — 배치 분석)
