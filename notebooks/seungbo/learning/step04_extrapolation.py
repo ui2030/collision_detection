@@ -31,8 +31,8 @@ MODEL_PATH = (
     / "weights"
     / "best.pt"
 )
-VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main1.mp4"
-OUTPUT_PATH = HERE / "step04_main1.mp4"
+VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main2.mp4"
+OUTPUT_PATH = HERE / "step04_main2.mp4"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -61,8 +61,14 @@ def run_with_extrapolation(
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     print(f"  영상: {w}×{h} @ {fps}fps, 총 {total} frame")
 
-    # 출력 fps 를 3/4 로 → 재생 속도 0.75배 (슬로우). 외삽 계산은 원본 fps 그대로.
-    output_fps = max(1, int(fps * 3 / 4))
+    # 부하 조절: 매 N frame 마다 1번 처리 (1=전체, 2=절반, 3=1/3, ...).
+    # 트래킹 안정성: 2~3 권장. 5+ 는 BoT-SORT ID 끊김 위험.
+    process_every_n = 2
+    effective_fps = fps / process_every_n
+    print(f"  처리: 매 {process_every_n} frame 마다 1번 → 실효 {effective_fps:.1f} fps")
+
+    # 출력 fps 를 실효 fps 의 3/4 로 → 재생 속도 0.75배 (슬로우)
+    output_fps = max(1, int(effective_fps * 3 / 4))
     writer = cv2.VideoWriter(str(output_path), cv2.VideoWriter_fourcc(*"mp4v"), output_fps, (w, h))
 
     frame_idx = 0
@@ -73,6 +79,9 @@ def run_with_extrapolation(
             if not ok:
                 break
             frame_idx += 1
+
+            if frame_idx % process_every_n != 0:
+                continue  # YOLO·트래커·writer 모두 스킵
 
             model.track(
                 source=frame,
@@ -86,8 +95,8 @@ def run_with_extrapolation(
             # plot() 안 씀 — 트래커가 관리하는 strack (Tracked + Lost) 만 직접 그림
             annotated = frame.copy()
             draw_tracks(annotated, model, model.names)
-            draw_extrapolation(annotated, model, fps)  # CV 화살표
-            # draw_extrapolation_ctrv(annotated, model, fps)  # CTRV 곡선
+            draw_extrapolation(annotated, model, effective_fps)  # CV 화살표
+            # draw_extrapolation_ctrv(annotated, model, effective_fps)  # CTRV 곡선
 
             writer.write(annotated)
 

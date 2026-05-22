@@ -7,7 +7,7 @@ track_high_thresh: 0.25        # [0.5]  [0.3~0.7]  | 1차 매칭 conf 임계 (�
 track_low_thresh: 0.01        # [0.1]  [0.05~0.2] | 2차 매칭 conf 임계 (BYTE — 약한 검출도 활용)
 new_track_thresh: 0.65      # [0.6]  [0.4~0.7]  | 새 트랙 등록 conf 임계 (높을수록 보수적)
 
-track_buffer: 20              # [30]   [30~90]    | Lost 유지 frame 수 — 30→90 검출 끊김 길어도 매칭 기회 확보
+track_buffer: 10              # [30]   [30~90]    | Lost 유지 frame 수 — 30→90 검출 끊김 길어도 매칭 기회 확보
 
 match_thresh: 0.9             # [0.8]  [0.7~0.9]  | 매칭 점수 임계 (클수록 관대, ID swap 줄임)
 fuse_score: False             # [True] [True/False]| 매칭 점수 = conf × IoU (True) vs IoU 만 (False) -> 직선 운동이 많으니, IoU로 충분?, conf있으면 오히려 다른 영상 사용 매칭 어렵
