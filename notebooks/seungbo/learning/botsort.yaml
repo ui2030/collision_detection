@@ -1,0 +1,20 @@
+# botsort.yaml — 학습 트랙 (운영 메인 값 적용)
+# 주석 형식: [기본값] [일반 허용범위] | 의미
+
+tracker_type: botsort
+
+track_high_thresh: 0.25        # [0.5]  [0.3~0.7]  | 1차 매칭 conf 임계 (이 이상이면 신뢰 검출)
+track_low_thresh: 0.01        # [0.1]  [0.05~0.2] | 2차 매칭 conf 임계 (BYTE — 약한 검출도 활용)
+new_track_thresh: 0.65      # [0.6]  [0.4~0.7]  | 새 트랙 등록 conf 임계 (높을수록 보수적)
+
+track_buffer: 10              # [30]   [30~90]    | Lost 유지 frame 수 — 30→90 검출 끊김 길어도 매칭 기회 확보
+
+match_thresh: 0.9             # [0.8]  [0.7~0.9]  | 매칭 점수 임계 (클수록 관대, ID swap 줄임)
+fuse_score: False             # [True] [True/False]| 매칭 점수 = conf × IoU (True) vs IoU 만 (False) -> 직선 운동이 많으니, IoU로 충분?, conf있으면 오히려 다른 영상 사용 매칭 어렵
+
+gmc_method: none              # [sparseOptFlow] [none/orb/sift/ecc/sparseOptFlow] | 카메라 모션 보정 방식
+
+proximity_thresh: 0.8         # [0.5]  [0.3~1.5]  | ReID 동작 시 "근접 트랙" 판정용 IoU 임계 (기본값 사용)
+appearance_thresh: 0.1       # [0.25] [0.2~0.5]  | ReID 임베딩 거리 임계 (with_reid=True 시 사용)
+with_reid: True               # [False][True/False]| ReID 사용 — model:auto 면 detector feature 사용 (외부 모델 X)
+model: auto                   # [auto] | ReID 모델 (auto = YOLO backbone feature 재활용)
