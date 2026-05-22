@@ -61,7 +61,9 @@ def run_with_extrapolation(
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     print(f"  영상: {w}×{h} @ {fps}fps, 총 {total} frame")
 
-    writer = cv2.VideoWriter(str(output_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    # 출력 fps 를 3/4 로 → 재생 속도 0.75배 (슬로우). 외삽 계산은 원본 fps 그대로.
+    output_fps = max(1, int(fps * 3 / 4))
+    writer = cv2.VideoWriter(str(output_path), cv2.VideoWriter_fourcc(*"mp4v"), output_fps, (w, h))
 
     frame_idx = 0
     start = time.time()
@@ -108,7 +110,7 @@ def main():
         VIDEO_PATH,
         OUTPUT_PATH,
         conf_threshold=0.3,
-        iou_threshold=0.2,
+        iou_threshold=0.03,
     )
     print(f"  완료: {n_frames} frame, {elapsed:.1f}초 ({n_frames / elapsed:.1f} fps)")
     print(f"  결과: {OUTPUT_PATH}")
