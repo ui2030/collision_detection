@@ -116,37 +116,85 @@ AWS 콘솔 → EC2 → Security Groups → Inbound rules → Add rule:
 
 ## 7. Docker Hub 이미지 관리
 
-### 로컬에서 빌드 + 푸시 (Mac → Hub)
+### 7.1 네임스페이스 / 태그 관행
 
-```bash
-# 처음 한 번만: 멀티플랫폼 빌더 생성
-docker buildx create --use --name multi-builder
+- **네임스페이스**: `leo4study/` (Docker Hub username, GitHub 의 `leon4study` 와 다름 주의)
+- **repo 이름**: `collision-{backend,inference,frontend,mock-camera}` 4 개
+- **태그 정책**: `:latest` + `:{git-short-sha}` **더블 태그**
+  - `:latest` = 최신 표시 (운영용)
+  - `:{sha}` = 재현성 (롤백 / 같은 코드 검증)
+  - 예: `leo4study/collision-backend:latest` + `leo4study/collision-backend:2577310c`
 
-# amd64(EC2 호환)로 빌드 + 푸시
-docker buildx build --platform linux/amd64 \
-  -t leo4study/collision-backend:latest \
-  -f services/backend/Dockerfile . --push
+### 7.2 사전 준비
 
-docker buildx build --platform linux/amd64 \
-  -t leo4study/collision-frontend:latest \
-  -f services/frontend/Dockerfile . --push
-
-# inference 경량 이미지 (torch 제외, ~500MB)
-docker buildx build --platform linux/amd64 \
-  -t leo4study/collision-inference:slim \
-  -f services/inference/Dockerfile.slim . --push
-```
-
-Mac(ARM)에서 빌드한 이미지를 그냥 push하면 EC2(amd64)에서
-`no matching manifest for linux/amd64` 오류 발생 → `--platform linux/amd64` 필수.
-
-### Docker Hub 로그인
-
-Docker Hub는 비밀번호 직접 로그인 불가 → Access Token 사용:
+**Docker Hub 로그인** — 비밀번호 직접 불가, Access Token 사용:
 
 1. hub.docker.com → Account Settings → Security → Personal access tokens
 2. Read, Write, Delete 권한으로 토큰 생성
-3. `docker login -u leo4study` → Password에 토큰 붙여넣기
+3. `docker login -u leo4study` → Password 자리에 토큰 붙여넣기
+
+**buildx 빌더** — Docker Desktop v4.30+ 의 `desktop-linux` 빌더가 이미 멀티플랫폼 지원. **별도 multi-builder 생성 불필요** (옛 docs 의 `docker buildx create --use --name multi-builder` 는 *옵션* — 안 만들어도 빌드 가능). 확인:
+
+```bash
+docker buildx ls
+# desktop-linux* ... linux/amd64 (+2), linux/arm64, ... 보이면 OK
+```
+
+### 7.3 빌드 + 푸시 (Mac → Hub)
+
+⚠ **Phase 3 이후 정규 `Dockerfile` 사용** — `Dockerfile.slim` 은 torch/ultralytics 제외라 *실 추론 불가*. 데모/시연용 그대로 사용 금지.
+
+⚠ Mac(ARM)에서 빌드한 이미지를 그냥 push 하면 EC2(amd64)에서 `no matching manifest for linux/amd64` 오류 → `--platform linux/amd64` 필수.
+
+⚠ inference 가 ~9GB + amd64 emulation 으로 **30분~1시간** 소요. Mac 디스크 빠듯하면 (Avail < 15GB) 먼저 [docker-cleanup.md](docker-cleanup.md) 의 0~3단계 정리 + Docker Desktop GUI "Reclaim disk space" 누른 후 진행.
+
+**작은 → 큰 순서 권장** — mock-camera 가 가장 빨라서 인증/네트워크/buildx 문제 5분 안에 잡힘. inference 1 시간 헛수고 방지:
+
+```bash
+export SHA=$(git rev-parse --short HEAD)
+echo "SHA=$SHA"
+
+# 1. mock-camera (~330MB, sanity check 용)
+docker buildx build --platform linux/amd64 --push \
+  -t leo4study/collision-mock-camera:latest \
+  -t leo4study/collision-mock-camera:${SHA} \
+  -f infra/mediamtx/Dockerfile .
+docker buildx prune -f      # 디스크 압박 시 각 push 후 cache 비우기
+
+# 2. frontend (~400MB)
+docker buildx build --platform linux/amd64 --push \
+  -t leo4study/collision-frontend:latest \
+  -t leo4study/collision-frontend:${SHA} \
+  -f services/frontend/Dockerfile .
+docker buildx prune -f
+
+# 3. backend (~560MB)
+docker buildx build --platform linux/amd64 --push \
+  -t leo4study/collision-backend:latest \
+  -t leo4study/collision-backend:${SHA} \
+  -f services/backend/Dockerfile .
+docker buildx prune -f
+
+# 4. inference (~9GB) — 가장 오래
+docker buildx build --platform linux/amd64 --push \
+  -t leo4study/collision-inference:latest \
+  -t leo4study/collision-inference:${SHA} \
+  -f services/inference/Dockerfile .
+docker buildx prune -f
+```
+
+`--push` 가 *이미지를 로컬에 안 저장* — 빌드 중간 layer 만 buildx cache 에 보관 후 끝나면 Hub 로 직행. 그래서 *디스크 점유 최소*. 각 push 후 `docker buildx prune -f` 로 cache 비우면 다음 빌드는 거의 0 부터.
+
+### 7.4 검증
+
+```bash
+# Docker Hub 에 잘 올라갔는지
+docker manifest inspect leo4study/collision-backend:latest | head -20
+docker manifest inspect leo4study/collision-backend:${SHA} | head -20
+
+# EC2 에서 pull 테스트
+ssh ec2-user@... 'docker pull leo4study/collision-backend:latest'
+```
 
 ---
 
@@ -164,12 +212,9 @@ docker system prune -a   # 미사용 이미지/컨테이너/레이어 전체 삭
 
 | 이미지 | 크기 | 포함 |
 |--------|------|------|
-| `:latest` | ~3GB | torch + ultralytics + DeepSort + CUDA |
-| `:slim` | ~500MB | fastapi + uvicorn + opencv + websockets만 |
+| 정규 `Dockerfile` (`:latest`) | **~9GB** | torch + ultralytics + DeepSort + CUDA libs + opencv 실 추론 일체 |
+| `Dockerfile.slim` (legacy) | ~500MB | fastapi + uvicorn + opencv + websockets — *Phase 3 이전* 임시용 |
 
-Phase 3(실제 YOLO 추론) 미구현 상태에서는 server.py가 torch/ultralytics를
-import조차 하지 않으므로 `:slim`으로 충분.
+⚠ **Phase 3 (실 YOLO 추론) 진입 후 정규 `Dockerfile` 사용 필수**. `Dockerfile.slim` 은 torch/ultralytics 미포함이라 *실 추론 불가* — 데모/시연용 그대로 사용 금지.
 
-Phase 3 이후 추가 경량화 방향: PyTorch → ONNX Runtime 교체 (~1GB → ~200MB).
-학습은 로컬에서 ultralytics로 하고, 서버에는 `.onnx` 파일만 올려서
-onnxruntime으로 추론하는 방식.
+Phase 3 이후 추가 경량화 방향: PyTorch → ONNX Runtime 교체 (~9GB → ~1GB 추정). 학습은 로컬에서 ultralytics 로 하고, 서버에는 `.onnx` 파일만 올려서 onnxruntime 으로 추론하는 방식.

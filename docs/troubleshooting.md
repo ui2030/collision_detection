@@ -220,7 +220,8 @@ docker volume ls
 | backend 만 죽음 | `docker compose up -d backend` |
 | mock-camera 만 죽음 | `docker compose up -d mock-camera && docker compose restart inference` |
 | `.env` 수정했는데 반영 안 됨 | `docker compose up -d --force-recreate` |
-| 컨테이너 다 정상인데 데이터 이상함 | `docker compose down -v && docker compose up -d --build` (⚠ DB 초기화) |
+| 컨테이너 다 정상인데 데이터 이상함 | `docker compose down -v && docker compose up -d --build` (⚠ DB 초기화 — pg_data 볼륨 통째로 삭제) |
+| **collision_events 만 비우고 싶다 (스키마/볼륨 유지)** | `docker compose exec postgres psql -U collision -d collision -c "TRUNCATE collision_events RESTART IDENTITY;"` <br/> → init_db ALTER 재실행 안 거치고 alert 데이터만 깔끔하게 0. `RESTART IDENTITY` 가 auto-id 시퀀스도 리셋. |
 | 이미지 빌드 실패 / 깨진 캐시 | `docker compose build --no-cache` + 단일 서비스 지정 가능 |
 | Docker Desktop 자체 에러 (`input/output error` 등) | [docs/docker-cleanup.md](docker-cleanup.md) §Docker Desktop 손상 복구 |
 
