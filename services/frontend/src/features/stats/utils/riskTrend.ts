@@ -1,9 +1,12 @@
-// 위험 점수와 episode 건수를 30분 단위 그래프 데이터로 병합하는 유틸리티
+// episode를 30분 단위 위험/경고/주의 카운트 그래프 데이터로 변환하는 유틸리티
 import type { EpisodeItem } from '../../alerts/types/event';
-import type {
-  RiskHistoryPoint,
-  RiskTrendPoint,
-} from '../types/stats';
+import type { RiskTrendPoint } from '../types/stats';
+
+interface LevelCountBucket {
+  cautionCount: number;
+  warningCount: number;
+  dangerCount: number;
+}
 
 function floorToInterval(date: Date, intervalMinutes: number) {
   // Date를 30분 같은 bucket 시작 시각으로 내림 처리
@@ -38,9 +41,13 @@ function normalizeBucketKey(value: string, intervalMinutes: number) {
   return floorToInterval(new Date(value), intervalMinutes).toISOString();
 }
 
-function normalizeRiskScore(risk: number) {
-  // backend risk는 0~1 값이므로 화면 표시용 0~100 점수로 변환
-  return Math.max(0, Math.min(100, Math.round(risk * 100)));
+function createEmptyLevelCountBucket(): LevelCountBucket {
+  // 각 30분 bucket은 항상 0부터 시작.
+  return {
+    cautionCount: 0,
+    warningCount: 0,
+    dangerCount: 0,
+  };
 }
 
 function shouldShowHourlyDot(bucketStart: string) {
@@ -49,44 +56,38 @@ function shouldShowHourlyDot(bucketStart: string) {
 }
 
 export function buildRiskTrendPoints(
-  riskPoints: RiskHistoryPoint[],
   episodes: EpisodeItem[],
   hours = 24,
   intervalMinutes = 30,
 ): RiskTrendPoint[] {
-  const riskBuckets = new Map<string, { maxRisk: number }>();
-  const episodeCountBuckets = new Map<string, number>();
-
-  riskPoints.forEach((point) => {
-    const key = normalizeBucketKey(point.timestamp, intervalMinutes);
-    const current = riskBuckets.get(key);
-
-    if (!current) {
-      riskBuckets.set(key, { maxRisk: point.risk });
-      return;
-    }
-
-    // 30분 동안의 측정 기록 중 가장 높은 risk를 위험 점수로 사용
-    riskBuckets.set(key, {
-      maxRisk: Math.max(current.maxRisk, point.risk),
-    });
-  });
+  const levelCountBuckets = new Map<string, LevelCountBucket>();
 
   episodes.forEach((episode) => {
     // 사건이 시작된 30분 bucket에 episode 1건으로 집계
     const key = normalizeBucketKey(episode.started_at, intervalMinutes);
-    episodeCountBuckets.set(key, (episodeCountBuckets.get(key) ?? 0) + 1);
+    const current = levelCountBuckets.get(key) ?? createEmptyLevelCountBucket();
+
+    if (episode.level === '위험') {
+      current.dangerCount += 1;
+    } else if (episode.level === '경고') {
+      current.warningCount += 1;
+    } else {
+      current.cautionCount += 1;
+    }
+
+    levelCountBuckets.set(key, current);
   });
 
   return createBucketStarts(hours, intervalMinutes).map((bucketStart) => {
-    const riskBucket = riskBuckets.get(bucketStart);
+    const levelBucket = levelCountBuckets.get(bucketStart) ?? createEmptyLevelCountBucket();
     const date = new Date(bucketStart);
 
     return {
       time: formatBucketTime(date),
       bucketStart,
-      riskScoreMax: riskBucket ? normalizeRiskScore(riskBucket.maxRisk) : null,
-      detectionCount: episodeCountBuckets.get(bucketStart) ?? 0,
+      cautionCount: levelBucket.cautionCount,
+      warningCount: levelBucket.warningCount,
+      dangerCount: levelBucket.dangerCount,
       showDot: shouldShowHourlyDot(bucketStart),
     };
   });

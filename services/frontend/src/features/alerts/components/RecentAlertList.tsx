@@ -31,7 +31,7 @@ export function RecentAlertList({ onOpenAllAlerts }: RecentAlertListProps) {
         {alertItems.map((alert) => (
           <div key={alert.id} className="log-row">
             <span className={`log-type-col ${getLogClassName(alert.levelType)}`}>
-              <PiWarningDuotone size={14} color="#ffbb00" /> {alert.level}
+              <PiWarningDuotone size={14} color="currentColor" /> {alert.level}
             </span>
 
             <span className="log-loc-col">

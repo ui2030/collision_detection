@@ -87,15 +87,18 @@ function getDirectionStyle(track: Track): CSSProperties | null {
   }
 
   const { vx, vy } = direction;
+  const speed = Math.hypot(vx, vy);
 
   // 정지에 가까운 객체는 이동 방향 표시 생략.
-  if (Math.abs(vx) < 0.01 && Math.abs(vy) < 0.01) {
+  if (speed < 0.01) {
     return null;
   }
 
   const angle = Math.atan2(vy, vx) * 180 / Math.PI;
+  const length = Math.max(24, Math.min(76, 24 + speed * 8));
 
   return {
+    width: `${length}px`,
     transform: `rotate(${angle}deg)`,
   };
 }
@@ -138,9 +141,7 @@ export function DetectionOverlay({ selectedCameraId, latestFrame }: DetectionOve
             </span>
 
             {directionStyle && (
-              <span className="bbox-direction-arrow" style={directionStyle}>
-                →
-              </span>
+              <span className="bbox-direction-arrow" style={directionStyle} />
             )}
           </div>
         );

@@ -49,43 +49,44 @@ export function AllAlertsModal({ open, onClose }: AllAlertsModalProps) {
         </div>
 
         <div className="dashboard-modal-body">
-          <div className="modal-list-stack">
-            {alertItems.map((alert) => (
-              <article key={alert.id} className="modal-list-card">
-                <div className="modal-list-card-top">
-                  <strong className={getLevelLabelClass(alert.levelType)}>
-                    <PiWarningDuotone size={15} color="#ffbb00" /> {alert.level}
-                  </strong>
-                  <span>{alert.time}</span>
-                </div>
+          <div className="modal-table-wrap">
+            <table className="dashboard-modal-table alert-history-table">
+              <thead>
+                <tr>
+                  <th>알림 ID</th>
+                  <th>발생 시간</th>
+                  <th>위험도</th>
+                  <th>위험점수</th>
+                  <th>발생위치</th>
+                  <th>발생원인</th>
+                </tr>
+              </thead>
 
-                <p>{alert.message}</p>
+              <tbody>
+                {alertItems.map((alert) => (
+                  <tr key={alert.id}>
+                    <td>{alert.displayId}</td>
+                    <td>{alert.time}</td>
+                    <td>
+                      <span className={`alert-level-cell ${getLevelLabelClass(alert.levelType)}`}>
+                        <PiWarningDuotone size={15} color="currentColor" /> {alert.level}
+                      </span>
+                    </td>
+                    <td>{alert.riskScore}점</td>
+                    <td>{alert.camera} {alert.location}</td>
+                    <td>{alert.reason}</td>
+                  </tr>
+                ))}
 
-              <div className="alert-detail-grid">
-                <span>알림 ID</span>
-                <strong>{alert.displayId}</strong>
-
-                <span>발생 시간</span>
-                <strong>{alert.time}</strong>
-
-                <span>위험도</span>
-                <strong>{alert.level}</strong>
-
-                <span>위험점수</span>
-                <strong>{alert.riskScore}/100</strong>
-
-                <span>발생위치</span>
-                <strong>{alert.camera} {alert.location}</strong>
-
-                <span>발생원인</span>
-                <strong>{alert.reason}</strong>
-              </div>
-              </article>
-            ))}
-
-            {alertItems.length === 0 && (
-              <p className="modal-empty-text">표시할 알림이 없습니다.</p>
-            )}
+                {alertItems.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="modal-empty-text">
+                      표시할 알림이 없습니다.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
