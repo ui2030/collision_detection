@@ -1,0 +1,31 @@
+{
+  // 앱 소스 코드(src/) 에 적용되는 TypeScript 설정.
+  // Vite 는 자체적으로 esbuild 로 트랜스파일하므로 이 설정은 주로 타입 체크 + 에디터 IntelliSense 용.
+  // npm run build 시 `tsc` 가 먼저 실행돼서 타입 에러를 잡고, 그 다음 vite build 로 번들링.
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+
+    // bundler resolution: Vite 가 번들링 책임 → TS 가 path 해석을 너무 엄격하게 안 함.
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+
+    // JSX: react-jsx 는 React 17+ 의 새 JSX transform — `import React from 'react'` 불필요.
+    "jsx": "react-jsx",
+
+    // 엄격 모드 — 타입 안전성 확보.
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"],
+  // tsconfig.node.json 은 vite.config.ts 같은 Node 환경 파일용 (별도 설정).
+  "references": [{ "path": "./tsconfig.node.json" }]
+}
