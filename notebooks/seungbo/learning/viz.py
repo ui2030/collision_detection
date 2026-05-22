@@ -37,13 +37,51 @@ def _draw_dotted_line(img, start, end, color, thickness=1, gap=6):
 
 
 # ═══════════════════════════════════════════════════════════════
-# Lost 트랙 박스 (Tracked 와 동일 스타일, [L] 라벨로만 구분)
+# 트랙 박스 그리기 — plot() 대체
+#
+# 왜 ultralytics 의 results[0].plot() 안 쓰나:
+#   plot() 은 results[0].boxes 의 모든 박스를 그림 (활성화 안 된 임시 후보까지).
+#   → 가짜 차단 게이트 (new_track_thresh, 활성화 등) 가 우회됨.
+#   → 화면에 가짜 박스 그대로 노출.
+#
+# 우리가 직접 tracker.tracked_stracks + lost_stracks 만 그리면:
+#   - 활성화 된 (ID 부여 된) 트랙만 보임
+#   - 트래커가 거른 가짜는 자동 안 그려짐
+#   - 운영 통합 시 JSON 송출도 같은 원리 (트랙 관리 ID 만 송출)
 # ═══════════════════════════════════════════════════════════════
-def draw_lost_tracks(annotated, model, class_names: dict):
-    """Lost 트랙을 ultralytics 와 동일 스타일로 그림.
+def draw_tracks(annotated, model, class_names: dict):
+    """plot() 대체 — 트래커가 관리하는 strack (Tracked + Lost) 만 그림.
 
-    Annotator 재사용 → YOLO plot 과 시각 일관. 라벨에 `[L]` 만 추가.
+    Tracked: 일반 라벨 (`id:N class`)
+    Lost   : 같은 스타일 + `[L]` 표시
     """
+    annotator = Annotator(annotated)
+    tracker = model.predictor.trackers[0]
+
+    # Tracked (활성화된 트랙, 매칭 성공)
+    for s in tracker.tracked_stracks:
+        if s.mean is None or not getattr(s, "is_activated", True):
+            continue
+        cx, cy, w, h = s.mean[:4]
+        bbox = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        cls_id = int(s.cls)
+        label = f"id:{int(s.track_id)} {class_names.get(cls_id, '?')}"
+        annotator.box_label(bbox, label, color=colors(cls_id, True))
+
+    # Lost (검출 누락, 트래커 추정 위치)
+    for s in tracker.lost_stracks:
+        if s.mean is None:
+            continue
+        cx, cy, w, h = s.mean[:4]
+        bbox = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        cls_id = int(s.cls)
+        label = f"id:{int(s.track_id)} {class_names.get(cls_id, '?')} [L]"
+        annotator.box_label(bbox, label, color=colors(cls_id, True))
+
+
+# 하위 호환 — 기존 draw_lost_tracks 호출도 동작 (draw_tracks 가 대체)
+def draw_lost_tracks(annotated, model, class_names: dict):
+    """[deprecated] draw_tracks 사용 권장. Lost 만 그리는 옛 함수."""
     annotator = Annotator(annotated)
     for lost in model.predictor.trackers[0].lost_stracks:
         if lost.mean is None:

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import cv2
 from ultralytics import YOLO
-from viz import draw_lost_tracks  # 시각화 유틸 분리
+from viz import draw_tracks  # 시각화 유틸 분리 (plot 대체)
 
 # ─── 경로 ────────────────────────────────────────────────
 HERE = Path(__file__).resolve().parent
@@ -99,7 +99,7 @@ def run_tracking_on_video(
 
             # model.track() — 검출 + 트래킹 한 번에.
             # persist=True : 이전 frame 의 트랙 상태를 유지 (ID 매칭).
-            results = model.track(
+            model.track(
                 source=frame,
                 persist=True,
                 tracker=tracker_yaml,
@@ -107,10 +107,11 @@ def run_tracking_on_video(
                 iou=iou_threshold,
                 verbose=False,
             )
-            annotated = results[0].plot()
 
-            # Lost 트랙도 그리기 (이슈 3 보완) — 검출 누락 frame 의 박스 유지
-            draw_lost_tracks(annotated, model, model.names)
+            # plot() 안 씀 — 트래커가 관리하는 strack (Tracked + Lost) 만 직접 그림
+            # → 활성화·게이트 통과한 트랙만 보임, 가짜 자동 차단
+            annotated = frame.copy()
+            draw_tracks(annotated, model, model.names)
 
             writer.write(annotated)
 

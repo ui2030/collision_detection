@@ -14,7 +14,7 @@ from pathlib import Path
 
 import cv2
 from ultralytics import YOLO
-from viz import draw_extrapolation, draw_extrapolation_ctrv, draw_lost_tracks
+from viz import draw_extrapolation, draw_extrapolation_ctrv, draw_tracks
 
 # ─── 경로 ────────────────────────────────────────────────
 HERE = Path(__file__).resolve().parent
@@ -27,12 +27,12 @@ MODEL_PATH = (
     / "collision_detection"
     / "runs"
     / "detect"
-    / "forklift_custom_v1"
+    / "forklift_custom_v1-2"
     / "weights"
     / "best.pt"
 )
 VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "test1.mp4"
-OUTPUT_PATH = HERE / "step04_test1.mp4"
+OUTPUT_PATH = HERE / "test1_v2.mp4"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -72,7 +72,7 @@ def run_with_extrapolation(
                 break
             frame_idx += 1
 
-            results = model.track(
+            model.track(
                 source=frame,
                 persist=True,
                 tracker="botsort.yaml",
@@ -80,9 +80,11 @@ def run_with_extrapolation(
                 iou=iou_threshold,
                 verbose=False,
             )
-            annotated = results[0].plot()
 
-            draw_lost_tracks(annotated, model, model.names)  # Lost 박스
+            # plot() 안 씀 — 트래커가 관리하는 strack (Tracked + Lost) 만 직접 그림
+            # → 활성화·게이트 통과한 트랙만 보임, 가짜 자동 차단
+            annotated = frame.copy()
+            draw_tracks(annotated, model, model.names)  # Tracked + Lost
             draw_extrapolation(annotated, model, fps)  # CV 화살표
             draw_extrapolation_ctrv(annotated, model, fps)  # CTRV 곡선
 
