@@ -4,7 +4,7 @@
 학습 (`step02`, `step04`) 만 이 파일의 함수 import.
 
 포함:
-- draw_lost_tracks       — Lost 트랙 박스 (YOLO plot 동일 스타일)
+- draw_tracks            — Tracked + Lost 박스 (plot 대체)
 - draw_extrapolation     — CV 외삽 점선 화살표 (1초·2초)
 - draw_extrapolation_ctrv — CTRV 곡선 외삽 (ω 추정 + sin/cos)
 """
@@ -49,47 +49,34 @@ def _draw_dotted_line(img, start, end, color, thickness=1, gap=6):
 #   - 트래커가 거른 가짜는 자동 안 그려짐
 #   - 운영 통합 시 JSON 송출도 같은 원리 (트랙 관리 ID 만 송출)
 # ═══════════════════════════════════════════════════════════════
+
+
 def draw_tracks(annotated, model, class_names: dict):
     """plot() 대체 — 트래커가 관리하는 strack (Tracked + Lost) 만 그림.
 
-    Tracked: 일반 라벨 (`id:N class`)
-    Lost   : 같은 스타일 + `[L]` 표시
+    Tracked: `id:N class conf`
+    Lost   : `id:N class conf [L]` (conf 는 마지막 매칭 시점)
+    트래커 자체 remove_duplicate_stracks 만 신뢰 — 추가 시각 dedup 없음.
     """
     annotator = Annotator(annotated)
     tracker = model.predictor.trackers[0]
 
-    # Tracked (활성화된 트랙, 매칭 성공)
     for s in tracker.tracked_stracks:
         if s.mean is None or not getattr(s, "is_activated", True):
             continue
         cx, cy, w, h = s.mean[:4]
         bbox = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
         cls_id = int(s.cls)
-        label = f"id:{int(s.track_id)} {class_names.get(cls_id, '?')}"
+        label = f"id:{int(s.track_id)} {class_names.get(cls_id, '?')} {float(s.score):.2f}"
         annotator.box_label(bbox, label, color=colors(cls_id, True))
 
-    # Lost (검출 누락, 트래커 추정 위치)
     for s in tracker.lost_stracks:
         if s.mean is None:
             continue
         cx, cy, w, h = s.mean[:4]
         bbox = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
         cls_id = int(s.cls)
-        label = f"id:{int(s.track_id)} {class_names.get(cls_id, '?')} [L]"
-        annotator.box_label(bbox, label, color=colors(cls_id, True))
-
-
-# 하위 호환 — 기존 draw_lost_tracks 호출도 동작 (draw_tracks 가 대체)
-def draw_lost_tracks(annotated, model, class_names: dict):
-    """[deprecated] draw_tracks 사용 권장. Lost 만 그리는 옛 함수."""
-    annotator = Annotator(annotated)
-    for lost in model.predictor.trackers[0].lost_stracks:
-        if lost.mean is None:
-            continue
-        cx, cy, w, h = lost.mean[:4]
-        bbox = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-        cls_id = int(lost.cls)
-        label = f"id:{int(lost.track_id)} {class_names.get(cls_id, '?')} [L]"
+        label = f"id:{int(s.track_id)} {class_names.get(cls_id, '?')} {float(s.score):.2f} [L]"
         annotator.box_label(bbox, label, color=colors(cls_id, True))
 
 

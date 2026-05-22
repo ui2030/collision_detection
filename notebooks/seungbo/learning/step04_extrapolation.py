@@ -14,7 +14,7 @@ from pathlib import Path
 
 import cv2
 from ultralytics import YOLO
-from viz import draw_extrapolation, draw_extrapolation_ctrv, draw_tracks
+from viz import draw_extrapolation, draw_tracks
 
 # ─── 경로 ────────────────────────────────────────────────
 HERE = Path(__file__).resolve().parent
@@ -27,12 +27,12 @@ MODEL_PATH = (
     / "collision_detection"
     / "runs"
     / "detect"
-    / "forklift_custom_v1-2"
+    / "forklift_custom_v1"
     / "weights"
     / "best.pt"
 )
-VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "test1.mp4"
-OUTPUT_PATH = HERE / "test1_v2.mp4"
+VIDEO_PATH = PROJECT_ROOT / "data" / "raw" / "main1.mp4"
+OUTPUT_PATH = HERE / "step04_main1.mp4"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -42,7 +42,7 @@ def run_with_extrapolation(
     model_path: Path,
     video_path: Path,
     output_path: Path,
-    conf_threshold: float = 0.5,
+    conf_threshold: float = 0.45,
     iou_threshold: float = 0.45,
 ):
     """트래킹 + Lost 박스 + CV/CTRV 외삽 화살표 그려서 mp4 저장."""
@@ -82,11 +82,10 @@ def run_with_extrapolation(
             )
 
             # plot() 안 씀 — 트래커가 관리하는 strack (Tracked + Lost) 만 직접 그림
-            # → 활성화·게이트 통과한 트랙만 보임, 가짜 자동 차단
             annotated = frame.copy()
-            draw_tracks(annotated, model, model.names)  # Tracked + Lost
+            draw_tracks(annotated, model, model.names)
             draw_extrapolation(annotated, model, fps)  # CV 화살표
-            draw_extrapolation_ctrv(annotated, model, fps)  # CTRV 곡선
+            # draw_extrapolation_ctrv(annotated, model, fps)  # CTRV 곡선
 
             writer.write(annotated)
 
@@ -108,8 +107,8 @@ def main():
         MODEL_PATH,
         VIDEO_PATH,
         OUTPUT_PATH,
-        conf_threshold=0.1,
-        iou_threshold=0.4,
+        conf_threshold=0.3,
+        iou_threshold=0.2,
     )
     print(f"  완료: {n_frames} frame, {elapsed:.1f}초 ({n_frames / elapsed:.1f} fps)")
     print(f"  결과: {OUTPUT_PATH}")
