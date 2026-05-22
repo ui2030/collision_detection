@@ -33,11 +33,12 @@ function renderHourlyDot({ cx, cy, stroke, payload }: RiskTrendDotProps) {
 export function RiskTrendChart() {
   const riskTrendQuery = useRiskTrendData(24, 30);
 
-  // 30분 bucket의 최고 위험 점수와 측정 수를 차트 표시 키로 변환.
+  // 30분 bucket의 위험/경고/주의 episode 수를 차트 표시 키로 변환.
   const chartData = (riskTrendQuery.data ?? []).map((point) => ({
     time: point.time,
-    score: point.riskScoreMax ?? 0,
-    count: point.detectionCount,
+    danger: point.dangerCount,
+    warning: point.warningCount,
+    caution: point.cautionCount,
     showDot: point.showDot,
   }));
 
@@ -47,8 +48,9 @@ export function RiskTrendChart() {
         <h4 className="section-title">시간대별 위험 추세</h4>
 
         <div className="chart-legend">
-          <span className="legend-score">위험 점수</span>
-          <span className="legend-count">위험 감지 건수</span>
+          <span className="legend-danger">위험</span>
+          <span className="legend-warning">경고</span>
+          <span className="legend-caution">주의</span>
         </div>
       </div>
 
@@ -61,9 +63,11 @@ export function RiskTrendChart() {
               fontSize={11}
               tickLine={false}
               axisLine={false}
+              interval={7}
             />
 
             <YAxis
+              allowDecimals={false}
               stroke="#7f94b4"
               fontSize={11}
               tickLine={false}
@@ -80,20 +84,29 @@ export function RiskTrendChart() {
 
             <Line
               type="monotone"
-              dataKey="score"
+              dataKey="danger"
               stroke="#ef4444"
               strokeWidth={3}
               dot={renderHourlyDot}
-              name="위험 점수"
+              name="위험"
             />
 
             <Line
               type="monotone"
-              dataKey="count"
-              stroke="#eab308"
+              dataKey="warning"
+              stroke="#f59e0b"
               strokeWidth={2.5}
               dot={renderHourlyDot}
-              name="위험 감지 건수"
+              name="경고"
+            />
+
+            <Line
+              type="monotone"
+              dataKey="caution"
+              stroke="#ffffff"
+              strokeWidth={2.5}
+              dot={renderHourlyDot}
+              name="주의"
             />
           </LineChart>
         </ResponsiveContainer>

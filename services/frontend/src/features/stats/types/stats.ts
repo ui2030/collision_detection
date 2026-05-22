@@ -79,11 +79,14 @@ export interface RiskTrendPoint {
   // 데이터 병합 기준 bucket 시작 시각
   bucketStart: string;
 
-  // 30분 bucket의 최고 위험 점수
-  riskScoreMax: number | null;
+  // 30분 bucket의 주의 episode 수
+  cautionCount: number;
 
-  // 30분 bucket의 위험 감지 episode 수
-  detectionCount: number;
+  // 30분 bucket의 경고 episode 수
+  warningCount: number;
+
+  // 30분 bucket의 위험 episode 수
+  dangerCount: number;
 
   // 정각 bucket만 그래프 점 표시
   showDot: boolean;
