@@ -20,6 +20,7 @@ export function VideoMonitor({ selectedCameraId, latestFrame }: VideoMonitorProp
   const camerasQuery = useCameras();
   const cameras = camerasQuery.data?.cameras ?? EMPTY_CAMERAS;
 
+  // 선택된 카메라가 실제 목록에 있을 때만 메인 화면 표시 기준으로 사용.
   const selectedCamera = useMemo(
     () => cameras.find((camera) => camera.id === selectedCameraId) ?? null,
     [cameras, selectedCameraId],
@@ -68,9 +69,7 @@ export function VideoMonitor({ selectedCameraId, latestFrame }: VideoMonitorProp
 
         <div className="video-dim-layer" />
 
-        {selectedCamera && (
-          <DetectionOverlay selectedCameraId={selectedCameraId} latestFrame={latestFrame} />
-        )}
+        <DetectionOverlay selectedCameraId={selectedCameraId} latestFrame={latestFrame} />
       </div>
     </main>
   );
