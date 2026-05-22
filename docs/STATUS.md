@@ -1,7 +1,7 @@
 # 프로젝트 현황 (STATUS)
 
 > 세션 시작 시 Claude Code가 먼저 읽는 파일. 현재 Phase, 동작 여부, 미결 항목을 한눈에 파악하기 위함.
-> 마지막 업데이트: 2026-05-15 (세션 4)
+> 마지막 업데이트: 2026-05-22 (Hub 4 image push + PR #86 frontend 리뉴얼 + 빌드 fix #88 + 통신 인터페이스 §1-8 #89)
 
 ## 현재 Phase
 
@@ -11,10 +11,11 @@
 | Phase 2-1 | MJPEG 스트림 endpoint (`GET /stream.mjpg`) | ✅ 완료 |
 | Phase 2-2 | WebSocket 충돌 감지 broadcast (`WS /ws/detect`) | ✅ 완료 |
 | Phase 2-3 | PostgreSQL 연동 + REST API 10종 + 데이터 거버넌스 | ✅ 완료 (PR #23, #26, #30~#34) |
-| Phase 2-4 | 충돌 이벤트 Ring Buffer + Hysteresis 저장 | 🔄 구현 완료, PR 예정 (feat/ring-buffer) |
-| Phase 3 | YOLO + DeepSORT 실제 추론 연결 | 🔲 대기 |
-| Phase 4 | React 대시보드 (Vite + TS) | ✅ 완료 (PR #36 기본, PR #45 UI 개편) |
+| Phase 2-4 | 충돌 이벤트 Ring Buffer + Hysteresis 저장 | ✅ 완료 (PR #85 에서 episode_id 누락 복구까지) |
+| Phase 3 | YOLO + BoT-SORT 실제 추론 연결 | ✅ 완료 (PR #54/#55, `USE_REAL_INFERENCE` 토글) |
+| Phase 4 | React 대시보드 (Vite + TS) | ✅ 완료 (PR #36 기본 → #45 UI 개편 → **#86 features 구조 전면 리뉴얼**) |
 | Phase 5 | Jenkins CI/CD 파이프라인 | ✅ 완료 (PR #22, #29) |
+| Phase 6 | Docker Hub 배포 | 🔄 부분 완료 (mock-camera/inference 최신 / **frontend·backend 재푸시 필요**, 2026-05-22) |
 
 ## 동작 확인된 기능
 
@@ -23,8 +24,10 @@
 | mock-camera RTSP 스트림 | `docker compose up` → `[cam] RTSP 연결 성공` 로그 | 2026-05-08 |
 | inference `/stream.mjpg`, `/stream/{n}.mjpg` | 브라우저 `http://localhost:8000/stream.mjpg` | 2026-05-08 |
 | 더미 트랙 2개 (지게차 ↔ 사람) | 중앙 수렴 시 CollisionAlert 자동 발생 + tracks_snapshot DB 저장 | 2026-05-14 |
-| Ring Buffer + Hysteresis | 에피소드 종료 시 직전 10초 추론 결과 ring_buffer JSONB 저장 | 2026-05-15 |
-| 백엔드 fan-out (inference→backend→frontend) | `/ws/detect` 구독 시 inference dummy/real 메시지 도달 확인 | 2026-05-18 (Phase 3 통합으로 backend 자체 dummy 제거) |
+| Ring Buffer + Hysteresis | 에피소드 종료 시 직전 10초 추론 결과 ring_buffer JSONB 저장 | 2026-05-22 (#85 episode_id 누락 복구 후 frontend 까지 도달 확인) |
+| 백엔드 fan-out (inference→backend→frontend) | `/ws/detect` 구독 시 inference dummy/real 메시지 도달 확인 | 2026-05-22 (PR #86 신 대시보드 + dummy 흐름 동작 확인) |
+| PR #86 신 대시보드 (features 구조) | `docker compose up` → http://localhost:5173 → 좌측 카메라 리스트/중앙 영상/우측 알림·차트 렌더 + 박스 움직임 + episode 시작/종료 로그 | 2026-05-22 |
+| Docker Hub 4 image push (linux/amd64) | `leo4study/collision-{mock-camera,frontend,backend,inference}` `:latest` + `:2577310c` 양태그 push | 2026-05-22 (⚠ frontend/backend 는 PR #86 이전 — 재푸시 필요) |
 | PostgreSQL 연동 | 호스트 5432, DBeaver 접속 / collision_events 테이블 생성 | 2026-05-12 |
 | Jenkins CI | PR 열면 자동 빌드·테스트 실행 | 2026-05-13 |
 | React 대시보드 (기본) | `npm run dev` → `http://localhost:5173` | 2026-05-13 |
@@ -60,14 +63,15 @@
 
 ## 미결 항목
 
-- [ ] `feat/ring-buffer` → main PR 생성 및 머지
-- [ ] `localhost:5173` (dev) 또는 `:8501` (prod) 실제 동작 확인 — 브라우저 UI 전체 경로 점검
-- [ ] mock-camera 두 번째 스트림 (`test-cam2`) 별도 영상 파일 매핑 (현재 `test-cam` 재사용)
-- [ ] Phase 3: YOLO + DeepSORT 실제 추론 연결 (inference 서비스 `_build_dummy_detection_frame` 교체)
+- [ ] **Docker Hub 재푸시** (frontend / backend) — main `9ff7b2cb` 기준. 현재 Hub `:latest` 는 PR #86 머지 이전 (SHA 2577310c). inference 는 코드 변화 없어 그대로 OK
+- [ ] **PR 4 (feat/imm-evaluation)** — evaluator (FDE/ADE) + ADR + docker-compose override + Q 튜닝 + server.py PREDICTOR env 실 wire (handoff_nonlinear.md 참조)
+- [ ] **사각지대 모델링** — proposals/10 의 능력 4 (현재 가장 큰 격차). 미션 본체
+- [ ] 2대 카메라 동시 영상 + 실추론 성능 이슈 (#85 시점) — 튜닝 순서: VID_STRIDE=2 → mediamtx -r 15 → PUSH_EVERY_N_FRAMES=4 (docker stats 재측정 사이클)
 - [ ] proposal-06 사후 자동 레이블링 (충돌/지나침 판별 로직) — ring buffer 구현 완료, 레이블링 미착수
 - [ ] `collision_events` 에 `zone_id` 컬럼 추가 → GET /zones DB GROUP BY 전환 (현재 Python 좌표 분기)
 - [ ] 야간 모드 / 알림 버튼 실제 기능 연결 (현재 UI 버튼만 존재)
 - [ ] ring_buffer 프론트엔드 활용 — 이벤트 상세 페이지에서 타임라인 재생 UI (현재 GET /events 응답에만 포함)
+- [ ] mock-camera test-cam2 별도 영상 매핑 (현재 test5.mp4 / test6.mp4 매핑됨 — 확인 후 ✅ 옮길 것)
 
 ## 결정 로그
 
@@ -89,6 +93,9 @@
 | 2026-05-15 | image_url 필드 제거 | NVR이 영상 저장 담당 — 별도 이미지 저장 불필요, 항상 NULL이었던 필드를 DB/스키마에서 완전 제거 |
 | 2026-05-15 | Ring Buffer + Hysteresis + Episode Merging 구현 | 충돌 직전 10초 추론 결과를 에피소드 종료 시 1회 저장. ON(0.6)/OFF(0.3) 이중 임계값으로 chattering 방지, merge_gap(5s)으로 중복 저장 억제. ADR 0003 참고 |
 | 2026-05-15 | ring_buffer 저장 시점 = 에피소드 종료 | 시작 시 저장보다 "충돌 직전+충돌+직후" 데이터 모두 캡처 가능 |
+| 2026-05-22 | 다중 카메라 송신 = 단일 WS + cam_id 인터리브 (묶지 않음) | fps/추론시간 비대칭 + 라이브 정책 (최신 > 완전) + frontend 분배 단순화. 자세히는 docs/communication-interfaces.md §1-8 |
+| 2026-05-22 | frontend builder base = node:22-slim (alpine 아님) + .dockerignore 에 node_modules 차단 | musl-glibc 호환 안전 + 호스트 node_modules 가 빌드 컨텍스트 침입 차단 (PR #88 문제 재발 방지). 학습 노트 30 |
+| 2026-05-22 | Hub 이미지 더블 태그 (:latest + :{git-short-sha}) | 재현성/롤백. PR #87 의 ec2-deploy.md §7 에 명문화 |
 
 ## 문서 지도
 
