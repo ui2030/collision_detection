@@ -158,3 +158,16 @@ class DetectionFrame(BaseModel):
     )
     tracks: list[Track] = Field(default_factory=list)
     alerts: list[CollisionAlert] = Field(default_factory=list)
+    ring_buffer: list[dict] | None = Field(
+        default=None,
+        description="충돌 에피소드 종료 프레임에만 채워지는 직전 N초 추론 결과 스냅샷 배열. "
+        "각 원소: {frame_id, timestamp, tracks:[{track_id, class_name, bbox, risk, vx, vy}]}. "
+        "backend/schemas.py 와 동기화.",
+    )
+    episode_id: str | None = Field(
+        default=None,
+        description="충돌 에피소드 ID (UUID4). 같은 에피소드에 속한 모든 프레임이 동일한 ID. "
+        "에피소드 시작 시 server.py 의 hysteresis 머신이 생성하고 종료 전까지 매 프레임에 실어 보냄. "
+        "Pydantic 모델 외 필드는 model_copy(update=...) 시 silently 버려지므로 필드 정의 필수. "
+        "backend/schemas.py 와 동기화.",
+    )

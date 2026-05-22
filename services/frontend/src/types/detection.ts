@@ -187,4 +187,12 @@ export interface DetectionFrame {
   frame_size: FrameSize         // 원본 해상도. App.tsx 의 viewBox 동적 설정에 사용.
   tracks: Track[]
   alerts: CollisionAlert[]      // 비어있을 수 있음 ([])
+  // 충돌 에피소드 ID (UUID4). 같은 에피소드의 모든 프레임이 동일한 ID 공유 — frontend 가
+  // "이 알림은 직전 알림과 같은 사건" 그룹핑에 사용. 에피소드 활성 중이거나 종료 프레임에만 포함,
+  // 그 외엔 null/undefined. inference 의 hysteresis 머신이 생성. backend/schemas.py + inference/schemas.py 동기화.
+  episode_id?: string | null
+  // 에피소드 종료 프레임에만 채워지는 직전 N초 추론 결과 스냅샷 배열.
+  // 각 원소: { frame_id, timestamp, tracks: [{track_id, class_name, bbox, risk, vx, vy}] }.
+  // 사건 리플레이 / 사후 분석용. backend/schemas.py + inference/schemas.py 동기화.
+  ring_buffer?: Record<string, unknown>[] | null
 }
