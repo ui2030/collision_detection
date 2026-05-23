@@ -21,7 +21,7 @@ function getLevelLabelClass(levelType: string) {
 }
 
 export function AllAlertsModal({ open, onClose }: AllAlertsModalProps) {
-  const allAlerts = useRecentAlerts(30);
+  const allAlerts = useRecentAlerts(50);
   const alertItems = allAlerts.alertItems;
 
   if (!open) {

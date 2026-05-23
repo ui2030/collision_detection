@@ -36,6 +36,7 @@ export function RiskTrendChart() {
   // 30분 bucket의 위험/경고/주의 episode 수를 차트 표시 키로 변환.
   const chartData = (riskTrendQuery.data ?? []).map((point) => ({
     time: point.time,
+    bucketStart: point.bucketStart,
     danger: point.dangerCount,
     warning: point.warningCount,
     caution: point.cautionCount,
@@ -58,7 +59,8 @@ export function RiskTrendChart() {
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData} margin={{ top: 12, right: 18, bottom: 4, left: -20 }}>
             <XAxis
-              dataKey="time"
+              dataKey="bucketStart"
+              tickFormatter={(_, index) => chartData[index]?.time ?? ''}
               stroke="#7f94b4"
               fontSize={11}
               tickLine={false}
@@ -75,6 +77,7 @@ export function RiskTrendChart() {
             />
 
             <Tooltip
+              labelFormatter={(_, payload) => payload?.[0]?.payload?.time ?? ''}
               contentStyle={{
                 backgroundColor: '#0b1a30',
                 borderColor: '#334155',
