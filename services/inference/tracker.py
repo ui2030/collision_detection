@@ -97,17 +97,33 @@ class TrackerState:
         - forklift_v1.pt (자체 학습): {0: "forklift", 1: "person"}
         - yolo11n.pt (COCO 사전학습): {7: "forklift", 0: "person"}  # truck(7) 을 forklift 로 매핑
         매핑에 없는 class index 가 검출되면 "unknown" 으로 표시 (downstream 무시).
+
+    conf:
+        YOLO 검출 confidence 임계값. 카메라별 모델 특성에 맞춰 조정.
+        - forklift_v1.pt (자체 학습): 0.3 (낮게 — 학습된 클래스만 잡으니 안전)
+        - yolo11n.pt (COCO 사전학습): 0.72 (높게 — false positive 줄임)
+        None 이면 DETECT_CONF default 사용.
+
+    iou:
+        NMS IoU 임계값. 같은 위치의 중복 박스 제거 기준.
+        - forklift_v1.pt: 0.03 (낮게 — 가까이 붙은 forklift 도 별개 박스로)
+        - yolo11n.pt: 0.4 (일반값)
+        None 이면 DETECT_IOU default 사용.
     """
 
     model: Any  # ultralytics.YOLO — 컨테이너에만 설치돼서 Any 로 둠 (mypy 우회).
     tracker_config: str  # botsort.yaml 절대 경로
     class_map: dict[int, str] = field(default_factory=lambda: dict(DEFAULT_CLASS_MAP))
+    conf: float = DETECT_CONF
+    iou: float = DETECT_IOU
     confirmed_ids: set[int] = field(default_factory=set)
 
 
 def init_tracker(
     model_path: Path,
     class_map: dict[int, str] | None = None,
+    conf: float | None = None,
+    iou: float | None = None,
     tracker_config_path: Path | None = None,
 ) -> TrackerState:
     """YOLO 모델 로드 + 빈 TrackerState 반환.
@@ -118,6 +134,10 @@ def init_tracker(
     model_path: 학습된 best.pt 경로. 없으면 FileNotFoundError.
     class_map: 모델 native class index → 표준 라벨 (예: {0: "forklift", 1: "person"}).
         None 이면 DEFAULT_CLASS_MAP 사용 (forklift_v1.pt 호환).
+    conf: YOLO 검출 conf 임계값. None 이면 DETECT_CONF (0.1) 사용.
+        승보형 학습 코드 권장값: forklift_v1.pt=0.3, yolo11n.pt=0.72.
+    iou: NMS IoU 임계값. None 이면 DETECT_IOU (0.45) 사용.
+        승보형 학습 코드 권장값: forklift_v1.pt=0.03, yolo11n.pt=0.4.
     tracker_config_path: BoT-SORT 설정 yaml. None 이면 같은 디렉토리의 botsort.yaml.
     """
     # ultralytics 는 inference 컨테이너에만 설치돼 있다.
@@ -135,15 +155,20 @@ def init_tracker(
         raise FileNotFoundError(f"BoT-SORT 설정을 찾을 수 없습니다: {config}")
 
     effective_class_map = dict(class_map) if class_map else dict(DEFAULT_CLASS_MAP)
+    effective_conf = conf if conf is not None else DETECT_CONF
+    effective_iou = iou if iou is not None else DETECT_IOU
 
     logger.info("YOLO 모델 로드: %s", model_path)
     logger.info("BoT-SORT 설정: %s", config)
     logger.info("class_map: %s", effective_class_map)
+    logger.info("conf=%.2f iou=%.2f", effective_conf, effective_iou)
     model = YOLO(str(model_path))
     return TrackerState(
         model=model,
         tracker_config=str(config),
         class_map=effective_class_map,
+        conf=effective_conf,
+        iou=effective_iou,
     )
 
 
@@ -162,12 +187,17 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
     반환되는 Track 의 risk / predicted_path 는 비어 있음. 이후 단계
     (TTC 계산, extrapolation) 에서 채워야 한다.
     """
+    # classes=[...] — 카메라별 class_map 의 key 만 검출하도록 YOLO 단에서 필터링.
+    # 이게 없으면 yolo11n.pt 같은 COCO 사전학습 모델이 80 클래스 다 검출 → bicycle,
+    # bus 같은 무관 객체가 "unknown" 박스로 화면에 그려지는 오탐 발생.
+    # 승보형 real_inference.py 의 `classes=ALLOWED_CLASSES` 패턴.
     results = state.model.track(
         source=frame,
         persist=True,  # 같은 model 객체로 호출 간 추적 ID 유지
-        iou=DETECT_IOU,
-        conf=DETECT_CONF,  # 낮게 둬서 약한 검출까지 받음 — 화이트리스트로 게이트
+        iou=state.iou,  # 카메라별 (forklift_v1=0.03, yolo11n=0.4)
+        conf=state.conf,  # 카메라별 (forklift_v1=0.3, yolo11n=0.72)
         vid_stride=VID_STRIDE,  # N 프레임마다 1회 실추론
+        classes=list(state.class_map.keys()),  # 카메라별 매핑된 class index 만 검출
         tracker=state.tracker_config,
         verbose=False,
     )

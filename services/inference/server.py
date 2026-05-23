@@ -240,6 +240,10 @@ class CameraConfig:
         model_path: 카메라별 YOLO 가중치 (.pt) 파일 경로.
         class_map: 모델 native class index → 표준 라벨 (str) 매핑.
             모델마다 학습 시 클래스 순서 달라서 카메라별로 따로 지정.
+        conf: YOLO 검출 confidence 임계값. None 이면 tracker.py 의 DETECT_CONF (0.1) 사용.
+            승보형 학습 권장: forklift_v1.pt=0.3, yolo11n.pt=0.72 (COCO 는 보수적).
+        iou: NMS IoU 임계값. None 이면 tracker.py 의 DETECT_IOU (0.45) 사용.
+            승보형 학습 권장: forklift_v1.pt=0.03 (가까운 객체 별개로), yolo11n.pt=0.4.
 
     미래 동적 카메라 추가:
         지금은 yaml 1회 로드 (앱 시작 시점 고정). 미래에 "CCTV 추가" 버튼 + POST
@@ -251,6 +255,8 @@ class CameraConfig:
     source: str
     model_path: str
     class_map: dict[int, str] = field(default_factory=lambda: dict(DEFAULT_CLASS_MAP))
+    conf: float | None = None
+    iou: float | None = None
 
 
 # inference_cameras.yaml 경로.
@@ -281,11 +287,17 @@ def _load_cameras_yaml(path: Path) -> tuple[dict[str, CameraConfig], str | None]
         # yaml dict 의 key 는 int 로 파싱됨 (예: 0, 7) — Python dict 그대로 사용.
         # 다만 명시적으로 int 변환 — 누가 yaml 에 "0" 같이 문자열로 적어도 동작.
         class_map = {int(k): str(v) for k, v in cam.get("class_map", {}).items()}
+        # conf/iou 는 yaml 미지정 시 None → tracker.py 의 DETECT_CONF / DETECT_IOU default 사용.
+        # 숫자형으로 강제 변환 (yaml 에 "0.3" 처럼 문자열로 적혀도 동작).
+        conf_raw = cam.get("conf")
+        iou_raw = cam.get("iou")
         cfg = CameraConfig(
             cam_id=cam["cam_id"],
             source=cam["source"],
             model_path=cam["model_path"],
             class_map=class_map if class_map else dict(DEFAULT_CLASS_MAP),
+            conf=float(conf_raw) if conf_raw is not None else None,
+            iou=float(iou_raw) if iou_raw is not None else None,
         )
         configs[cfg.cam_id] = cfg
 
@@ -312,11 +324,13 @@ if ACTIVE_CAM_ID and ACTIVE_CAM_ID not in CAMERA_CONFIGS:
 
 for _cfg in CAMERA_CONFIGS.values():
     logger.info(
-        "[cam %s] source=%s model=%s classes=%s",
+        "[cam %s] source=%s model=%s classes=%s conf=%s iou=%s",
         _cfg.cam_id,
         _cfg.source,
         _cfg.model_path,
         _cfg.class_map,
+        _cfg.conf if _cfg.conf is not None else "(default)",
+        _cfg.iou if _cfg.iou is not None else "(default)",
     )
 logger.info(
     "ACTIVE_CAM_ID = %s (%s)",
@@ -478,7 +492,12 @@ def _get_or_init_tracker(cam_id: str) -> TrackerState | None:
     # 내부에서 Path(model_path).exists() 체크 + YOLO(...) 생성자 호출.
     # class_map 도 같이 넘겨서 카메라별 다른 모델의 클래스 인덱스 차이 흡수.
     try:
-        state = init_tracker(Path(config.model_path), class_map=config.class_map)
+        state = init_tracker(
+            Path(config.model_path),
+            class_map=config.class_map,
+            conf=config.conf,
+            iou=config.iou,
+        )
     except (FileNotFoundError, ImportError, RuntimeError) as e:
         # ── 4) 실패 — 3 가지 원인 케이스 ─────────────────────────────────
         #   FileNotFoundError: model_path 위치에 .pt 없음 (가장 흔함 — 초기 셋업)

@@ -26,13 +26,16 @@
 
 cameras:
   - cam_id: cam-01
-    # forklift_v1.pt — Seungbo 자체 학습 모델 (Unity 영상 학습).
+    # forklift_v1.pt — 자체 학습 모델 (Unity 영상 학습).
     # 자체 학습이라 클래스 순서는 forklift=0, person=1.
     source: rtsp://mock-camera:8554/test-cam
     model_path: /app/models/forklift_v1.pt
     class_map:
       0: forklift
       1: person
+    # 학습 코드 권장값 — Unity 학습 모델은 conf 낮게 + iou 매우 낮게 (가까이 붙은 forklift 도 별개 박스).
+    conf: 0.3
+    iou: 0.03
 
   - cam_id: cam-02
     # yolo11n.pt — COCO 80 클래스 사전학습 (실사 영상용 baseline).
@@ -43,6 +46,9 @@ cameras:
     class_map:
       7: forklift   # COCO truck → forklift 매핑
       0: person     # COCO person 그대로
+    # 학습 코드 권장값 — COCO 사전학습은 보수적으로 (false positive 줄임). iou 는 일반값.
+    conf: 0.72
+    iou: 0.4
 
 # ─────────────────────────────────────────────────────────────────────────
 # 어느 카메라만 추론할지 (CPU 절감)
