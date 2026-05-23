@@ -15,8 +15,11 @@ services:
     # 호스트 data/video/ 를 컨테이너 /video/ 로 bind-mount.
     # → mp4 파일 교체 시 rebuild 불필요. data/video/ 에 새 파일 두고 restart 만 하면 됨.
     # Dockerfile 의 COPY 도 같은 경로라 prod 빌드는 image 안에 박힌 mp4 사용 — 양쪽 호환.
+    # mediamtx.yml 도 같은 패턴 — dev 에선 라이브 마운트, prod 는 Dockerfile COPY 본 사용.
+    # → yaml 수정 시 rebuild 불필요. docker compose restart mock-camera 만으로 반영.
     volumes:
       - ./data/video:/video:ro
+      - ./infra/mediamtx/mediamtx.yml:/mediamtx.yml:ro
     networks:
       - cd-net
     restart: unless-stopped

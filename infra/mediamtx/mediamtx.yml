@@ -2,15 +2,15 @@
 # 실제 IP 카메라 없이 mp4 파일을 RTSP 스트림으로 흘려보냄.
 #
 # 접속 주소 (컨테이너 내부 네트워크):
-#   rtsp://mock-camera:8554/test-cam   ← /video/test5.mp4  (카메라 1 = cam-01)
-#   rtsp://mock-camera:8554/test-cam2  ← /video/test6.mp4  (카메라 2 = cam-02)
+#   rtsp://mock-camera:8554/test-cam   ← /video/test.mp4  (카메라 1 = cam-01)
+#   rtsp://mock-camera:8554/test-cam2  ← /video/real.mp4  (카메라 2 = cam-02)
 #
 # 접속 주소 (호스트 브라우저에서 확인용):
 #   rtsp://localhost:8554/test-cam
 #   rtsp://localhost:8554/test-cam2
 #
 # 영상 교체 절차 (한 곳만 만지면 됨):
-#   1. 호스트 data/video/ 에 새 mp4 두기 (예: data/video/test5.mp4 덮어쓰기)
+#   1. 호스트 data/video/ 에 새 mp4 두기 (예: data/video/test.mp4 덮어쓰기)
 #   2. docker compose restart mock-camera
 #   → bind-mount 라 rebuild 불필요.
 #
@@ -21,11 +21,11 @@ rtspAddress: :8554
 
 paths:
   test-cam:
-    # 카메라 1 (cam-01) — test5.mp4 무한 반복
-    runOnInit: "ffmpeg -re -stream_loop -1 -i /video/test5.mp4 -c copy -f rtsp rtsp://localhost:8554/test-cam"
+    # 카메라 1 (cam-01) — test.mp4 무한 반복
+    runOnInit: "ffmpeg -re -stream_loop -1 -i /video/test.mp4 -c copy -f rtsp rtsp://localhost:8554/test-cam"
     runOnInitRestart: yes
 
   test-cam2:
-    # 카메라 2 (cam-02) — test6.mp4 무한 반복
-    runOnInit: "ffmpeg -re -stream_loop -1 -i /video/test6.mp4 -c copy -f rtsp rtsp://localhost:8554/test-cam2"
+    # 카메라 2 (cam-02) — real.mp4 무한 반복
+    runOnInit: "ffmpeg -re -stream_loop -1 -i /video/real.mp4 -c copy -f rtsp rtsp://localhost:8554/test-cam2"
     runOnInitRestart: yes
