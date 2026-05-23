@@ -30,6 +30,37 @@ function DashboardPage() {
   const currentTime = useCurrentTime();
   const detectionStream = useDetectionStream();
 
+  // 카메라 선택 시 inference 의 active-cam 도 같이 전환.
+  //
+  // 왜 필요한가:
+  //   카메라 N대를 동시 추론하면 CPU N배 (Mac 4코어 환경에서 카메라 1대 ~315%,
+  //   2대 동시는 사실상 불가 — frame drop). inference 가 "현재 보고 있는 카메라만"
+  //   추론하도록 endpoint 호출로 알림.
+  //
+  // 동작:
+  //   1. setSelectedCameraId — 로컬 UI state 즉시 갱신 (사용자 피드백 빠름)
+  //   2. fetch PUT /api/active-cam/{cameraId} — inference 에 전환 신호
+  //   3. inference 가 이전 active 카메라에 빈 DetectionFrame 1회 push (DB null 기록)
+  //
+  // 실패 처리:
+  //   네트워크 / inference 다운 등으로 fetch 실패해도 UI 는 그대로 두고 console 에만 기록.
+  //   → 사용자가 새 카메라 frame 안 오는 걸로 알아챔 (자연스러운 fallback).
+  //
+  // proxy:
+  //   /api/active-cam → nginx.conf (prod) 또는 vite.config.ts (dev) 가 inference 로 forward.
+  //   /api/* (backend 행) 와 구분되도록 둘 다 더 구체적인 prefix 가 먼저 매치되게 정의돼있음.
+  const handleSelectCamera = async (cameraId: string) => {
+    setSelectedCameraId(cameraId);
+    try {
+      const response = await fetch(`/api/active-cam/${cameraId}`, { method: 'PUT' });
+      if (!response.ok) {
+        console.warn('[active-cam] 전환 응답 비정상:', response.status, await response.text());
+      }
+    } catch (err) {
+      console.error('[active-cam] 전환 실패:', err);
+    }
+  };
+
   return (
     <div className="dashboard-container">
       <header className="dashboard-header">
@@ -51,7 +82,7 @@ function DashboardPage() {
       <section className="dashboard-body-top">
         <CameraListPanel
           selectedCameraId={selectedCameraId}
-          onSelectCamera={setSelectedCameraId}
+          onSelectCamera={handleSelectCamera}
           onOpenManage={() => setIsCameraManageOpen(true)}
         />
 
@@ -64,7 +95,7 @@ function DashboardPage() {
           <AccidentCountCard
             onOpenHistory={() => setIsIncidentHistoryOpen(true)}
           />
-          
+
           <RiskScoreCard
             selectedCameraId={selectedCameraId}
             latestFrame={detectionStream.latestFrame}

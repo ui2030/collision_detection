@@ -40,6 +40,15 @@ export default defineConfig(({ mode }) => {
       // 백엔드(FastAPI)와 인퍼런스 서버로 개발 요청 프록시.
       // 운영(prod)에서는 Nginx 가 같은 역할을 함.
       proxy: {
+        // /api/active-cam → inference (반드시 /api 보다 먼저 정의 — vite proxy 는 정의 순서대로 매치).
+        // path 그대로 전달 (rewrite 없음) — inference 의 endpoint 가 /api/active-cam{...} 형태라 그대로 받음.
+        // nginx.conf 의 같은 location 과 일치 동작 (prod / dev 양쪽 동일 흐름).
+        "/api/active-cam": {
+          target: inferenceHttpUrl,
+          changeOrigin: true,
+          // rewrite 없음 — /api/active-cam/cam-02 가 inference 까지 그대로
+        },
+
         // /api/* → backend.
         // backend 라우터는 /api prefix 없이 구성되어 있으므로 /api 제거.
         "/api": {
