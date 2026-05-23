@@ -1,4 +1,5 @@
 // 최근 위험 알림 목록과 전체 알림 보기 버튼을 표시하는 컴포넌트
+import { useEffect, useState } from 'react';
 import { PiWarningDuotone } from 'react-icons/pi';
 import { useRecentAlerts } from '../hooks/useRecentAlerts';
 
@@ -19,9 +20,40 @@ function getLogClassName(levelType: string) {
   return 'log-info';
 }
 
+function getVisibleAlertCount() {
+  if (window.innerHeight < 970) {
+    return 3;
+  }
+
+  if (window.innerHeight <= 1120) {
+    return 4;
+  }
+
+  return 5;
+}
+
+function useVisibleAlertCount() {
+  const [visibleAlertCount, setVisibleAlertCount] = useState(getVisibleAlertCount);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setVisibleAlertCount(getVisibleAlertCount());
+    };
+
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  return visibleAlertCount;
+}
+
 export function RecentAlertList({ onOpenAllAlerts }: RecentAlertListProps) {
-  const recentAlerts = useRecentAlerts(4);
-  const alertItems = recentAlerts.alertItems;
+  const visibleAlertCount = useVisibleAlertCount();
+  const recentAlerts = useRecentAlerts(5);
+    const alertItems = recentAlerts.alertItems.slice(0, visibleAlertCount);
 
   return (
     <div className="panel-box recent-alert-panel">
