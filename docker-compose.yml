@@ -123,6 +123,17 @@ services:
       - STREAM_POLL_HZ=${STREAM_POLL_HZ:-30}
       # RECONNECT_DELAY: RTSP 연결 끊김 시 재시도 간격(초). 기본 3. 안정적이면 5~10.
       - RECONNECT_DELAY=${RECONNECT_DELAY:-3}
+
+      # ── 충돌 에피소드 임계값 (server.py 의 episode 머신) ──────────────
+      # 자세한 의미: server.py 의 ALERT_THRESHOLD_ON/OFF + EPISODE_MERGE_GAP_SEC docstring.
+      # 시연 영상에 따라 튜닝:
+      #   - EPISODE_MERGE_GAP_SEC 작게 (1.0): 사고 장면이 빠르게 이어질 때 각각 별개 episode 로 잡힘
+      #   - EPISODE_MERGE_GAP_SEC 크게 (5.0): 같은 사고의 risk 진동을 한 episode 로 묶음
+      - ALERT_THRESHOLD_ON=${ALERT_THRESHOLD_ON:-0.6}
+      - ALERT_THRESHOLD_OFF=${ALERT_THRESHOLD_OFF:-0.3}
+      - EPISODE_MERGE_GAP_SEC=${EPISODE_MERGE_GAP_SEC:-5.0}
+      - RING_BUFFER_SEC=${RING_BUFFER_SEC:-10}
+
     volumes:
       # 테스트 데이터 또는 샘플 영상 저장 위치.
       - ./data:/app/data
