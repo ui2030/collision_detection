@@ -134,17 +134,31 @@ active_cam_id: cam-01                             # ← 어느 카메라만 추�
 
 ## 헷갈리기 좋은 케이스
 
-### Q: "RTSP URL 어디서 바꿔?"
+### Q: "RTSP URL / 영상 어디서 바꿔?"
 
-**A**: 두 군데 모두 봐야 함 — **mediamtx 가 만들고, inference 가 구독한다**:
+세 가지 경우가 있다. 자주 발생하는 순:
 
+| 경우 | 만져야 할 곳 |
+|------|------------|
+| 영상 내용만 교체 (같은 RTSP path 로 다른 mp4) | `data/video/test5.mp4` (또는 `test6.mp4`) 파일 덮어쓰기. yaml 안 만짐. |
+| inference 가 RTSP 거치지 않고 mp4 직접 읽도록 (mock-camera 우회) | `services/inference/inference_cameras.yaml` 의 `source:` 를 `/video/foo.mp4` 로 |
+| RTSP path 이름 변경 (예: `test-cam` → `forklift-cam`) | `infra/mediamtx/mediamtx.yml` + `services/inference/inference_cameras.yaml` 둘 다 |
+
+마지막 경우만 두 파일을 만지는 이유 — mediamtx 가 RTSP path 를 만들고 inference 가 그걸 구독하는 구조라 RTSP path 이름이 양쪽 yaml 의 계약. 한 파일로 합치지 못하는 건 두 yaml 을 읽는 프로그램이 다르기 때문 (mediamtx 바이너리 vs inference 서버).
+
+경우별 restart 명령:
+
+```bash
+# 영상만 교체
+cp /path/to/new.mp4 data/video/test5.mp4
+docker compose restart mock-camera
+
+# RTSP 우회하고 mp4 직접 읽기 — inference_cameras.yaml 수정 후
+docker compose restart inference
+
+# RTSP path 이름 변경 — 두 yaml 수정 후
+docker compose restart mock-camera inference
 ```
-infra/mediamtx/mediamtx.yml          ← RTSP path 를 만드는 곳 (mp4 → RTSP 변환)
-services/inference/inference_cameras.yaml   ← 그 RTSP 를 구독하는 곳 (inference)
-```
-
-영상 파일만 바꾸려면 → mediamtx.yml 안 만지고 그냥 `data/video/test5.mp4` 덮어쓰기.
-RTSP path 자체 바꾸려면 → mediamtx.yml + inference_cameras.yaml 의 `source` 둘 다 수정.
 
 ### Q: "모델 파일 경로 어디서 바꿔?"
 
