@@ -84,7 +84,8 @@ checklist.md
 context-notes.md
 
 data/image/
-data/video/
+*.mp4
+*.zip
 HANDOFF.md
 # 개인 메모 / 프롬프트 템플릿 (추적 안 함)
 local/
