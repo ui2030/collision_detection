@@ -97,6 +97,7 @@ from pathlib import Path
 
 import cv2
 import websockets
+import yaml
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from nonlinear import Predictor, make_predictor
@@ -111,7 +112,7 @@ from schemas import (
     PredictedPoint,
     Track,
 )
-from tracker import TrackerState, init_tracker, run_tracking
+from tracker import DEFAULT_CLASS_MAP, TrackerState, init_tracker, run_tracking
 from websockets.exceptions import ConnectionClosed
 
 # `docker logs` 에 INFO 레벨까지 보이게 명시 설정.
@@ -128,11 +129,14 @@ logger = logging.getLogger(__name__)
 # ── 설정 ──────────────────────────────────────────────────────────────────
 
 # 연결 실패 시 재시도 간격 (초). 너무 짧으면 reconnect 폭주, 너무 길면 복구 지연.
-RECONNECT_DELAY = 3
+# env 로 튜닝 가능 — docker-compose.yml 또는 .env 에서 RECONNECT_DELAY=N.
+RECONNECT_DELAY = int(os.getenv("RECONNECT_DELAY", "3"))
 
 # MJPEG generator 가 frame_slot 을 폴링하는 주기 (Hz).
 # 30 = 33ms 간격. 영상 fps 와 비슷하게 맞추면 끊김 없이 스무스.
-STREAM_POLL_HZ = 30
+# 브라우저 부담 ↑ 시 15 로 낮추면 화면 깨짐 완화 (CPU 효과는 작음).
+# env 로 튜닝 가능 — STREAM_POLL_HZ=15 같이.
+STREAM_POLL_HZ = int(os.getenv("STREAM_POLL_HZ", "30"))
 
 # backend ingest endpoint. docker-compose 가 BACKEND_WS_URL 환경변수로 주입.
 # 컨테이너 내부 DNS 로 서비스명(backend) 해석. 호스트에서 직접 실행 시
@@ -185,10 +189,11 @@ DETECTION_QUEUE_MAXSIZE = 50
 
 # inference 가 backend 로 송출하는 빈도 (Hz). 30fps RTSP 에서 매 프레임 보내면
 # 30 메시지/초 — frontend 가 부담스럽고 검증 가독성도 나쁨. 1/N 샘플링.
-# 30fps 에서 PUSH_EVERY_N_FRAMES=2 → 15 메시지/초. (이전 6 = 5 msg/sec 였는데
-# 박스 이동이 시각적으로 끊겨 보여 2 로 낮춤. 부드러운 움직임 우선.)
-# CPU 부담 ↑ 시 다시 3~4 로 올려 절충 가능 (Windows 팀원 환경 모니터링).
-PUSH_EVERY_N_FRAMES = 2
+# 30fps 에서 PUSH_EVERY_N_FRAMES=2 → 15 메시지/초.
+# CPU 부담 ↑ 시 4 (7.5Hz) 또는 6 (5Hz) 로 올려 절충. env 로 즉시 튜닝:
+#   PUSH_EVERY_N_FRAMES=4 docker compose up -d --force-recreate inference
+# (이전 6 = 5 msg/sec 였는데 박스 이동이 시각적으로 끊겨 보여 2 로 낮춤.)
+PUSH_EVERY_N_FRAMES = int(os.getenv("PUSH_EVERY_N_FRAMES", "2"))
 
 # 더미 DetectionFrame 의 영상 해상도 — frontend App.tsx 의 VIDEO_WIDTH/HEIGHT 와 일치 필요.
 # 일치 안 하면 박스가 영상 위가 아닌 엉뚱한 위치에 그려짐.
@@ -221,29 +226,106 @@ class FrameSlot:
     version: int = 0  # 매 프레임마다 +1. consumer 가 새 프레임 감지에 사용.
 
 
-def _load_camera_urls() -> dict[str, str]:
-    """환경변수에서 카메라 RTSP URL 목록을 읽어 {cam_id: url} dict 반환.
+@dataclass(frozen=True)
+class CameraConfig:
+    """카메라 1대의 정적 설정 (inference_cameras.yaml 에서 1회 로드).
 
-    우선순위:
-    1. RTSP_URLS=url1,url2,...  (쉼표 구분, 카메라 N개)
-    2. RTSP_URL                 (단일 URL, 하위 호환)
-    3. 기본값                    (mediamtx 기본 주소)
+    런타임 상태 (FrameSlot / ring buffer / EpisodeState / TrackerState) 는 별도
+    dict 로 유지 — 이 dataclass 는 *불변 설정* 만 담는다.
+
+    Fields:
+        cam_id: 카메라 식별자 ("cam-01", "cam-02"). frontend / DB / 로그 통일.
+        source: 영상 출처. RTSP URL ("rtsp://...") 또는 mp4 파일 경로 ("/video/...").
+            rtsp_loop 가 prefix 로 자동 감지 — mp4 면 파일 끝에서 자동 loop seek.
+        model_path: 카메라별 YOLO 가중치 (.pt) 파일 경로.
+        class_map: 모델 native class index → 표준 라벨 (str) 매핑.
+            모델마다 학습 시 클래스 순서 달라서 카메라별로 따로 지정.
+
+    미래 동적 카메라 추가:
+        지금은 yaml 1회 로드 (앱 시작 시점 고정). 미래에 "CCTV 추가" 버튼 + POST
+        /api/cameras endpoint 도입 시, 이 dataclass 그대로 받아서 CAMERA_CONFIGS
+        dict 에 추가하면 됨. 모든 카메라 dict 가 mutable 이라 동적 추가 친화적.
     """
-    raw = os.getenv("RTSP_URLS", "").strip()
-    if raw:
-        urls = [u.strip() for u in raw.split(",") if u.strip()]
-        # cam_id 형식: "cam-01", "cam-02", ... (2자리 0 패딩)
-        # frontend selector / 로그 / DB 가 같은 식별자 사용 (Phase 3 통일).
-        return {f"cam-{i + 1:02d}": url for i, url in enumerate(urls)}
-    default = os.getenv("RTSP_URL", "rtsp://mock-camera:8554/test-cam")
-    return {"cam-01": default}
+
+    cam_id: str
+    source: str
+    model_path: str
+    class_map: dict[int, str] = field(default_factory=lambda: dict(DEFAULT_CLASS_MAP))
 
 
-# {cam_id: RTSP URL} — 컨테이너 시작 시 한 번 읽음.
-CAMERA_URLS: dict[str, str] = _load_camera_urls()
+# inference_cameras.yaml 경로.
+# Dockerfile 이 services/inference/ 전체를 /app/svc/ 로 COPY 하므로 yaml 도 거기에 들어감.
+# docker-compose volume mount 가 호스트 yaml 을 같은 경로에 덮어씌움 (호스트 수정 즉시 반영).
+# env override 가능 — 다른 yaml 로 테스트하고 싶을 때.
+CAMERAS_YAML_PATH = Path(os.getenv("CAMERAS_YAML", "/app/svc/inference_cameras.yaml"))
+
+
+def _load_cameras_yaml(path: Path) -> tuple[dict[str, CameraConfig], str | None]:
+    """inference_cameras.yaml 읽어서 (CAMERA_CONFIGS, active_cam_id) 반환.
+
+    Returns:
+        configs: {cam_id: CameraConfig} dict
+        active_cam_id: yaml 의 active_cam_id 필드. None 이면 모든 카메라 추론.
+
+    yaml 파일 없거나 비어있으면 빈 dict + None 반환 (rtsp_loop 가 skip).
+    잘못된 형식이면 yaml.YAMLError 또는 KeyError 발생 — fail-fast (시작 시점에 발견).
+    """
+    if not path.exists():
+        logger.warning("inference_cameras.yaml 없음 (%s) — 카메라 0 대로 시작", path)
+        return {}, None
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+    configs: dict[str, CameraConfig] = {}
+    for cam in data.get("cameras", []):
+        # yaml dict 의 key 는 int 로 파싱됨 (예: 0, 7) — Python dict 그대로 사용.
+        # 다만 명시적으로 int 변환 — 누가 yaml 에 "0" 같이 문자열로 적어도 동작.
+        class_map = {int(k): str(v) for k, v in cam.get("class_map", {}).items()}
+        cfg = CameraConfig(
+            cam_id=cam["cam_id"],
+            source=cam["source"],
+            model_path=cam["model_path"],
+            class_map=class_map if class_map else dict(DEFAULT_CLASS_MAP),
+        )
+        configs[cfg.cam_id] = cfg
+
+    active = data.get("active_cam_id")
+    if active:
+        active = str(active)  # int 로 적혔어도 string 으로 통일
+
+    return configs, active
+
+
+# {cam_id: CameraConfig} — 컨테이너 시작 시 1회 로드. mutable (미래 동적 추가 친화).
+# active_cam_id 는 yaml 의 default → env (ACTIVE_CAM_ID) override 가능.
+CAMERA_CONFIGS, _yaml_active_cam_id = _load_cameras_yaml(CAMERAS_YAML_PATH)
+
+# env override 가 있으면 그것 우선, 없으면 yaml 의 active_cam_id.
+# 빈 문자열 ("") 도 None 으로 처리 — "모든 카메라 추론" 의미.
+ACTIVE_CAM_ID: str | None = os.getenv("ACTIVE_CAM_ID") or _yaml_active_cam_id or None
+if ACTIVE_CAM_ID and ACTIVE_CAM_ID not in CAMERA_CONFIGS:
+    logger.warning(
+        "ACTIVE_CAM_ID=%s 가 CAMERA_CONFIGS 에 없음 — None (모든 카메라 추론) 으로 fallback",
+        ACTIVE_CAM_ID,
+    )
+    ACTIVE_CAM_ID = None
+
+for _cfg in CAMERA_CONFIGS.values():
+    logger.info(
+        "[cam %s] source=%s model=%s classes=%s",
+        _cfg.cam_id,
+        _cfg.source,
+        _cfg.model_path,
+        _cfg.class_map,
+    )
+logger.info(
+    "ACTIVE_CAM_ID = %s (%s)",
+    ACTIVE_CAM_ID,
+    "모든 카메라 추론" if ACTIVE_CAM_ID is None else f"{ACTIVE_CAM_ID} 만 추론",
+)
 
 # {cam_id: FrameSlot} — 카메라마다 독립 슬롯.
-CAMERA_SLOTS: dict[str, FrameSlot] = {cam_id: FrameSlot() for cam_id in CAMERA_URLS}
+CAMERA_SLOTS: dict[str, FrameSlot] = {cam_id: FrameSlot() for cam_id in CAMERA_CONFIGS}
 
 # ring buffer 크기 — 이벤트 발생 직전 N초치 추론 결과를 보관.
 # PUSH_EVERY_N_FRAMES=6, 30fps → 5 프레임/초. RING_BUFFER_SEC=10 → maxlen=50.
@@ -252,7 +334,7 @@ _RING_MAXLEN = max(1, RING_BUFFER_SEC * 30 // PUSH_EVERY_N_FRAMES)
 
 # {cam_id: deque} — 카메라마다 독립 ring buffer. 꽉 차면 가장 오래된 프레임 자동 제거.
 CAMERA_RING_BUFFERS: dict[str, deque] = {
-    cam_id: deque(maxlen=_RING_MAXLEN) for cam_id in CAMERA_URLS
+    cam_id: deque(maxlen=_RING_MAXLEN) for cam_id in CAMERA_CONFIGS
 }
 
 # ── 충돌 에피소드 감지 파라미터 ───────────────────────────────────────────
@@ -304,7 +386,9 @@ class EpisodeState:
 
 
 # {cam_id: EpisodeState} — 카메라마다 독립 에피소드 추적.
-CAMERA_EPISODE_STATES: dict[str, EpisodeState] = {cam_id: EpisodeState() for cam_id in CAMERA_URLS}
+CAMERA_EPISODE_STATES: dict[str, EpisodeState] = {
+    cam_id: EpisodeState() for cam_id in CAMERA_CONFIGS
+}
 
 # {cam_id: TrackerState | None} — 카메라마다 독립 추적 상태 (YOLO 모델 + 화이트리스트).
 # 빈 dict 로 시작 — _get_or_init_tracker() 가 첫 호출 시 lazy 초기화.
@@ -377,14 +461,27 @@ def _get_or_init_tracker(cam_id: str) -> TrackerState | None:
     if cam_id in CAMERA_TRACKERS:
         return CAMERA_TRACKERS[cam_id]
 
-    # ── 2) 처음 호출 — YOLO 모델 로드 시도 ───────────────────────────────
+    # ── 2) CameraConfig 조회 — cam_id 별 model_path + class_map 가져오기 ───
+    # inference_cameras.yaml 에 정의된 cam_id 만 통과. 없으면 (예: 잘못된 cam_id)
+    # 처리 불가 → None 캐싱하고 dummy 로 fallback.
+    config = CAMERA_CONFIGS.get(cam_id)
+    if config is None:
+        logger.warning(
+            "[cam %s] CameraConfig 없음 — inference_cameras.yaml 확인 필요. dummy fallback.",
+            cam_id,
+        )
+        CAMERA_TRACKERS[cam_id] = None
+        return None
+
+    # ── 3) 처음 호출 — YOLO 모델 로드 시도 ───────────────────────────────
     # init_tracker 는 tracker.py 에 정의돼 있다.
-    # 내부에서 Path(MODEL_PATH).exists() 체크 + YOLO(...) 생성자 호출.
+    # 내부에서 Path(model_path).exists() 체크 + YOLO(...) 생성자 호출.
+    # class_map 도 같이 넘겨서 카메라별 다른 모델의 클래스 인덱스 차이 흡수.
     try:
-        state = init_tracker(Path(MODEL_PATH))
+        state = init_tracker(Path(config.model_path), class_map=config.class_map)
     except (FileNotFoundError, ImportError, RuntimeError) as e:
-        # ── 3) 실패 — 3 가지 원인 케이스 ─────────────────────────────────
-        #   FileNotFoundError: MODEL_PATH 위치에 best.pt 없음 (가장 흔함 — 초기 셋업)
+        # ── 4) 실패 — 3 가지 원인 케이스 ─────────────────────────────────
+        #   FileNotFoundError: model_path 위치에 .pt 없음 (가장 흔함 — 초기 셋업)
         #   ImportError:       ultralytics 패키지가 컨테이너에 없음 (deps 누락)
         #   RuntimeError:      torch 디바이스 초기화 실패 (CUDA 환경 문제)
         # 세 가지 모두 "이 환경에선 실추론 불가" 의 동일한 결말 → 같은 처리.
@@ -398,9 +495,14 @@ def _get_or_init_tracker(cam_id: str) -> TrackerState | None:
         CAMERA_TRACKERS[cam_id] = None
         return None
 
-    # ── 4) 성공 — state 캐시에 저장하고 반환 ─────────────────────────────
+    # ── 5) 성공 — state 캐시에 저장하고 반환 ─────────────────────────────
     CAMERA_TRACKERS[cam_id] = state
-    logger.info("[cam %s] TrackerState 초기화 완료 (model=%s)", cam_id, MODEL_PATH)
+    logger.info(
+        "[cam %s] TrackerState 초기화 완료 (model=%s, classes=%s)",
+        cam_id,
+        config.model_path,
+        config.class_map,
+    )
     return state
 
 
@@ -692,15 +794,27 @@ async def rtsp_loop(
         현재는 random — Phase 3 에서 진짜 YOLO 추론 + DeepSORT + 위험도 계산
         결과로 교체. console 출력은 디버깅 용 (logger 로 교체 예정).
     """
+    # 영상 소스가 mp4 파일인지 RTSP 스트림인지 자동 감지.
+    # - "rtsp://" / "http://" / "https://" 시작 → 네트워크 스트림 (끊김 시 재연결)
+    # - 그 외 ("/video/...") → 로컬 파일 (끝에서 처음으로 seek, 끊김 없는 무한 반복)
+    is_file_source = not url.lower().startswith(("rtsp://", "http://", "https://"))
+    source_kind = "mp4 file" if is_file_source else "RTSP"
+
     frame_count = 0
     while True:
         cap = cv2.VideoCapture(url)
         if not cap.isOpened():
-            logger.warning("[cam] connect failed — retry in %ds: %s", RECONNECT_DELAY, url)
+            logger.warning(
+                "[cam %s] %s connect failed — retry in %ds: %s",
+                cam_id,
+                source_kind,
+                RECONNECT_DELAY,
+                url,
+            )
             await asyncio.sleep(RECONNECT_DELAY)
             continue
 
-        print(f"[cam] RTSP 연결 성공: {url}")
+        logger.info("[cam %s] %s 연결 성공: %s", cam_id, source_kind, url)
 
         # 원본 해상도 — 연결 직후 한 번 읽어두고 DetectionFrame.frame_size 채울 때 사용.
         # cv2 가 frame width/height 못 가져오면 (mp4/RTSP 메타 누락 등) DUMMY_VIDEO_* 로 fallback.
@@ -713,7 +827,13 @@ async def rtsp_loop(
             while True:
                 ret, frame = cap.read()
                 if not ret:
-                    logger.warning("[cam] frame read failed — reconnecting: %s", url)
+                    if is_file_source:
+                        # mp4 파일 끝 도달 → 처음 프레임으로 seek 후 계속 (끊김 없는 loop).
+                        # VideoCapture 새로 만들지 않아 디코더 재초기화 비용 0.
+                        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                        continue
+                    # RTSP 끊김 → 바깥 while 로 빠져나가서 재연결.
+                    logger.warning("[cam %s] frame read failed — reconnecting: %s", cam_id, url)
                     break
                 frame_count += 1
 
@@ -726,7 +846,16 @@ async def rtsp_loop(
                 # 매 N 프레임마다 DetectionFrame 만들어서 backend 로 push (PUSH_EVERY_N_FRAMES).
                 # USE_REAL_INFERENCE=true + 모델 파일 존재 → 실 YOLO+BoT-SORT.
                 # 그 외(기본) → dummy. _build_detection_frame() 안에서 자동 분기.
-                if frame_count % PUSH_EVERY_N_FRAMES == 0:
+                #
+                # ACTIVE_CAM_ID 분기 (CPU 절감 핵심):
+                #   None         → 모든 카메라 추론 (디버그/개발용)
+                #   == cam_id   → 이 카메라 active, 추론 진행
+                #   != cam_id   → 다른 카메라 active, 이 카메라는 추론 skip
+                #                  (위에서 디코딩 + MJPEG 송출은 이미 함 → 화면은 계속 보임)
+                # 전환 순간 빈 DetectionFrame 1회 push 는 PUT /api/active-cam endpoint 가 처리.
+                inference_active = ACTIVE_CAM_ID is None or cam_id == ACTIVE_CAM_ID
+
+                if inference_active and frame_count % PUSH_EVERY_N_FRAMES == 0:
                     detection_frame = _build_detection_frame(
                         frame, frame_count, cam_id, cap_w, cap_h
                     )
@@ -876,12 +1005,12 @@ async def lifespan(_app: FastAPI):
     tasks: list[asyncio.Task] = []
 
     if ENABLE_RTSP_LOOP:
-        for cam_id, url in CAMERA_URLS.items():
+        for cam_id, cfg in CAMERA_CONFIGS.items():
             tasks.append(
                 asyncio.create_task(
                     rtsp_loop(
                         cam_id,
-                        url,
+                        cfg.source,
                         CAMERA_SLOTS[cam_id],
                         CAMERA_RING_BUFFERS[cam_id],
                         CAMERA_EPISODE_STATES[cam_id],
@@ -890,7 +1019,9 @@ async def lifespan(_app: FastAPI):
                 )
             )
         logger.info(
-            "rtsp_loop started for %d camera(s): %s", len(CAMERA_URLS), list(CAMERA_URLS.keys())
+            "rtsp_loop started for %d camera(s): %s",
+            len(CAMERA_CONFIGS),
+            list(CAMERA_CONFIGS.keys()),
         )
     else:
         logger.info("rtsp_loop skipped by ENABLE_RTSP_LOOP=false")
@@ -941,18 +1072,20 @@ def health() -> dict:
 
 @app.get("/stream.mjpg")
 def stream_mjpg() -> StreamingResponse:
-    """하위 호환용 단일 스트림 엔드포인트 (카메라 1번 고정).
+    """하위 호환용 단일 스트림 엔드포인트 (첫 카메라 자동 선택).
 
-    /stream/1.mjpg 와 동일. 기존 nginx.conf / 프론트엔드 코드가 이 URL 을 사용할 때
-    깨지지 않도록 유지. 신규 코드는 /stream/{cam_id}.mjpg 를 직접 사용 권장.
+    /stream/{첫 cam_id}.mjpg 와 동일. 기존 nginx.conf / 프론트엔드 코드가 이 URL 을
+    사용할 때 깨지지 않도록 유지. 신규 코드는 /stream/{cam_id}.mjpg 를 직접 사용 권장.
+
+    "첫 카메라" = inference_cameras.yaml 의 cameras 리스트 첫 번째 항목 (보통 cam-01).
     """
     from fastapi import HTTPException
 
-    slot = CAMERA_SLOTS.get("1")
-    if slot is None:
-        raise HTTPException(status_code=503, detail="카메라 준비 중")
+    if not CAMERA_SLOTS:
+        raise HTTPException(status_code=503, detail="등록된 카메라 없음")
+    first_cam_id = next(iter(CAMERA_SLOTS))
     return StreamingResponse(
-        mjpeg_generator(slot),
+        mjpeg_generator(CAMERA_SLOTS[first_cam_id]),
         media_type="multipart/x-mixed-replace; boundary=frame",
     )
 
@@ -961,11 +1094,11 @@ def stream_mjpg() -> StreamingResponse:
 def stream_cam(cam_id: str) -> StreamingResponse:
     """카메라 별 MJPEG 라이브 스트림.
 
-    cam_id: CAMERA_URLS 의 키와 일치 ("1", "2", "3", ...).
-            카메라 수에 따라 자동 생성 — env var RTSP_URLS 로 결정.
+    cam_id: CAMERA_CONFIGS 의 키와 일치 ("cam-01", "cam-02", ...).
+            inference_cameras.yaml 의 cameras 리스트 각 항목의 cam_id 그대로.
 
     존재하지 않는 cam_id 는 404 반환.
-    브라우저에서 <img src="/stream/2.mjpg"> 로 바로 재생 가능.
+    브라우저에서 <img src="/stream/cam-02.mjpg"> 로 바로 재생 가능.
     """
     slot = CAMERA_SLOTS.get(cam_id)
     if slot is None:
@@ -979,6 +1112,85 @@ def stream_cam(cam_id: str) -> StreamingResponse:
         mjpeg_generator(slot),
         media_type="multipart/x-mixed-replace; boundary=frame",
     )
+
+
+@app.get("/api/active-cam")
+def get_active_cam() -> dict:
+    """현재 active 카메라 조회.
+
+    응답 예시:
+        {"active_cam_id": "cam-01", "available": ["cam-01", "cam-02"]}
+        {"active_cam_id": null,     "available": ["cam-01", "cam-02"]}   # 모든 카메라 추론 모드
+
+    frontend 가 시작 시 호출해서 현재 active 카메라 표시 + 사용 가능 목록 확인.
+    """
+    return {
+        "active_cam_id": ACTIVE_CAM_ID,
+        "available": list(CAMERA_CONFIGS.keys()),
+    }
+
+
+@app.put("/api/active-cam/{cam_id}")
+def set_active_cam(cam_id: str) -> dict:
+    """active 카메라 변경 — frontend 가 사용자 카메라 클릭 시 호출.
+
+    동작:
+        1. ACTIVE_CAM_ID 를 새 값으로 교체
+        2. 이전 active 카메라의 rtsp_loop 가 다음 프레임부터 추론 + push 중단
+           (디코딩 + MJPEG 송출은 계속 — 화면은 보임)
+        3. 새 active 카메라의 rtsp_loop 가 다음 프레임부터 추론 + push 재개
+        4. 이전 active 카메라의 "비어있음" 을 알리는 빈 DetectionFrame 1회 push
+           → backend 가 DB 에 null tracks/alerts 로 기록 (전환 순간 명시).
+
+    cam_id 가 존재하지 않으면 404.
+    """
+    from fastapi import HTTPException
+
+    if cam_id not in CAMERA_CONFIGS:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Camera '{cam_id}' not found. Available: {list(CAMERA_CONFIGS.keys())}",
+        )
+
+    global ACTIVE_CAM_ID
+    prev = ACTIVE_CAM_ID
+    ACTIVE_CAM_ID = cam_id
+    logger.info("active_cam 변경: %s → %s", prev, cam_id)
+
+    # ── 전환 순간 — 이전 active 카메라의 빈 DetectionFrame 1회 push ──────
+    # downstream (backend / DB) 가 "이 카메라는 더 이상 active 아님 — 데이터 없음"
+    # 인식하도록. tracks=[] alerts=[] 이라 DB row 에 null 들어감.
+    # ACTIVE_CAM_ID 가 None 이었거나 같은 카메라로 변경하면 skip.
+    if prev and prev != cam_id and prev in CAMERA_CONFIGS:
+        empty = DetectionFrame(
+            cam_id=prev,
+            frame_id=0,
+            timestamp=int(time.time() * 1000),
+            frame_size=FrameSize(w=DUMMY_VIDEO_WIDTH, h=DUMMY_VIDEO_HEIGHT),
+            tracks=[],
+            alerts=[],
+        )
+        try:
+            detection_queue.put_nowait(empty.model_dump_json(exclude_none=True))
+            logger.info("[cam %s] 빈 DetectionFrame 1회 push (active 전환)", prev)
+        except asyncio.QueueFull:
+            logger.warning("[cam %s] 빈 frame push 실패 (queue full)", prev)
+
+    return {"active_cam_id": ACTIVE_CAM_ID, "previous": prev}
+
+
+@app.delete("/api/active-cam")
+def clear_active_cam() -> dict:
+    """active 모드 해제 — 모든 카메라 추론 (디버그/CPU 여유 시).
+
+    주의: Mac 4코어 환경에선 카메라 2대 동시 추론 사실상 불가 (frame drop).
+    NVIDIA GPU 환경에서만 실용. 보통 시연 중엔 PUT 으로 카메라 전환만 사용.
+    """
+    global ACTIVE_CAM_ID
+    prev = ACTIVE_CAM_ID
+    ACTIVE_CAM_ID = None
+    logger.info("active_cam 해제: %s → None (모든 카메라 추론)", prev)
+    return {"active_cam_id": None, "previous": prev}
 
 
 @app.post("/infer")

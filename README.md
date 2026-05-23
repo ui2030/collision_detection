@@ -20,6 +20,8 @@
 | 시스템 구조 / API 목록 | [docs/architecture.md](docs/architecture.md) |
 | 현재 Phase / 미결 / URL 표 | [docs/STATUS.md](docs/STATUS.md) |
 | 데이터 보존 정책 (90일 등) | [docs/data-governance.md](docs/data-governance.md) |
+| **카메라 설정 / yaml 4종 한 표** (어디서 뭘 만지지?) | [docs/configs-overview.md](docs/configs-overview.md) |
+| **inference CPU 부족 / 화면 깨짐 튜닝** | [docs/learning/31-inference-performance-tuning.md](docs/learning/31-inference-performance-tuning.md) |
 
 > env 변수 추가/변경하려면 [`.env.example`](.env.example) 부터 손대세요. 다른 문서엔 "왜/언제 쓰는지" 만 적고, 어떤 값이 있는지는 `.env.example` 만 봐도 다 보이게.
 
@@ -84,7 +86,33 @@ docker compose restart mock-camera
 
 어느 mp4 가 어느 카메라에 매핑되는지 바꾸려면 [infra/mediamtx/mediamtx.yml](infra/mediamtx/mediamtx.yml) 의 `runOnInit` 의 `-i /video/XXX.mp4` 만 수정 (Dockerfile 안 만짐).
 
-**카메라 1대 vs 2대 토글:** [docker-compose.yml](docker-compose.yml) 의 `RTSP_URLS` 줄을 주석 처리 / 해제. 변경 후 `docker compose up -d inference` (inference 재시작).
+**카메라 설정 (영상 source / YOLO 모델 / class 매핑):** 한 곳에서 관리 — [services/inference/inference_cameras.yaml](services/inference/inference_cameras.yaml).
+
+```yaml
+# inference_cameras.yaml 발췌
+cameras:
+  - cam_id: cam-01
+    source: rtsp://mock-camera:8554/test-cam   # RTSP 또는 "/video/test5.mp4" (mp4 직접)
+    model_path: /app/models/forklift_v1.pt
+    class_map: { 0: forklift, 1: person }       # 모델 native idx → 표준 라벨
+
+  - cam_id: cam-02
+    source: rtsp://mock-camera:8554/test-cam2
+    model_path: /app/models/yolo11n.pt
+    class_map: { 7: forklift, 0: person }       # COCO truck(7) → forklift 매핑
+
+active_cam_id: cam-01   # CPU 절감 — 한 번에 한 카메라만 추론 (null = 모두 추론)
+```
+
+수정 후 `docker compose restart inference` 로 반영. 카메라 추가/제거, mp4 ↔ rtsp 전환, 모델 갈아치우기 모두 이 yaml 한 곳.
+
+**시연 중 active 카메라 전환** (CPU 절감 — 카메라 N대 동시 추론은 Mac 4코어로 못 따라감):
+
+```bash
+curl -X PUT http://localhost:8000/api/active-cam/cam-02   # cam-02 로 전환
+curl http://localhost:8000/api/active-cam                  # 현재 active 조회
+curl -X DELETE http://localhost:8000/api/active-cam        # 해제 (모두 추론, 디버그용)
+```
 
 **포트 충돌 / 기타 오류** → [docs/first-run.md](docs/first-run.md) 트러블슈팅 섹션 참고
 

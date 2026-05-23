@@ -68,13 +68,19 @@ DETECT_IOU = 0.45
 # (이전 2 = 15 회/초 였는데 박스 이동이 살짝 jump 해서 1 로. CPU 100% 치면 다시 2 로.)
 VID_STRIDE = 1
 
-# 학습된 YOLO 모델의 클래스 라벨 매핑 (Seungbo 학습 시 순서: 0=forklift).
-# 다른 모델 쓰려면 이 dict 만 갱신.
-CLS_FORKLIFT = 0
-CLS_PERSON = 1
-CLASS_NAMES: dict[int, str] = {
-    CLS_FORKLIFT: "forklift",
-    CLS_PERSON: "person",
+# 기본 class index → 표준 라벨 매핑 (Seungbo 학습 모델 forklift_v1.pt 기준).
+# 카메라/모델마다 다른 매핑을 쓰고 싶으면 server.py 의 CameraConfig.class_map 으로 override.
+#
+# 왜 default 가 필요한가:
+#   - 환경변수 CLASS_MAPS 가 비어있는 카메라 (단일 모델 시연 등) 가 이 값을 쓴다.
+#   - 기존 동작 (단일 forklift_v1.pt) 과 100% 호환.
+#
+# 예시: cam-02 가 yolo11n.pt (COCO 사전학습) 라면:
+#   CameraConfig(class_map={7: "forklift", 0: "person"})  # truck(7) → forklift, person(0)
+# 같이 다른 매핑 지정하면 됨.
+DEFAULT_CLASS_MAP: dict[int, str] = {
+    0: "forklift",
+    1: "person",
 }
 
 
@@ -84,20 +90,34 @@ class TrackerState:
 
     rtsp_loop 가 카메라마다 1개씩 보유 (서로 다른 confirmed_ids 유지).
     inference 컨테이너 lifetime 동안 메모리에 살아있음 (재시작 시 화이트리스트 초기화).
+
+    class_map:
+        모델 native class index → 표준 라벨 (str) 매핑.
+        모델마다 학습 시 클래스 순서가 다를 수 있어서 카메라별로 분리.
+        - forklift_v1.pt (자체 학습): {0: "forklift", 1: "person"}
+        - yolo11n.pt (COCO 사전학습): {7: "forklift", 0: "person"}  # truck(7) 을 forklift 로 매핑
+        매핑에 없는 class index 가 검출되면 "unknown" 으로 표시 (downstream 무시).
     """
 
     model: Any  # ultralytics.YOLO — 컨테이너에만 설치돼서 Any 로 둠 (mypy 우회).
     tracker_config: str  # botsort.yaml 절대 경로
+    class_map: dict[int, str] = field(default_factory=lambda: dict(DEFAULT_CLASS_MAP))
     confirmed_ids: set[int] = field(default_factory=set)
 
 
-def init_tracker(model_path: Path, tracker_config_path: Path | None = None) -> TrackerState:
+def init_tracker(
+    model_path: Path,
+    class_map: dict[int, str] | None = None,
+    tracker_config_path: Path | None = None,
+) -> TrackerState:
     """YOLO 모델 로드 + 빈 TrackerState 반환.
 
     카메라마다 1회 호출 (앱 startup 시점). 무거운 작업(모델 가중치 로드) 이라
     매 프레임 호출하지 말 것.
 
     model_path: 학습된 best.pt 경로. 없으면 FileNotFoundError.
+    class_map: 모델 native class index → 표준 라벨 (예: {0: "forklift", 1: "person"}).
+        None 이면 DEFAULT_CLASS_MAP 사용 (forklift_v1.pt 호환).
     tracker_config_path: BoT-SORT 설정 yaml. None 이면 같은 디렉토리의 botsort.yaml.
     """
     # ultralytics 는 inference 컨테이너에만 설치돼 있다.
@@ -114,10 +134,17 @@ def init_tracker(model_path: Path, tracker_config_path: Path | None = None) -> T
     if not config.exists():
         raise FileNotFoundError(f"BoT-SORT 설정을 찾을 수 없습니다: {config}")
 
+    effective_class_map = dict(class_map) if class_map else dict(DEFAULT_CLASS_MAP)
+
     logger.info("YOLO 모델 로드: %s", model_path)
     logger.info("BoT-SORT 설정: %s", config)
+    logger.info("class_map: %s", effective_class_map)
     model = YOLO(str(model_path))
-    return TrackerState(model=model, tracker_config=str(config))
+    return TrackerState(
+        model=model,
+        tracker_config=str(config),
+        class_map=effective_class_map,
+    )
 
 
 def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
@@ -203,7 +230,7 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
             tracks.append(
                 Track(
                     track_id=obj_id_int,
-                    class_name=CLASS_NAMES.get(cls_int, "unknown"),
+                    class_name=state.class_map.get(cls_int, "unknown"),
                     bbox=BBox(x=x1, y=y1, width=x2 - x1, height=y2 - y1),
                     direction=direction,
                     confidence=conf_float,
@@ -239,7 +266,7 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
         tracks.append(
             Track(
                 track_id=int(lost.track_id),
-                class_name=CLASS_NAMES.get(cls_l, "unknown"),
+                class_name=state.class_map.get(cls_l, "unknown"),
                 # bbox 좌상단 좌표는 cx, cy 에서 너비/높이 절반씩 빼서 계산.
                 bbox=BBox(
                     x=cx_l - w_l / 2,

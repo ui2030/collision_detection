@@ -1,0 +1,59 @@
+# inference_cameras.yaml
+#
+# inference 컨테이너가 다루는 카메라 N대의 설정 (영상 소스 / YOLO 모델 / 클래스 매핑).
+# 변경 후 `docker compose restart inference` 로 반영.
+#1
+# ─────────────────────────────────────────────────────────────────────────
+# 이 파일은 누가 읽나
+# ─────────────────────────────────────────────────────────────────────────
+# 우리 inference 서버 (services/inference/server.py) 만 읽음.
+# - mock-camera (mediamtx) 는 안 읽음 → 거기는 infra/mediamtx/mediamtx.yml 별도.
+# - Docker / docker-compose 는 안 읽음 → 거기는 컨테이너 정의만.
+#
+# 즉 "inference 가 어느 카메라를 어떻게 처리할지" 한 곳에서 관리.
+#
+# ─────────────────────────────────────────────────────────────────────────
+# 필드 설명
+# ─────────────────────────────────────────────────────────────────────────
+# cam_id     : 카메라 식별자. "cam-01", "cam-02" 형식 유지 (frontend / DB / 로그 통일).
+# source     : 영상 출처. 둘 중 하나 (자동 감지).
+#                - "rtsp://..."         실시간 RTSP 스트림 (mock-camera 또는 실 IP카메라)
+#                - "/video/test.mp4"     mp4 파일 직접 (mock-camera 거치지 않음, 안정성 보험)
+# model_path : YOLO 가중치 (.pt) 경로. 컨테이너 안 기준 (호스트 ./models → /app/models 마운트).
+# class_map  : 모델이 출력하는 숫자 (class index) → 우리 표준 라벨 매핑.
+#                모델마다 학습 시 클래스 순서 달라서 카메라별로 따로 지정.
+#                매핑에 없는 인덱스는 "unknown" 으로 표시되고 downstream 무시.
+
+cameras:
+  - cam_id: cam-01
+    # forklift_v1.pt — Seungbo 자체 학습 모델 (Unity 영상 학습).
+    # 자체 학습이라 클래스 순서는 forklift=0, person=1.
+    source: rtsp://mock-camera:8554/test-cam
+    model_path: /app/models/forklift_v1.pt
+    class_map:
+      0: forklift
+      1: person
+
+  - cam_id: cam-02
+    # yolo11n.pt — COCO 80 클래스 사전학습 (실사 영상용 baseline).
+    # COCO 에는 forklift 클래스가 없어서 truck(7) 을 forklift 로 매핑.
+    # person(0) 은 그대로 사용 (작업장 사람도 detect 필요).
+    source: rtsp://mock-camera:8554/test-cam2
+    model_path: /app/models/yolo11n.pt
+    class_map:
+      7: forklift   # COCO truck → forklift 매핑
+      0: person     # COCO person 그대로
+
+# ─────────────────────────────────────────────────────────────────────────
+# 어느 카메라만 추론할지 (CPU 절감)
+# ─────────────────────────────────────────────────────────────────────────
+# 카메라 N대를 동시 추론하면 CPU 도 N배. Mac 4코어 (max 400%) 에서 카메라 1대 추론만
+# 해도 ~315% 실측. 2대 동시는 사실상 불가 (frame drop 폭주).
+# → "현재 화면에서 보고 있는 카메라만 추론" 으로 한 번에 1 카메라치 부하만.
+#
+# cam-01 또는 cam-02  → 그 카메라만 YOLO 추론. 나머지는 영상 디코딩 + MJPEG 송출만.
+# null 또는 비우면     → 모든 카메라 추론 (CPU 여유 시 / 디버그용).
+#
+# 런타임 변경: PUT /api/active-cam/{cam_id}  (frontend 가 카메라 클릭 시 호출)
+# env override : ACTIVE_CAM_ID 환경변수가 있으면 이 값보다 우선.
+active_cam_id: cam-01

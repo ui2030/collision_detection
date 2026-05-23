@@ -99,20 +99,41 @@ services:
       # 컨테이너 내부 DNS 로 'backend' 서비스명 해석. backend 가 늦게 뜨면
       # backend_pusher 가 자체 재연결 루프로 처리 → depends_on 불필요 (cycle 회피).
       - BACKEND_WS_URL=${BACKEND_WS_URL:-ws://backend:8080/internal/ingest}
-      # 쉼표 구분 RTSP URL 목록. 카메라 추가 시 여기에 URL 추가.
-      # cam_id 는 순서 기준 ("1"→첫 번째, "2"→두 번째, ...) → /stream/1.mjpg, /stream/2.mjpg
-      #- RTSP_URLS=${RTSP_URLS:-rtsp://mock-camera:8554/test-cam,rtsp://mock-camera:8554/test-cam2}
-      - RTSP_URLS=${RTSP_URLS:-rtsp://mock-camera:8554/test-cam}
+      # 카메라 설정 (영상 소스 / 모델 / class 매핑) 은 inference_cameras.yaml 에 있음.
+      # 아래 volumes 의 mount 로 컨테이너 안에서 /app/inference_cameras.yaml 로 읽음.
+      # 변경 후 docker compose restart inference 로 반영.
+
       # 실추론 사용 여부 (기본 false = dummy). true 로 켜려면 .env 에 USE_REAL_INFERENCE=true 추가
-      # + MODEL_PATH 의 best.pt 파일 존재. 모델 없으면 자동으로 dummy fallback.
+      # + inference_cameras.yaml 의 model_path 가 가리키는 .pt 파일 존재.
+      # 모델 없으면 자동으로 dummy fallback.
       - USE_REAL_INFERENCE=${USE_REAL_INFERENCE:-false}
-      # 학습된 YOLO 모델 (best.pt) 경로. 호스트의 ./models 가 /app/models 로 mount 됨.
-      - MODEL_PATH=${MODEL_PATH:-/app/models/forklift_v1.pt}
+
+      # 어느 카메라만 추론할지 (CPU 절감). 비우면 inference_cameras.yaml 의 active_cam_id 사용.
+      # 런타임 변경은 PUT /api/active-cam/{cam_id} endpoint.
+      - ACTIVE_CAM_ID=${ACTIVE_CAM_ID:-}
+
+      # ── 부하 튜닝 노브 (CPU 부족 시 단계별 적용) ─────────────────────
+      # 자세한 가이드: docs/learning/31-inference-performance-tuning.md
+      #
+      # PUSH_EVERY_N_FRAMES: YOLO 추론 + WS 송출 빈도. 2=15Hz(기본), 4=7.5Hz, 6=5Hz.
+      #   효과: CPU 큰 폭 절감. 부작용: bbox 갱신 주기 ↓ (시각적 끊김).
+      - PUSH_EVERY_N_FRAMES=${PUSH_EVERY_N_FRAMES:-2}
+      # STREAM_POLL_HZ: MJPEG 영상 송출 주기 (브라우저로 가는 화면). 30(기본) → 15 면 화면 깨짐 완화.
+      #   효과: CPU 효과 작음, 브라우저 부담 ↓. 부작용: 영상 부드러움 약간 ↓.
+      - STREAM_POLL_HZ=${STREAM_POLL_HZ:-30}
+      # RECONNECT_DELAY: RTSP 연결 끊김 시 재시도 간격(초). 기본 3. 안정적이면 5~10.
+      - RECONNECT_DELAY=${RECONNECT_DELAY:-3}
     volumes:
       # 테스트 데이터 또는 샘플 영상 저장 위치.
       - ./data:/app/data
       # 모델 파일 저장 위치.
       - ./models:/app/models
+      # mp4 파일을 inference 가 직접 읽을 때 사용 (mock-camera 거치지 않을 때).
+      # inference_cameras.yaml 의 source 에 "/video/test5.mp4" 같이 적으면 자동 감지.
+      - ./data/video:/video:ro
+      # 카메라 설정 yaml — 호스트의 파일을 그대로 마운트 (호스트에서 수정 → restart 로 반영).
+      # 경로는 Dockerfile COPY 위치 (/app/svc/) 와 일치 — image 안 기본 yaml 을 override.
+      - ./services/inference/inference_cameras.yaml:/app/svc/inference_cameras.yaml:ro
     networks:
       - cd-net
 
