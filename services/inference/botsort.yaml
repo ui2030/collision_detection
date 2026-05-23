@@ -10,7 +10,9 @@ tracker_type: botsort
 track_high_thresh: 0.3   # 트래커가 물체를 믿어주는 하한선을 낮춤
 track_low_thresh: 0.01   # 아주 희미한 예측값도 다 내보냄
 new_track_thresh: 0.4    # ID 부여 문턱을 조금 낮춤
-track_buffer: 30         # 30 프레임(약 1초) 동안 예측 유지 — 가림 복원. 이전 60 은 잘못된 검출의 ghost 박스가 2초간 살아남아 화면 어지러웠음.
+track_buffer: 10         # 10 프레임(약 0.3초) 동안 예측 유지 — 충돌 직후 객체가 사라져도 예측 박스 잔상 짧게.
+                         # 이력: 60 → 30 (ghost 박스 2초 살아남는 문제) → 10 (예측 잔상 ~1초 도 너무 길어 줄임).
+                         # 가림 빈도 높은 환경이면 30 ~ 90 권장이지만, 시연 영상은 가림 적고 사고 후 박스 잔상이 더 시각적 노이즈.
 match_thresh: 0.8        # 위치가 많이 달라도 ID 유지. 낮추면 객체 ID 자주 바뀜.
 fuse_score: False        # True 일 때 추적 끊김 발생 → False 로 안정화
 gmc_method: none         # 고정 카메라이므로 Global Motion Compensation 불필요
