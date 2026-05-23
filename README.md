@@ -54,8 +54,33 @@ docker compose up --build
 | DB 직접 접속 | `localhost:5432` (user/pw: `collision`) |
 
 - 파일 저장 → 서버 자동 재시작 (hot-reload). 재빌드 불필요.
-- 기본은 inference 의 dummy DetectionFrame 이 `/ws/detect` 로 broadcast + DB 적재. 실 모델 쓰려면 `.env` 에 `USE_REAL_INFERENCE=true` 추가 (모델은 `./models/forklift_v1.pt` 위치).
+- 기본은 inference 의 dummy DetectionFrame 이 `/ws/detect` 로 broadcast + DB 적재. 실 모델 쓰려면 `.env` 에 `USE_REAL_INFERENCE=true` 추가 + 아래 모델 파일 둘 다 준비.
 - ⚠ 충돌 위험 임계값 (`PROX_DANGER_RATIO=1.0`, `PROX_WARNING_RATIO=3.0`) 은 **모든 카메라 공통 baseline** — 시야/각도 다르면 *둔감/과민* 할 수 있어 **카메라마다 `.env` 에서 튜닝** 필요. 캘리브레이션 도입 시 미터 단위로 재설계 예정 (값 변경/이름 변경/제거 예정).
+
+**실 모델 켜기 — 모델 파일 2개 준비 필수** (clone 직후엔 `models/` 가 비어있음):
+
+```bash
+# cam-01 — forklift_v1.pt (Seungbo 자체 학습, Unity 영상): 팀 공유 받기
+# Seungbo 또는 팀 클라우드에서 받아서 다음 경로에:
+#   models/forklift_v1.pt   (~5.5MB)
+
+# cam-02 — yolo11n.pt (COCO 사전학습): 명령 1줄로 자동 다운로드
+cd models
+python -c "from ultralytics import YOLO; YOLO('yolo11n.pt')"   # ~5MB, 10초
+cd ..
+
+# 둘 다 있는지 확인
+ls -lh models/forklift_v1.pt models/yolo11n.pt
+```
+
+⚠ `ultralytics` 가 호스트 .venv 에 없으면 위 python 명령 에러. 대신 컨테이너 안에서:
+```bash
+docker compose exec inference python -c "from ultralytics import YOLO; YOLO('/app/models/yolo11n.pt')"
+```
+(`./models` 가 컨테이너 `/app/models` 로 bind-mount 라 호스트에 자동 반영)
+
+> 모델 / 영상 / 카메라 매핑은 [services/inference/inference_cameras.yaml](services/inference/inference_cameras.yaml) 한 곳. 모델 추가/교체 시 거기와 `models/` 둘 다 같이.
+> 진단 / 함정은 [docs/first-run.md §2 프로젝트 파일 체크리스트](docs/first-run.md) 참고.
 - DB 조회: `docker exec -it collision_detection-postgres-1 psql -U collision -d collision`
 
 **특정 서비스만 재빌드할 때:**

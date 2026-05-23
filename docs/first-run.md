@@ -26,21 +26,46 @@
 
 ### 2. 프로젝트 파일 체크리스트 (클론 직후 — *이거 안 두면 안 돔*)
 
-repo 클론한 직후, 메인 폴더에 다음 3 가지 파일/디렉토리가 준비되어야 합니다:
+repo 클론한 직후, 메인 폴더에 다음 파일/디렉토리가 준비되어야 합니다.
+
+> 디렉토리 (`models/`, `data/video/`) 자체는 clone 시 자동 생성됨 (`.gitkeep` 으로 빈 폴더 추적).
+> 안 보이면 `ls -la` 로 확인 — 숨김 파일 (`.gitkeep`) 까지 보여야 정상.
 
 | 항목 | 경로 | 어떻게 받나 | 안 두면 |
 |------|-----|----------|--------|
-| **`.env`** | 메인 폴더 / `.env` | `cp .env.example .env` (필요 시 `USE_REAL_INFERENCE=true` 추가) | 환경변수 기본값 — 실 모델 안 켜짐 |
-| **`models/forklift_v1.pt`** | `models/forklift_v1.pt` (~5.5 MB) | 팀 공유 (Seungbo 또는 팀 클라우드) | inference 가 dummy 모드 자동 fallback (warning 로그) |
-| **mock 영상** | `data/video/test5.mp4`, `data/video/test6.mp4` | 팀 공유 (mock-camera 시나리오용) | mock-camera 가 RTSP stream 못 만듦 |
+| **`.env`** | 메인 폴더 `/` `.env` | `cp .env.example .env` (필요 시 `USE_REAL_INFERENCE=true` 추가) | 환경변수 기본값 — 실 모델 안 켜짐 |
+| **`models/forklift_v1.pt`** | `models/forklift_v1.pt` (~5.5 MB) | **팀 공유** (Seungbo 에게 받기 / 팀 클라우드) — Unity 학습 모델, 자체 학습이라 자동 다운로드 X | **cam-01** inference 가 dummy 모드 자동 fallback (warning 로그) |
+| **`models/yolo11n.pt`** | `models/yolo11n.pt` (~5.5 MB) | **자동 다운로드** — `cd models && python -c "from ultralytics import YOLO; YOLO('yolo11n.pt')"` 1회 실행 (ultralytics 가 자동으로 받음) | **cam-02** inference 가 dummy 모드 자동 fallback |
+| **mock 영상** | `data/video/test5.mp4`, `data/video/test6.mp4` | **git 에 이미 포함** — `git clone` 직후 자동으로 있음. 없으면 `git log -- data/video/` 로 확인. | mock-camera 가 RTSP stream 못 만듦 |
 
 확인 명령 (메인 폴더에서):
 
 ```bash
-ls .env                            # 있어야 함
-ls -lh models/forklift_v1.pt       # ~5.5MB 보여야
-ls -lh data/video/test5.mp4 data/video/test6.mp4   # 둘 다 있어야
+ls .env                                            # 있어야 함
+ls -lh models/forklift_v1.pt                       # ~5.5MB 보여야 (팀 공유)
+ls -lh models/yolo11n.pt                           # ~5.5MB 보여야 (자동 다운로드)
+ls -lh data/video/test5.mp4 data/video/test6.mp4   # 둘 다 있어야 (git 따라옴)
 ```
+
+#### yolo11n.pt 한 번에 받기 (가장 흔한 함정)
+
+```bash
+# .venv 활성화 상태에서 (또는 ultralytics 설치된 환경)
+cd models
+python -c "from ultralytics import YOLO; YOLO('yolo11n.pt')"
+# → 현재 디렉토리에 yolo11n.pt 다운로드 (~5MB, 10초)
+cd ..
+ls -lh models/yolo11n.pt   # 확인
+```
+
+⚠ `ultralytics` 패키지가 호스트에 안 깔려 있으면 (`.venv` 활성화 안 함) 에러. 두 가지 방법:
+1. `.venv` 활성화 — `source .venv/bin/activate` 후 위 명령
+2. **컨테이너 안에서 받기** (호스트 ./models 가 bind-mount 라 자동 호스트 반영):
+   ```bash
+   docker compose exec inference python -c "from ultralytics import YOLO; YOLO('/app/models/yolo11n.pt')"
+   ```
+
+> 카메라별 어떤 모델을 쓰는지: [services/inference/inference_cameras.yaml](../services/inference/inference_cameras.yaml) 의 `model_path`. 모델 추가/변경 시 거기와 `models/` 둘 다 같이.
 
 > `.env.example` 의 변수 설명은 그 파일 안에 있음. 새 변수 (`PROX_DANGER_RATIO` / `DB_ALERT_THROTTLE_SEC` 등) 추가 시 거기 먼저 적기.
 
@@ -191,13 +216,19 @@ docker compose logs inference # 해당 서비스 에러 로그 확인
 
 ```bash
 # Mac / Linux / Windows (PowerShell, WSL2) 공통
-cat .env | findstr USE_REAL_INFERENCE   # Windows
 cat .env | grep USE_REAL_INFERENCE      # Mac / Linux / WSL2
-ls -lh models/forklift_v1.pt            # 모델 파일 (~5.5MB) 있어야
+cat .env | findstr USE_REAL_INFERENCE   # Windows
+
+# 모델 파일 — 카메라마다 다른 모델 사용 (feat/per-camera-config 이후)
+ls -lh models/forklift_v1.pt            # cam-01 용 (~5.5MB, 팀 공유)
+ls -lh models/yolo11n.pt                # cam-02 용 (~5.5MB, 자동 다운로드)
 ```
 
 - `USE_REAL_INFERENCE=true` 안 보이면 → `.env` 끝에 추가
-- `models/forklift_v1.pt` *없으면* → 팀에서 받아서 위치에 두기 (이게 가장 흔한 함정)
+- `models/forklift_v1.pt` *없으면* → 팀에서 받아서 위치에 두기 (Seungbo 또는 팀 클라우드)
+- `models/yolo11n.pt` *없으면* → `cd models && python -c "from ultralytics import YOLO; YOLO('yolo11n.pt')"` 또는 `docker compose exec inference python -c "from ultralytics import YOLO; YOLO('/app/models/yolo11n.pt')"`
+
+> ⚠ **두 모델 중 하나만 없어도 그 카메라만 dummy fallback** (다른 카메라는 정상). 화면에 cam-01 박스만 보이고 cam-02 박스 안 보이면 → `models/yolo11n.pt` 누락 가능성. 위 명령으로 받기.
 
 #### 2단계 — 컨테이너 *환경변수 진짜 들어갔는지*
 
@@ -232,13 +263,18 @@ docker compose logs inference 2>&1 | Select-String -Pattern "TrackerState|dummy|
 docker compose logs --tail 50 inference
 ```
 
-기대 출력:
+기대 출력 (카메라 2대 모두 정상):
 ```
+inference-1  | [cam cam-01] source=rtsp://... model=/app/models/forklift_v1.pt classes={0: 'forklift', 1: 'person'}
+inference-1  | [cam cam-02] source=rtsp://... model=/app/models/yolo11n.pt classes={7: 'forklift', 0: 'person'}
+inference-1  | ACTIVE_CAM_ID = cam-01 (cam-01 만 추론)
 inference-1  | YOLO 모델 로드: /app/models/forklift_v1.pt
-inference-1  | [cam cam-01] TrackerState 초기화 완료 (model=/app/models/forklift_v1.pt)
+inference-1  | [cam cam-01] TrackerState 초기화 완료 (model=/app/models/forklift_v1.pt, classes={0: 'forklift', 1: 'person'})
 ```
 
-만약 `dummy fallback` 또는 `모델 파일 없음` 같은 메시지 → 1단계의 모델 파일 다시 확인 + 재생성.
+만약 `[cam cam-XX] tracker 초기화 실패 (FileNotFoundError: ...) — dummy 로 fallback` 메시지 → **그 카메라 모델 파일 없음**. 1단계의 해당 모델 파일 다시 확인 + 받기 + `docker compose up -d --force-recreate inference`.
+
+> ACTIVE_CAM_ID 가 `cam-01` 이면 cam-02 의 tracker 는 **첫 호출 전엔 lazy init 이라 로그 안 나옴**. cam-02 로 전환 (`curl -X PUT http://localhost:8000/api/active-cam/cam-02`) 직후 로그 다시 보면 cam-02 의 TrackerState 초기화 줄이 나옴 — 거기서 성공/실패 확인.
 
 #### 4단계 — WS 메시지가 frontend 까지 오는지
 
