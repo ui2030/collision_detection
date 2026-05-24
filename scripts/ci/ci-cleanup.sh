@@ -21,6 +21,7 @@ docker compose \
   down -v --remove-orphans || true
 
 # 이번 CI build에서 생성된 compose 이미지 정리.
+docker rmi "${COMPOSE_PROJECT_NAME}-frontend:latest" || true
 docker rmi "${COMPOSE_PROJECT_NAME}-backend:latest" || true
 docker rmi "${COMPOSE_PROJECT_NAME}-inference:latest" || true
 
