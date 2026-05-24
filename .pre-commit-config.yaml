@@ -37,6 +37,7 @@ repos:
     hooks:
       - id: limit-files
         name: limit changed files
-        entry: python -c "import subprocess; files=subprocess.check_output(['git','diff','--cached','--name-only']).decode().splitlines(); exit(0 if len(files)<=5 else 1)"
+        # macOS 기본 환경엔 `python` 심볼릭 없음 (python3 만 있음) → `python3` 사용해야 venv 활성 없이도 통과.
+        entry: python3 -c "import subprocess; files=subprocess.check_output(['git','diff','--cached','--name-only']).decode().splitlines(); exit(0 if len(files)<=5 else 1)"
         language: system
         stages: [pre-commit]
