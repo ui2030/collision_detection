@@ -43,6 +43,7 @@ YOLO 검출 + BoT-SORT 추적을 한 프레임 단위로 수행하는 함수 모
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -65,8 +66,12 @@ DETECT_IOU = 0.45
 
 # vid_stride: N 프레임마다 1회 실제 추론. 사이는 트래커 Kalman 예측만.
 # 1 = 매 프레임 추론 (30fps → 30 회/초). Kalman 보간 점프 줄어들어 박스 위치 정확.
-# (이전 2 = 15 회/초 였는데 박스 이동이 살짝 jump 해서 1 로. CPU 100% 치면 다시 2 로.)
-VID_STRIDE = 1
+# 2 = 15 회/초. 박스 이동이 살짝 jump 할 수 있지만 CPU 부담 절반.
+#
+# env 로 조정 가능 — CPU 한계권 (Mac 4코어에서 inference 200%+ 지속) 이면 2,
+# GPU 환경 / CPU 여유 충분하면 1 유지. 다른 노브 (PUSH_EVERY_N_FRAMES,
+# STREAM_POLL_HZ) 와 함께 docs/learning/31-inference-performance-tuning.md 참조.
+VID_STRIDE = int(os.getenv("VID_STRIDE", "1"))
 
 # 기본 class index → 표준 라벨 매핑 (학습 트랙 모델 forklift_v1.pt 기준).
 # 카메라/모델마다 다른 매핑을 쓰고 싶으면 server.py 의 CameraConfig.class_map 으로 override.

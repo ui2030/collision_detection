@@ -118,6 +118,10 @@ services:
       # PUSH_EVERY_N_FRAMES: YOLO 추론 + WS 송출 빈도. 2=15Hz(기본), 4=7.5Hz, 6=5Hz.
       #   효과: CPU 큰 폭 절감. 부작용: bbox 갱신 주기 ↓ (시각적 끊김).
       - PUSH_EVERY_N_FRAMES=${PUSH_EVERY_N_FRAMES:-2}
+      # VID_STRIDE: YOLO 가 입력 영상의 N 프레임마다 1회만 실추론. 1(기본)=매 프레임, 2=절반, 3=1/3.
+      #   효과: CPU 큰 폭 절감 (단일 코어 점유 YOLO 호출 횟수 ↓). 부작용: 빠른 객체 박스가
+      #         살짝 늦게 따라옴 (BoT-SORT 의 Kalman 보간이 가림). 2 까진 시각적 차이 미미.
+      - VID_STRIDE=${VID_STRIDE:-1}
       # STREAM_POLL_HZ: MJPEG 영상 송출 주기 (브라우저로 가는 화면). 30(기본) → 15 면 화면 깨짐 완화.
       #   효과: CPU 효과 작음, 브라우저 부담 ↓. 부작용: 영상 부드러움 약간 ↓.
       - STREAM_POLL_HZ=${STREAM_POLL_HZ:-30}
