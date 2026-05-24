@@ -12,31 +12,42 @@ pipeline {
     skipDefaultCheckout(true)
   }
 
+  parameters {
+    // 운영 배포 수동 잠금.
+    // main 브랜치 자동 빌드에서는 Docker Hub push까지만 실행하고,
+    // 운영 서버 배포는 사람이 명시적으로 체크했을 때만 실행.
+    booleanParam(
+      name: 'ENABLE_PROD_DEPLOY',
+      defaultValue: false,
+      description: 'main 브랜치에서 운영 서버 배포까지 실행할 때만 체크'
+    )
+  }
+
   environment {
-  // 기본 Compose 파일.
-  APP_COMPOSE_FILE = 'docker-compose.yml'
+    // 기본 Compose 파일.
+    APP_COMPOSE_FILE = 'docker-compose.yml'
 
-  // CI 전용 Compose override 파일.
-  CI_COMPOSE_FILE = 'docker-compose.ci.yml'
+    // CI 전용 Compose override 파일.
+    CI_COMPOSE_FILE = 'docker-compose.ci.yml'
 
-  // main 브랜치 통합 테스트 전용 Compose override 파일.
-  INTEGRATION_COMPOSE_FILE = 'docker-compose.integration.yml'
+    // main 브랜치 통합 테스트 전용 Compose override 파일.
+    INTEGRATION_COMPOSE_FILE = 'docker-compose.integration.yml'
 
-  // Docker Hub namespace.
-  // Docker Hub ID가 다르면 이 값을 실제 ID로 변경.
-  DOCKERHUB_NAMESPACE = 'yunseok716'
+    // Docker Hub namespace.
+    // Docker Hub ID가 다르면 이 값을 실제 ID로 변경.
+    DOCKERHUB_NAMESPACE = 'yunseok716'
 
-  // 운영 서버 접속 사용자.
-  // Ubuntu EC2 기준 기본 사용자는 보통 ubuntu.
-  PROD_SSH_USER = 'ubuntu'
+    // 운영 서버 접속 사용자.
+    // Ubuntu EC2 기준 기본 사용자는 보통 ubuntu.
+    PROD_SSH_USER = 'ubuntu'
 
-  // 운영 서버 IP 또는 도메인.
-  // 운영 서버가 아직 없으면 Deploy stage는 나중에 활성화.
-  PROD_HOST = '운영서버IP'
+    // 운영 서버 IP 또는 도메인.
+    // 운영 서버가 아직 없으면 Deploy stage는 나중에 활성화.
+    PROD_HOST = '운영서버IP'
 
-  // 운영 서버에서 compose 파일과 .env.prod가 위치할 디렉터리.
-  PROD_DEPLOY_DIR = '/opt/collision-prod'
-}
+    // 운영 서버에서 compose 파일과 .env.prod가 위치할 디렉터리.
+    PROD_DEPLOY_DIR = '/opt/collision-prod'
+  }
 
   stages {
     stage('Checkout') {
@@ -234,7 +245,15 @@ pipeline {
 
     stage('Deploy Production') {
       when {
-        branch 'main'
+        allOf {
+          // 운영 배포는 main 브랜치에서만 허용.
+          branch 'main'
+
+          // 운영 서버가 준비된 뒤 수동으로 체크한 경우에만 배포 실행.
+          expression {
+            return params.ENABLE_PROD_DEPLOY == true
+          }
+        }
       }
       steps {
         sshagent(credentials: ['prod-ssh-key']) {
@@ -266,7 +285,15 @@ pipeline {
 
     stage('Production Health Check') {
       when {
-        branch 'main'
+        allOf {
+          // 운영 health check는 운영 배포를 실행한 main 빌드에서만 수행.
+          branch 'main'
+
+          // 배포를 건너뛴 빌드에서는 운영 서버 확인도 같이 건너뜀.
+          expression {
+            return params.ENABLE_PROD_DEPLOY == true
+          }
+        }
       }
       steps {
         sshagent(credentials: ['prod-ssh-key']) {
