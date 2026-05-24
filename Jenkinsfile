@@ -24,7 +24,7 @@ pipeline {
 
   // Docker Hub namespace.
   // Docker Hub ID가 다르면 이 값을 실제 ID로 변경.
-  DOCKERHUB_NAMESPACE = 'leo4study'
+  DOCKERHUB_NAMESPACE = 'yunseok716'
 
   // 운영 서버 접속 사용자.
   // Ubuntu EC2 기준 기본 사용자는 보통 ubuntu.
