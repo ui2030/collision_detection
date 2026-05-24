@@ -60,11 +60,14 @@ pipeline {
         // GitHub 기준으로 workspace를 다시 구성한다.
         checkout scm
 
-        // 통합 테스트 mediamtx 설정이 파일로 checkout 되었는지 확인한다.
-        // 이 경로가 디렉터리면 mock-camera가 /mediamtx.yml을 읽지 못한다.
+        // 통합 테스트 mock-camera 설정과 Dockerfile이 파일로 checkout 되었는지 확인한다.
+        // 이 경로가 디렉터리면 Docker build나 mediamtx 설정 로드가 실패한다.
         sh '''
           test -f infra/mediamtx/mediamtx.integration.yml
           test ! -d infra/mediamtx/mediamtx.integration.yml
+
+          test -f infra/mediamtx/Dockerfile.integration
+          test ! -d infra/mediamtx/Dockerfile.integration
         '''
       }
     }
@@ -206,9 +209,12 @@ pipeline {
             -t "${DOCKERHUB_NAMESPACE}/collision-inference:${IMAGE_TAG}" \
             -f services/inference/Dockerfile .
 
+          # mock-camera release image는 통합 테스트와 동일한 testsrc2 기반 Dockerfile을 사용.
+          # CI checkout 환경에는 mp4가 없을 수 있으므로 data/video/*.mp4에 의존하지 않는다.
           docker build \
             -t "${DOCKERHUB_NAMESPACE}/collision-mock-camera:${IMAGE_TAG}" \
-            infra/mediamtx
+            -f infra/mediamtx/Dockerfile.integration \
+            .
         '''
       }
     }

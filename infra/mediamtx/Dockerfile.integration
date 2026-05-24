@@ -1,0 +1,14 @@
+# 통합 테스트와 CI용 mock RTSP 카메라 이미지를 생성하는 Dockerfile.
+FROM alpine:3.19
+
+# mediamtx.integration.yml의 runOnInit에서 ffmpeg testsrc2 영상을 생성.
+RUN apk add --no-cache ffmpeg
+
+# mediamtx 실행 바이너리만 외부 image에서 복사.
+COPY --from=bluenviron/mediamtx:latest /mediamtx /mediamtx
+
+# 통합 테스트 전용 설정을 image 안에 포함.
+# Docker Hub에 push된 mock-camera image도 mp4 없이 testsrc2 기반으로 바로 실행 가능.
+COPY infra/mediamtx/mediamtx.integration.yml /mediamtx.yml
+
+ENTRYPOINT ["/mediamtx"]
