@@ -102,6 +102,8 @@ source: rtsp://mock-camera:8554/test-cam2
 conf: 0.72             ← cam-02 (yolo11n.pt, 보수적)
 ```
 
+이 상태가 **default = RTSP 모드 + cam-02 conf 0.72**. 시나리오 1~5 는 yaml 을 절대 건드리지 않고 이대로 진입. yaml 을 바꾸는 건 §5.6 의 옵션 시나리오 (가설 검증) 일 때만, 끝나면 반드시 default 로 복구.
+
 ---
 
 ## 5. 시나리오 매트릭스
@@ -218,14 +220,19 @@ docker stats --no-stream
 
 ## 5.6. 옵션 시나리오 (명시적 선택 시에만)
 
-기본 시나리오 1~5 가 시연 default 환경 측정이라면, 아래 둘은 **특정 가설 검증** 목적이다. 본 회차 진행 전에 한 번 의도하고 들어갈 것.
+기본 시나리오 1~5 가 시연 default 환경 측정이라면, 아래 둘은 **특정 가설 검증** 목적이다. 본 회차 진행 전에 한 번 의도하고 들어갈 것. **옵션 끝나면 반드시 ◀ 복구 블록으로 default 로 돌아가기** — 그래야 다음 시나리오 또는 다른 옵션의 측정값이 오염되지 않는다.
 
-### 옵션 A — cam-02 conf 0.72 → 0.3 (검출 임계 완화)
+> **PowerShell 인코딩 주의 (옵션 A/B 공통)**: `Set-Content` 의 default 인코딩이 한국어 Windows 에선 cp949 → `server.py` 의 `read_text(encoding="utf-8")` 에서 UnicodeDecodeError → inference 컨테이너 startup 크래시. yaml 에 한글 주석이 있어 발생. 아래 블록은 모두 `[System.IO.File]::WriteAllText` + `UTF8Encoding($false)` (BOM 없는 UTF-8) 으로 안전.
 
-cam-02 의 `yolo11n.pt` 는 COCO 사전학습 + truck(7)→forklift 매핑. conf 가 높으면 (default 0.72) 작거나 옆모습 지게차를 못 잡고, 가까이 와서 크게 보일 때 잡힘 → 첫 디텍팅 늦음. 0.3 으로 낮추면 빨리 잡히는 대신 화면 위쪽 컨테이너 트럭이 forklift 로 오탐될 수 있다.
+---
+
+### 옵션 A — cam-02 conf 토글 (0.72 ↔ 0.3)
+
+**왜**: cam-02 의 `yolo11n.pt` 는 COCO 사전학습 + `truck(7)` → forklift 매핑. conf 가 높으면 (default 0.72) 작거나 옆모습 지게차를 못 잡고 가까이 와서 크게 보일 때 잡힘 → 첫 디텍팅 늦음. 0.3 으로 낮추면 빨리 잡히는 대신 화면 위쪽 컨테이너 트럭이 forklift 로 오탐될 수 있음.
+
+▶ **적용** (conf 0.72 → 0.3):
 
 ```powershell
-# 적용
 $path = (Resolve-Path "services\inference\inference_cameras.yaml").Path
 $content = (Get-Content $path -Raw -Encoding UTF8) -replace 'conf: 0.72', 'conf: 0.3'
 [System.IO.File]::WriteAllText($path, $content, [System.Text.UTF8Encoding]::new($false))
@@ -233,14 +240,25 @@ docker compose down
 docker compose up -d
 ```
 
-> **PowerShell 인코딩 주의**: `Set-Content` 의 default 인코딩이 한국어 Windows 에선 cp949 → server.py 의 `read_text(encoding="utf-8")` 에서 UnicodeDecodeError. yaml 에 한글 주석이 있어서 발생. `[System.IO.File]::WriteAllText` + `UTF8Encoding($false)` (BOM 없는 UTF-8) 가 안전.
-
-### 옵션 B — RTSP → mp4 직접 읽기 (mediamtx 우회)
-
-mediamtx 의 RTSP 패킷 손실 변수를 제거하고 inference 가 mp4 를 직접 읽도록. 측정 결과의 검출 정확도 변수 격리에 유리.
+◀ **복구** (default = conf 0.72):
 
 ```powershell
-# 적용
+Copy-Item services\inference\inference_cameras.original.yaml services\inference\inference_cameras.yaml -Force
+docker compose down
+docker compose up -d
+```
+
+---
+
+### 옵션 B — 영상 source 모드 토글 (RTSP ↔ mp4 직접 읽기)
+
+**왜**: mediamtx 의 RTSP 패킷 손실 변수를 제거하고 inference 가 mp4 를 직접 읽도록. 측정 결과의 검출 정확도 변수 격리에 유리.
+
+> **⚠ mp4 모드의 알려진 한계 — fps 제어 누락**: `cv2.VideoCapture` 가 mp4 를 디스크 IO 속도로 읽음. RTSP 모드의 mediamtx ffmpeg 가 해주던 24fps 제어가 사라져 **영상이 빨리 재생됨** (수치 비교엔 영향 작지만 시각 검증엔 부자연스러움). 시연용은 RTSP 모드 사용. 장기 해결은 `server.py` 의 `is_file_source` 분기에 `time.sleep(1.0 / fps)` 추가 (별도 PR).
+
+▶ **적용** (RTSP → mp4 직접 읽기):
+
+```powershell
 $path = (Resolve-Path "services\inference\inference_cameras.yaml").Path
 $content = (Get-Content $path -Raw -Encoding UTF8) `
   -replace 'rtsp://mock-camera:8554/test-cam2', '/video/real.mp4' `
@@ -250,9 +268,7 @@ docker compose down
 docker compose up -d
 ```
 
-> **⚠ 알려진 한계 — mp4 모드 fps 제어 누락**: `cv2.VideoCapture` 가 mp4 를 디스크 IO 속도로 읽음. RTSP 모드의 mediamtx ffmpeg 가 해주던 24fps 제어가 사라져 **영상이 빨리 재생됨** (수치적 검출 비교엔 영향 작지만 시각 검증엔 부자연스러움). 시연용으로는 RTSP 모드 권장. 장기 해결은 `server.py` 의 `is_file_source` 분기에 `time.sleep(1.0 / fps)` 추가 (별도 PR).
-
-### 옵션 A/B 사후 복구
+◀ **복구** (default = RTSP 모드):
 
 ```powershell
 Copy-Item services\inference\inference_cameras.original.yaml services\inference\inference_cameras.yaml -Force
