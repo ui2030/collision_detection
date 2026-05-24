@@ -1,5 +1,5 @@
-# BoT-SORT 설정 — Seungbo 가 튜닝한 값 그대로 복사.
-# 원본: notebooks/seungbo/src/collision_detection/botsort.yaml
+# BoT-SORT 설정 — 학습 트랙에서 튜닝한 값 그대로 복사.
+# 원본: 학습 트랙의 botsort.yaml
 #
 # 우리 환경 (고정 CCTV) 에 맞는 단순 모드 — Re-ID / CMC 비활성화로
 # 사실상 ByteTrack 비슷한 동작. 가림 빈도 높으면 with_reid=True 검토.

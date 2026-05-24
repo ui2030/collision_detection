@@ -52,14 +52,14 @@ inference 가 보내는 `tracks[].track_id` 는 BoT-SORT 가 객체별로 임의
 | 필드                                        | 의미                                                                                                                                                | 활용 아이디어                                                                       |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `tracks[].risk`                             | 객체 단위 위험도 (0.0 ~ 1.0). 없으면 `null`.                                                                                                        | 객체 박스 색상 변화 (안전/주의/위험), 개별 객체 상세 패널                           |
-| `tracks[].predicted_path: PredictedPoint[]` | 미래 N 프레임 후 예측 좌표 리스트. 각 원소 `{x, y, frame_offset}`. forklift 만 채워짐.                                                              | **점선 화살표 / 도달 영역 시각화** — Seungbo 원본의 "reachable zone" 와 동일 데이터 |
+| `tracks[].predicted_path: PredictedPoint[]` | 미래 N 프레임 후 예측 좌표 리스트. 각 원소 `{x, y, frame_offset}`. forklift 만 채워짐.                                                              | **점선 화살표 / 도달 영역 시각화** — 학습 코드 원본의 "reachable zone" 와 동일 데이터 |
 | `alerts[].prediction_confidence`            | 예측 자체의 신뢰도 (0.0 ~ 1.0). 관측 frame 적거나 궤적 불규칙하면 낮음. `risk` 와 별개 — risk=얼마나 위험, prediction_confidence=예측이 얼마나 정확 | 충돌 배너에 "예측 신뢰도 72%" 같이 표시                                             |
 | `ring_buffer: object[] \| null`             | 충돌 발생 시에만 채워지는 직전 N초 추론 결과 스냅샷 배열                                                                                            | **사고 리플레이 / DB 저장용** — 프론트 직접 렌더보다 backend 가 사용                |
 | `episode_id: string \| null`                | 같은 충돌 사건 묶음 UUID (UUID4). 같은 에피소드의 모든 프레임이 동일 ID.                                                                            | "사건 단위" 알림 그룹핑 — "이 알림은 사건 #A1B2 의 5번째" 같이                      |
 
 ### 권장 활용 (특히 `predicted_path`)
 
-`predicted_path` 는 Seungbo 원본에서 OpenCV 로 점선 화살표 + GPS pulse 동심원으로 그리던 "reachable zone" 의 좌표 데이터.
+`predicted_path` 는 학습 코드 원본에서 OpenCV 로 점선 화살표 + GPS pulse 동심원으로 그리던 "reachable zone" 의 좌표 데이터.
 
 ```json
 "predicted_path": [

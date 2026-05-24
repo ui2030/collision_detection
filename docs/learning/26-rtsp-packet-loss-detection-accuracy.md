@@ -1,7 +1,7 @@
 # 26. RTSP 패킷 손실이 YOLO 검출 정확도에 미치는 영향
 
 > Phase 3 통합 후 실 영상 검증 시 부딪힌 문제 사례.
-> "Seungbo 가 mp4 로 돌리면 잘 되는데 우리 서비스에선 forklift 검출 X" 원인 분석.
+> "학습 코드 standalone 으로 mp4 돌리면 잘 되는데 우리 서비스에선 forklift 검출 X" 원인 분석.
 > 향후 비슷한 증상 마주쳤을 때 진단 흐름 + 해결 옵션 정리.
 
 ---
@@ -10,7 +10,7 @@
 
 - inference 가 RTSP 스트림에서 frame 읽어 YOLO11n + BoT-SORT 추론
 - frontend 에 forklift 박스 **거의 안 그려짐**
-- 같은 모델, 같은 영상 (mp4) 을 Seungbo 의 standalone `main_test.py` 로 돌리면 **잘 잡힘**
+- 같은 모델, 같은 영상 (mp4) 을 학습 코드 standalone (`main_test.py`) 로 돌리면 **잘 잡힘**
 
 → 모델 자체는 OK. inference 서비스 환경에서만 검출 실패.
 
@@ -76,7 +76,7 @@ WAR [RTSP] [session b66a58e0] 12 RTP packets lost
 ## 3. 왜 RTSP 패킷 손실이 검출에 큰 영향?
 
 ```
-mp4 파일 (Seungbo)              RTSP 스트림 (우리)
+mp4 파일 (학습 코드)            RTSP 스트림 (우리)
 ─────────────                    ──────────────
 mp4 컨테이너                      mediamtx → ffmpeg → RTP over UDP
    │                                 │
@@ -207,9 +207,9 @@ cap.release()
 
 기대: 튜닝 후 `tracked=True` 빈도 증가 + max_conf > 0.6 안정.
 
-### Seungbo 영상으로 회귀 검증
+### 학습 원본 영상으로 회귀 검증
 
-mock-camera 의 mp4 를 Seungbo 원본 (e.g. `main3.mp4`) 로 교체 후 같은 테스트 → 모델 한계인지 RTSP 문제인지 분리.
+mock-camera 의 mp4 를 학습 코드 원본 영상 (e.g. `main3.mp4`) 로 교체 후 같은 테스트 → 모델 한계인지 RTSP 문제인지 분리.
 
 ## 7. 우리 케이스 결론 (2026-05-19)
 

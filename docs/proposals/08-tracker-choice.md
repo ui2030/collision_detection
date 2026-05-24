@@ -1,7 +1,7 @@
 # Proposal 08 — 추적기(Tracker) 선택: BoT-SORT
 
 > 작성일: 2026-05-18
-> 결정자: Seungbo (모델 학습 + 초기 추적 구현), Jun (서비스 통합)
+> 결정자: 학습 담당자 (모델 학습 + 초기 추적 구현), Jun (서비스 통합)
 > 상태: ✅ 적용 중 (`services/inference/tracker.py` + `botsort.yaml`)
 > 향후 재평가 트리거: 가림(occlusion) 빈도 데이터 수집 후 / Phase 4 다중 카메라 단계
 
@@ -41,7 +41,7 @@
   - **Re-ID 임베딩** (옵션) — 가림 처리
 - ultralytics 내장 (`model.track`)
 
-## 3. Seungbo 가 BoT-SORT 를 선택한 이유 (추정 + 본인 확인 필요)
+## 3. 학습 단계에서 BoT-SORT 를 선택한 이유 (추정)
 
 1. **개발 속도** — ultralytics 한 줄로 동작. 학습-추적 인터페이스 통일.
 2. **고정 카메라** — CCTV 이므로 CMC 보너스 불필요 (사용 안 됨)
@@ -52,12 +52,12 @@
 
 | 이유 | 설명 |
 |---|---|
-| 호환성 | Seungbo 의 학습 모델 + 검증된 튜닝값 그대로 재사용 |
+| 호환성 | 학습 단계에서 만든 모델 + 검증된 튜닝값 그대로 재사용 |
 | 의존성 단순 | ultralytics 만 사용. `deep-sort-realtime` / Re-ID 모델 가중치 추가 불필요 |
 | 적절한 성능 | 고정 CCTV + 화이트리스트 패턴 결합 → 가림 어느 정도 대응 |
 | 변경 비용 vs 이득 | DeepSORT 도입은 큰 작업. 현재 ID switch 빈도 데이터 없어 정당화 어려움 |
 
-## 5. 화이트리스트 패턴 (Seungbo 의 추가 안전장치)
+## 5. 화이트리스트 패턴 (추가 안전장치)
 
 추적기 선택과 별개로, `tracker.py` 는 다음 패턴을 적용:
 
@@ -95,8 +95,8 @@
 
 ## 8. 관련 파일
 
-- [services/inference/tracker.py](../../services/inference/tracker.py) — 추적기 구현 (Seungbo 코드 이식)
+- [services/inference/tracker.py](../../services/inference/tracker.py) — 추적기 구현 (학습 코드 이식)
 - [services/inference/botsort.yaml](../../services/inference/botsort.yaml) — BoT-SORT 튜닝값
 - [docs/learning/20-deepsort-deep-dive.md](../learning/20-deepsort-deep-dive.md) — DeepSORT 학습 자료 (비교 참고)
 - [docs/proposals/07-deepsort-ttc-design.md](07-deepsort-ttc-design.md) — Phase 3 전체 설계 (이 결정의 상위 맥락)
-- [notebooks/seungbo/src/collision_detection/main_test.py](../../notebooks/seungbo/src/collision_detection/main_test.py) — 원본 추적 스크립트
+- 원본 추적 스크립트 (`main_test.py`) — 학습 단계 노트북, repo 정리 시점에 별도 처리

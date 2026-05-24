@@ -9,13 +9,13 @@ PredictedPoint 리스트로 반환. Track.predicted_path 채우기 전용.
 
 왜 있는가 (Why)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-원본 출처: notebooks/seungbo/src/collision_detection/extrapolation.py.
+원본 출처: 학습 트랙의 extrapolation.py.
 원본은 OpenCV 로 점선 화살표 + breathing GPS pulse 동심원을 그리는 **시각화 모듈**.
 우리 서비스는 좌표 전송 + frontend 가 그림 → 좌표 계산 부분만 추출.
 
 원본의 "reachable zone" → 우리 PredictedPoint 매핑:
-    Seungbo: bbox 가장자리에서 1초/2초 후 마커 + breathing 동심원 (시각용)
-    우리:    track 중심 좌표 기준 N 초 후 (x, y) 점 리스트 (데이터용)
+    원본: bbox 가장자리에서 1초/2초 후 마커 + breathing 동심원 (시각용)
+    우리: track 중심 좌표 기준 N 초 후 (x, y) 점 리스트 (데이터용)
 
 frontend 는 이 좌표를 받아 점선·마커·zone 등 원하는 모양으로 시각화.
 
@@ -36,7 +36,7 @@ v_mag < MIN_SPEED_PER_FRAME 이면 빈 리스트 반환.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 - services/inference/schemas.py            ← PredictedPoint 모델
 - services/inference/tracker.py            ← 이 함수에 넣을 vx/vy 의 출처
-- notebooks/seungbo/src/collision_detection/extrapolation.py  ← 원본 (시각화 포함)
+- 학습 트랙의 extrapolation.py              ← 원본 (시각화 포함)
 - docs/learning/22-ttc-risk-scoring.md     ← 외삽 기반 TTC 계산 학습문서
 """
 

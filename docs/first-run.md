@@ -34,7 +34,7 @@ repo 클론한 직후, 메인 폴더에 다음 파일/디렉토리가 준비되�
 | 항목 | 경로 | 어떻게 받나 | 안 두면 |
 |------|-----|----------|--------|
 | **`.env`** | 메인 폴더 `/` `.env` | `cp .env.example .env` (필요 시 `USE_REAL_INFERENCE=true` 추가) | 환경변수 기본값 — 실 모델 안 켜짐 |
-| **`models/forklift_v1.pt`** | `models/forklift_v1.pt` (~5.5 MB) | **팀 공유** (Seungbo 에게 받기 / 팀 클라우드) — Unity 학습 모델, 자체 학습이라 자동 다운로드 X | **cam-01** inference 가 dummy 모드 자동 fallback (warning 로그) |
+| **`models/forklift_v1.pt`** | `models/forklift_v1.pt` (~5.5 MB) | **팀 공유** (팀 클라우드) — Unity 학습 모델, 자체 학습이라 자동 다운로드 X | **cam-01** inference 가 dummy 모드 자동 fallback (warning 로그) |
 | **`models/yolo11n.pt`** | `models/yolo11n.pt` (~5.5 MB) | **자동 다운로드** — `cd models && python -c "from ultralytics import YOLO; YOLO('yolo11n.pt')"` 1회 실행 (ultralytics 가 자동으로 받음) | **cam-02** inference 가 dummy 모드 자동 fallback |
 | **mock 영상** | `data/video/test5.mp4`, `data/video/test6.mp4` | **git 에 이미 포함** — `git clone` 직후 자동으로 있음. 없으면 `git log -- data/video/` 로 확인. | mock-camera 가 RTSP stream 못 만듦 |
 
@@ -225,7 +225,7 @@ ls -lh models/yolo11n.pt                # cam-02 용 (~5.5MB, 자동 다운로�
 ```
 
 - `USE_REAL_INFERENCE=true` 안 보이면 → `.env` 끝에 추가
-- `models/forklift_v1.pt` *없으면* → 팀에서 받아서 위치에 두기 (Seungbo 또는 팀 클라우드)
+- `models/forklift_v1.pt` *없으면* → 팀 클라우드에서 받아서 위치에 두기
 - `models/yolo11n.pt` *없으면* → `cd models && python -c "from ultralytics import YOLO; YOLO('yolo11n.pt')"` 또는 `docker compose exec inference python -c "from ultralytics import YOLO; YOLO('/app/models/yolo11n.pt')"`
 
 > ⚠ **두 모델 중 하나만 없어도 그 카메라만 dummy fallback** (다른 카메라는 정상). 화면에 cam-01 박스만 보이고 cam-02 박스 안 보이면 → `models/yolo11n.pt` 누락 가능성. 위 명령으로 받기.
@@ -292,7 +292,7 @@ inference-1  | [cam cam-01] TrackerState 초기화 완료 (model=/app/models/for
 
 **실 모드 켜기** (학습된 YOLO 모델 사용):
 
-1. `./models/forklift_v1.pt` 에 학습된 모델 배치 (Seungbo 에게 받기)
+1. `./models/forklift_v1.pt` 에 학습된 모델 배치 (팀 클라우드에서 받기)
 2. 다음 셋 중 하나:
 
    ```bash

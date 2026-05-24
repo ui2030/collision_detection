@@ -241,9 +241,9 @@ class CameraConfig:
         class_map: 모델 native class index → 표준 라벨 (str) 매핑.
             모델마다 학습 시 클래스 순서 달라서 카메라별로 따로 지정.
         conf: YOLO 검출 confidence 임계값. None 이면 tracker.py 의 DETECT_CONF (0.1) 사용.
-            승보형 학습 권장: forklift_v1.pt=0.3, yolo11n.pt=0.72 (COCO 는 보수적).
+            학습 코드 권장값: forklift_v1.pt=0.3, yolo11n.pt=0.72 (COCO 는 보수적).
         iou: NMS IoU 임계값. None 이면 tracker.py 의 DETECT_IOU (0.45) 사용.
-            승보형 학습 권장: forklift_v1.pt=0.03 (가까운 객체 별개로), yolo11n.pt=0.4.
+            학습 코드 권장값: forklift_v1.pt=0.03 (가까운 객체 별개로), yolo11n.pt=0.4.
 
     미래 동적 카메라 추가:
         지금은 yaml 1회 로드 (앱 시작 시점 고정). 미래에 "CCTV 추가" 버튼 + POST

@@ -87,7 +87,7 @@ paths:
 
 ### 3. `services/inference/botsort.yaml` (ultralytics 가 읽음)
 
-**BoT-SORT 트래커 튜닝값.** Seungbo 가 학습 시 튜닝한 값 운영에 반영.
+**BoT-SORT 트래커 튜닝값.** 학습 트랙에서 튜닝한 값 운영에 반영.
 
 자주 만지는 옵션:
 

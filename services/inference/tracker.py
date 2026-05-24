@@ -10,7 +10,7 @@ YOLO 검출 + BoT-SORT 추적을 한 프레임 단위로 수행하는 함수 모
 
 왜 있는가 (Why)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-원본 출처: notebooks/seungbo/src/collision_detection/main_test.py (Seungbo 작업).
+원본 출처: 학습 트랙의 main_test.py.
 원본은 mp4 파일을 받아 추적 결과를 mp4 로 저장하는 standalone 스크립트였다.
 우리 서비스에 통합하면서 다음을 제거/수정:
 - 시각화 (cv2.rectangle, draw_zones 등) → frontend 책임
@@ -25,7 +25,7 @@ YOLO 검출 + BoT-SORT 추적을 한 프레임 단위로 수행하는 함수 모
 
 설계 메모: 화이트리스트 패턴
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-"한 번이라도 STRICT_CONF 넘은 track ID 만 신뢰" — Seungbo 가 도입한 패턴.
+"한 번이라도 STRICT_CONF 넘은 track ID 만 신뢰" — 학습 트랙에서 도입된 패턴.
 - 입구는 열어둬서(conf=0.1) 가림/약한 검출도 받음
 - STRICT_CONF 통과 시 화이트리스트 등록
 - 이후 같은 ID 의 약한 검출도 유지 (Lost 트랙도 포함)
@@ -33,10 +33,10 @@ YOLO 검출 + BoT-SORT 추적을 한 프레임 단위로 수행하는 함수 모
 
 관련 파일 (Related)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-- services/inference/botsort.yaml          ← BoT-SORT 설정 (Seungbo 튜닝값)
+- services/inference/botsort.yaml          ← BoT-SORT 설정 (학습 트랙 튜닝값)
 - services/inference/extrapolation.py      ← predicted_path 계산
 - services/inference/schemas.py            ← Track / BBox / Direction 모델
-- notebooks/seungbo/src/collision_detection/main_test.py  ← 원본 스크립트
+- 학습 트랙의 main_test.py                ← 원본 스크립트
 - docs/proposals/07-deepsort-ttc-design.md ← 통합 설계 문서
 """
 
@@ -68,7 +68,7 @@ DETECT_IOU = 0.45
 # (이전 2 = 15 회/초 였는데 박스 이동이 살짝 jump 해서 1 로. CPU 100% 치면 다시 2 로.)
 VID_STRIDE = 1
 
-# 기본 class index → 표준 라벨 매핑 (Seungbo 학습 모델 forklift_v1.pt 기준).
+# 기본 class index → 표준 라벨 매핑 (학습 트랙 모델 forklift_v1.pt 기준).
 # 카메라/모델마다 다른 매핑을 쓰고 싶으면 server.py 의 CameraConfig.class_map 으로 override.
 #
 # 왜 default 가 필요한가:
@@ -140,9 +140,9 @@ def init_tracker(
     class_map: 모델 native class index → 표준 라벨 (예: {0: "forklift", 1: "person"}).
         None 이면 DEFAULT_CLASS_MAP 사용 (forklift_v1.pt 호환).
     conf: YOLO 검출 conf 임계값. None 이면 DETECT_CONF (0.1) 사용.
-        승보형 학습 코드 권장값: forklift_v1.pt=0.3, yolo11n.pt=0.72.
+        학습 코드 권장값: forklift_v1.pt=0.3, yolo11n.pt=0.72.
     iou: NMS IoU 임계값. None 이면 DETECT_IOU (0.45) 사용.
-        승보형 학습 코드 권장값: forklift_v1.pt=0.03, yolo11n.pt=0.4.
+        학습 코드 권장값: forklift_v1.pt=0.03, yolo11n.pt=0.4.
     tracker_config_path: BoT-SORT 설정 yaml. None 이면 같은 디렉토리의 botsort.yaml.
     """
     # ultralytics 는 inference 컨테이너에만 설치돼 있다.
@@ -180,7 +180,7 @@ def init_tracker(
 def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
     """frame (cv2 ndarray) 한 장으로 추적 결과 Track 리스트 반환.
 
-    Seungbo 원본의 메인 루프 1 iteration 에 해당. 시각화·mp4 저장 제거.
+    원본 학습 스크립트의 메인 루프 1 iteration 에 해당. 시각화·mp4 저장 제거.
 
     내부 흐름:
         1. model.track() — YOLO 검출 + BoT-SORT 매칭/예측
@@ -195,7 +195,7 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
     # classes=[...] — 카메라별 class_map 의 key 만 검출하도록 YOLO 단에서 필터링.
     # 이게 없으면 yolo11n.pt 같은 COCO 사전학습 모델이 80 클래스 다 검출 → bicycle,
     # bus 같은 무관 객체가 "unknown" 박스로 화면에 그려지는 오탐 발생.
-    # 승보형 real_inference.py 의 `classes=ALLOWED_CLASSES` 패턴.
+    # 학습 스크립트 (real_inference.py) 의 `classes=ALLOWED_CLASSES` 패턴.
     results = state.model.track(
         source=frame,
         persist=True,  # 같은 model 객체로 호출 간 추적 ID 유지

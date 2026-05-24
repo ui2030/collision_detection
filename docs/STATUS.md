@@ -80,8 +80,8 @@
 | 2026-05-05 | Trunk-based + Squash Merge | 선형 히스토리, CI/CD 친화적 |
 | 2026-05-07 | mediamtx + ffmpeg로 RTSP mock | 실물 카메라 없이 mp4 반복 스트리밍 |
 | 2026-05-07 | `FrameSlot` 단일 슬롯 패턴 | RTSP 루프 ↔ HTTP handler asyncio 공유 |
-| 2026-05-08 | `docs/proposals/` 디렉토리 | 윤석 UI/레이아웃 "디자인"과 혼동 방지 |
-| 2026-05-08 | Jenkins CI/CD 담당: 오윤석 | 팀 역할 분배 |
+| 2026-05-08 | `docs/proposals/` 디렉토리 | 프론트 UI/레이아웃 "디자인"과 혼동 방지 |
+| 2026-05-08 | Jenkins CI/CD 담당 분배 | 팀 역할 분배 |
 | 2026-05-09 | Frontend = React (Vite + TS) 확정 | 초기 scaffold Streamlit 잔재 정리 |
 | 2026-05-12 | PostgreSQL async (asyncpg) | FastAPI async 패턴 일관성 |
 | 2026-05-12 | 데이터 거버넌스 governance.py 분리 | 보존 기간/인증 키를 단일 파일에 집중 관리 |

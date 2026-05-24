@@ -599,7 +599,7 @@ Phase 9 에 SageMaker 의 Training Job 또는 Endpoint 를 1회 써보고, 비�
 - predicted_point 마커 / predicted_path 점선 렌더링
 - 사운드 / dismiss / dedup
 
-### Phase 5: CI/CD (오윤석 담당, 진행 중)
+### Phase 5: CI/CD (CI/CD 담당자, 진행 중)
 
 - Jenkins 서버 셋업 (EC2 t3.medium)
 - Jenkinsfile pipeline 검증

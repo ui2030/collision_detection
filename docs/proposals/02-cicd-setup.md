@@ -191,7 +191,7 @@ Dependabot이 PR을 자동으로 열어주면, CI가 돌아서 테스트 통과 
 GitHub Actions만으로도 배포까지 가능하다. 하지만:
 - 실서버 SSH 키, Docker Hub 인증, 배포 대상 IP 등 시크릿이 많아질수록 GitHub Secrets 관리가 복잡해짐
 - Jenkins는 배포 이력, 롤백, 알림을 한 곳에서 관리하기 좋음
-- 팀에 Jenkins 경험자(오윤석)가 있어서 선택
+- 팀에 Jenkins 경험자가 있어서 선택
 
 ### 배포 흐름 (목표)
 
@@ -322,5 +322,5 @@ GitHub Actions CI는 이미 `.github/workflows/ci.yml` 로 운영 중. 남은 �
 - Dependabot 설정: <https://docs.github.com/en/code-security/dependabot>
 - 이 프로젝트 Git 전략: [docs/git-strategy.md](../git-strategy.md)
 - 현재 CI 파일: [.github/workflows/ci.yml](../../.github/workflows/ci.yml)
-- Jenkins 마이그레이션 가이드 (오윤석용): [03-jenkins-migration.md](03-jenkins-migration.md)
+- Jenkins 마이그레이션 가이드 (CI/CD 담당자용): [03-jenkins-migration.md](03-jenkins-migration.md)
 - Jenkins 서버 인프라 전략: [04-jenkins-infra.md](04-jenkins-infra.md)

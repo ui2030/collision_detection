@@ -60,8 +60,8 @@ docker compose up --build
 **실 모델 켜기 — 모델 파일 2개 준비 필수** (clone 직후엔 `models/` 가 비어있음):
 
 ```bash
-# cam-01 — forklift_v1.pt (Seungbo 자체 학습, Unity 영상): 팀 공유 받기
-# Seungbo 또는 팀 클라우드에서 받아서 다음 경로에:
+# cam-01 — forklift_v1.pt (팀 자체 학습, Unity 영상): 팀 공유 받기
+# 팀 클라우드에서 받아서 다음 경로에:
 #   models/forklift_v1.pt   (~5.5MB)
 
 # cam-02 — yolo11n.pt (COCO 사전학습): 명령 1줄로 자동 다운로드
