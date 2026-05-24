@@ -48,7 +48,9 @@ inference 의 부하 튜닝 노브 (`VID_STRIDE`, `PUSH_EVERY_N_FRAMES`, `STREAM
 ls data/video/
 ```
 
-`test.mp4`, `real.mp4` 두 파일이 있어야 함. `*.mp4` 가 `.gitignore` 라서 git clone 만으로는 안 들어옴. 별도로 받아둬야 한다.
+`test.mp4`, `real.mp4` 두 파일이 있어야 한다. `*.mp4` 가 `.gitignore` 라서 git clone 만으로는 안 들어옴. 별도로 받아둬야 한다.
+
+> RTSP 모드 (default) 에선 mediamtx 의 ffmpeg 가 이 mp4 들을 RTSP stream 으로 publish. mp4 파일이 없으면 mediamtx 의 path 가 비어 inference 가 RTSP 404 로 retry 무한 루프에 들어간다.
 
 ### 3.2 `.env` 가 `.env.example` 과 동기화
 
@@ -74,6 +76,8 @@ Select-String -Path services\inference\tracker.py -Pattern "VID_STRIDE\s*="
 
 ## 4. 사전 준비 (한 번만 실행)
 
+기본 측정은 **RTSP 모드 + 기존 yaml 그대로** 진행한다 — 이게 시연 default 환경이라 측정값이 시연 결정에 그대로 이어진다. yaml 의 source / conf 변경은 §5.6 의 옵션 시나리오에서 명시적으로 선택할 때만 적용.
+
 ```powershell
 # 1) 저장소 진입
 cd C:\Users\dhdbs\Desktop\AI_project\collision_detection
@@ -82,28 +86,20 @@ cd C:\Users\dhdbs\Desktop\AI_project\collision_detection
 git checkout main
 git pull origin main
 
-# 3) yaml 백업
+# 3) yaml 백업 — 옵션 시나리오에서 변경 후 복구할 때 사용
 Copy-Item services\inference\inference_cameras.yaml services\inference\inference_cameras.original.yaml -Force
 
-# 4) cam source 를 mp4 로 + cam-02 conf 0.72 -> 0.3 (검출 임계값 낮춤)
-#    RTSP 패킷 손실 변수 제거 + cam-02 의 보수적 conf 완화
-(Get-Content services\inference\inference_cameras.yaml) `
-  -replace 'rtsp://mock-camera:8554/test-cam$', '/video/test.mp4' `
-  -replace 'rtsp://mock-camera:8554/test-cam2$', '/video/real.mp4' `
-  -replace 'conf: 0.72', 'conf: 0.3' `
-  | Set-Content services\inference\inference_cameras.yaml
-
-# 5) 변경 확인
+# 4) yaml 그대로 사용 확인 (RTSP source / cam-02 conf 0.72)
 Get-Content services\inference\inference_cameras.yaml | Select-String -Pattern "source|conf"
 ```
 
-확인 출력 예시 (이렇게 나와야 정상):
+확인 출력 (default 상태 — 이게 정상):
 
 ```
-source: /video/test.mp4
-conf: 0.3
-source: /video/real.mp4
-conf: 0.3
+source: rtsp://mock-camera:8554/test-cam
+conf: 0.3              ← cam-01 (forklift_v1.pt)
+source: rtsp://mock-camera:8554/test-cam2
+conf: 0.72             ← cam-02 (yolo11n.pt, 보수적)
 ```
 
 ---
@@ -216,7 +212,53 @@ docker stats --no-stream
 
 - 시나리오 1~2 중 어느 것까지 가능했는지 → 시연 default 권장값을 `.env.example` 에 반영 (별도 PR).
 - 시나리오 5 까지 동작하면 → Mac 4코어 시연도 안정 가능 → GPU 도입 우선순위 ↓.
-- cam-02 conf 0.3 vs 0.72 차이 (사전 준비에서 0.3 으로 낮춤) → 후속 시나리오에서 conf 비교만 별도로 측정 가능.
+- cam-02 conf 0.72 (default) 가 검출 latency 의 병목으로 확인되면 → §5.6 옵션 시나리오 conf 0.3 회차로 추가 측정.
+
+---
+
+## 5.6. 옵션 시나리오 (명시적 선택 시에만)
+
+기본 시나리오 1~5 가 시연 default 환경 측정이라면, 아래 둘은 **특정 가설 검증** 목적이다. 본 회차 진행 전에 한 번 의도하고 들어갈 것.
+
+### 옵션 A — cam-02 conf 0.72 → 0.3 (검출 임계 완화)
+
+cam-02 의 `yolo11n.pt` 는 COCO 사전학습 + truck(7)→forklift 매핑. conf 가 높으면 (default 0.72) 작거나 옆모습 지게차를 못 잡고, 가까이 와서 크게 보일 때 잡힘 → 첫 디텍팅 늦음. 0.3 으로 낮추면 빨리 잡히는 대신 화면 위쪽 컨테이너 트럭이 forklift 로 오탐될 수 있다.
+
+```powershell
+# 적용
+$path = (Resolve-Path "services\inference\inference_cameras.yaml").Path
+$content = (Get-Content $path -Raw -Encoding UTF8) -replace 'conf: 0.72', 'conf: 0.3'
+[System.IO.File]::WriteAllText($path, $content, [System.Text.UTF8Encoding]::new($false))
+docker compose down
+docker compose up -d
+```
+
+> **PowerShell 인코딩 주의**: `Set-Content` 의 default 인코딩이 한국어 Windows 에선 cp949 → server.py 의 `read_text(encoding="utf-8")` 에서 UnicodeDecodeError. yaml 에 한글 주석이 있어서 발생. `[System.IO.File]::WriteAllText` + `UTF8Encoding($false)` (BOM 없는 UTF-8) 가 안전.
+
+### 옵션 B — RTSP → mp4 직접 읽기 (mediamtx 우회)
+
+mediamtx 의 RTSP 패킷 손실 변수를 제거하고 inference 가 mp4 를 직접 읽도록. 측정 결과의 검출 정확도 변수 격리에 유리.
+
+```powershell
+# 적용
+$path = (Resolve-Path "services\inference\inference_cameras.yaml").Path
+$content = (Get-Content $path -Raw -Encoding UTF8) `
+  -replace 'rtsp://mock-camera:8554/test-cam2', '/video/real.mp4' `
+  -replace 'rtsp://mock-camera:8554/test-cam(?!\d)', '/video/test.mp4'
+[System.IO.File]::WriteAllText($path, $content, [System.Text.UTF8Encoding]::new($false))
+docker compose down
+docker compose up -d
+```
+
+> **⚠ 알려진 한계 — mp4 모드 fps 제어 누락**: `cv2.VideoCapture` 가 mp4 를 디스크 IO 속도로 읽음. RTSP 모드의 mediamtx ffmpeg 가 해주던 24fps 제어가 사라져 **영상이 빨리 재생됨** (수치적 검출 비교엔 영향 작지만 시각 검증엔 부자연스러움). 시연용으로는 RTSP 모드 권장. 장기 해결은 `server.py` 의 `is_file_source` 분기에 `time.sleep(1.0 / fps)` 추가 (별도 PR).
+
+### 옵션 A/B 사후 복구
+
+```powershell
+Copy-Item services\inference\inference_cameras.original.yaml services\inference\inference_cameras.yaml -Force
+docker compose down
+docker compose up -d
+```
 
 ---
 
@@ -238,10 +280,11 @@ docker compose down
 
 이 측정에서 의도적으로 제외한 변수들. 결과 해석 시 염두에 둘 것.
 
-- **카메라 source mode (RTSP vs mp4)**: 사전 준비에서 mp4 로 고정. RTSP 의 패킷 손실 변수를 제거해 검출 정확도에 영향 주는 노브에만 집중. RTSP 모드 측정은 별도 회차로.
-- **cam-02 conf threshold**: 사전 준비에서 0.3 으로 고정. 0.72 (기본) 일 때의 검출 latency 영향은 별도 회차로.
-- **카메라 동시 추론 (active_cam 없이 둘 다 추론)**: 본 측정은 cam-02 단일. 양쪽 동시는 별도 회차로.
-- **YOLO 모델 변경 (cam-02 의 yolo11n.pt → forklift_v1.pt)**: 모델 자체 변경은 검출 품질의 더 큰 변수. 별도 작업으로.
+- **카메라 source mode (RTSP vs mp4)**: 기본은 RTSP (시연 default 와 동일). mp4 직접 읽기는 §5.6 옵션 B 에서 명시적 선택 시만. mp4 모드는 fps 제어 누락 (cv2.VideoCapture 가 디스크 IO 속도로 읽음) 으로 영상 재생 속도가 빠르게 보임 — 시연용 부적합, 후속 PR 에서 `time.sleep` 추가 필요.
+- **cam-02 conf threshold**: 기본은 0.72 (`yolo11n.pt` 의 보수적 default). 0.3 으로 낮춰 검출 latency 비교는 §5.6 옵션 A 에서.
+- **카메라 동시 추론 (active_cam 없이 둘 다 추론)**: 본 측정은 cam-02 단일 (active_cam_id=cam-01 기본 + 시연 시 형이 브라우저에서 cam-02 클릭). 양쪽 동시 추론은 별도 회차로.
+- **YOLO 모델 변경 (cam-02 의 `yolo11n.pt` → `forklift_v1.pt`)**: 모델 자체 변경은 검출 품질의 가장 큰 변수. 다만 `forklift_v1.pt` 는 Unity 영상 학습이라 실사 영상에 잘 맞을지 별도 검증 필요. 후속 작업.
+- **PowerShell 인코딩**: yaml 변경 시 `Set-Content` default 가 한국어 Windows 에선 cp949 → server.py 의 UTF-8 디코딩 실패. yaml 에 한글 주석이 있어 발생. 옵션 시나리오의 sed 블록은 `[System.IO.File]::WriteAllText` + `UTF8Encoding($false)` 사용으로 회피.
 - **GPU 환경**: 본 측정은 CPU 환경 한정. GPU 측정은 인스턴스 확보 후 본 매트릭스 + 추가 노브 (모델 크기, 배치) 로 확장.
 
 ---
