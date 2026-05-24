@@ -133,6 +133,10 @@ services:
       - ALERT_THRESHOLD_OFF=${ALERT_THRESHOLD_OFF:-0.3}
       - EPISODE_MERGE_GAP_SEC=${EPISODE_MERGE_GAP_SEC:-5.0}
       - RING_BUFFER_SEC=${RING_BUFFER_SEC:-10}
+      # 충돌 트랙 (risk ≥ 이 값) 의 predict 박스 잔상 차단 임계값.
+      # 1.0 (기본): risk=1.0 (충돌 확정) 트랙만 잔상 차단. 일반 경고는 잔상 유지.
+      # 1.01: 사실상 비활성 (기존 동작 그대로 — 모든 트랙 잔상 유지).
+      - HIGH_RISK_HIDE_THRESHOLD=${HIGH_RISK_HIDE_THRESHOLD:-1.0}
 
     volumes:
       # 테스트 데이터 또는 샘플 영상 저장 위치.

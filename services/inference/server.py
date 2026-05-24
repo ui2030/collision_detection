@@ -379,6 +379,17 @@ ALERT_THRESHOLD_ON = float(os.getenv("ALERT_THRESHOLD_ON", "0.6"))
 ALERT_THRESHOLD_OFF = float(os.getenv("ALERT_THRESHOLD_OFF", "0.3"))
 EPISODE_MERGE_GAP_SEC = float(os.getenv("EPISODE_MERGE_GAP_SEC", "5.0"))
 
+# 충돌 트랙의 predict 박스 잔상 차단 임계값.
+# 한 번이라도 risk ≥ 이 값 넘은 트랙이 검출 누락되면 그 트랙의 predict (점선 박스) 를
+# frontend 로 emit 안 함. "충돌 후 유령 박스 떠다니는" 시각 노이즈 차단.
+#
+# 1.0 (기본) — risk == 1.0 (충돌 확정, PROX_DANGER_RATIO 미만) 인 트랙만 잔상 차단.
+#   일반 경고 (0.6~0.99) 트랙은 잔상 그대로 유지 (가림 복원 효과 살림).
+# 1.01 — 사실상 비활성 (risk 최대 1.0 이라 어떤 트랙도 못 넘음 → 기존 동작 그대로).
+# 0.9 — 충돌 직전까지 포함해서 차단 (더 적극적).
+# 0.6 — alert 발생한 모든 트랙의 predict 박스 차단 (가장 적극적).
+HIGH_RISK_HIDE_THRESHOLD = float(os.getenv("HIGH_RISK_HIDE_THRESHOLD", "1.0"))
+
 
 @dataclass
 class EpisodeState:
@@ -611,7 +622,19 @@ def _build_real_detection_frame(
         if track.track_id in track_max_risk:
             track.risk = round(track_max_risk[track.track_id], 4)
 
-    # 5) DetectionFrame 패키징 — backend 가 받는 WebSocket 메시지 모양
+    # 5) 충돌 임계 넘은 트랙 영구 등록 — risk ≥ HIGH_RISK_HIDE_THRESHOLD 였던 track_id 기억
+    #    이 set 은 컨테이너 lifetime 동안 누적 (재시작 시 초기화).
+    for track in tracks:
+        if track.risk is not None and track.risk >= HIGH_RISK_HIDE_THRESHOLD:
+            state.high_risk_ids.add(track.track_id)
+
+    # 6) 고위험 트랙의 predict 잔상 차단 — 충돌 발생한 트랙이 검출 누락되면
+    #    BoT-SORT 가 predict (점선 박스) 로 보내는데 그게 frontend 에서 "유령처럼 떠다님".
+    #    state="active" 트랙은 그대로 유지 (검출 중인 거니까), state="predict" 만 필터.
+    #    일반 트랙 (risk 안 넘은) 의 predict 잔상은 그대로 — 잠깐 가림 복원 효과 유지.
+    tracks = [t for t in tracks if not (t.state == "predict" and t.track_id in state.high_risk_ids)]
+
+    # 7) DetectionFrame 패키징 — backend 가 받는 WebSocket 메시지 모양
     return DetectionFrame(
         cam_id=cam_id,
         frame_id=frame_id,

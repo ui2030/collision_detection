@@ -117,6 +117,11 @@ class TrackerState:
     conf: float = DETECT_CONF
     iou: float = DETECT_IOU
     confirmed_ids: set[int] = field(default_factory=set)
+    # 한 번이라도 충돌 임계 (risk ≥ HIGH_RISK_HIDE_THRESHOLD) 넘은 track_id.
+    # server.py 가 사후 필터로 사용 — 충돌 발생한 트랙이 검출 누락되면 predict 박스 잔상
+    # 표시 안 함 (잔상이 "유령처럼 떠다니는" 시각 노이즈 차단).
+    # 일반 트랙은 영향 없음 — 잠깐 가림 시 predict 박스 복원 효과 그대로.
+    high_risk_ids: set[int] = field(default_factory=set)
 
 
 def init_tracker(
