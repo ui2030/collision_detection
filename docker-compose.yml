@@ -152,7 +152,6 @@ services:
       - ./data/video:/video:ro
       # 카메라 설정 yaml — 호스트의 파일을 그대로 마운트 (호스트에서 수정 → restart 로 반영).
       # 경로는 Dockerfile COPY 위치 (/app/svc/) 와 일치 — image 안 기본 yaml 을 override.
-      - ./services/inference/inference_cameras.yaml:/app/svc/inference_cameras.yaml:ro
     networks:
       - cd-net
 
