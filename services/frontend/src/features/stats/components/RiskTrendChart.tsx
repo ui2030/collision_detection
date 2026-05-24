@@ -56,7 +56,7 @@ export function RiskTrendChart() {
       </div>
 
       <div className="chart-container">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" minHeight={160}>
           <LineChart data={chartData} margin={{ top: 12, right: 18, bottom: 4, left: -20 }}>
             <XAxis
               dataKey="bucketStart"

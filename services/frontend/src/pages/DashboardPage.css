@@ -120,7 +120,7 @@
 }
 
 .panel-box {
-  display: hidden  
+  display: hidden
 }
 
 .sidebar-cameras {
@@ -748,7 +748,10 @@
 
 .chart-container {
   flex: 1;
-  min-height: 0;
+  /* recharts ResponsiveContainer 가 초기 마운트 시 부모를 -1 로 측정하지
+     않도록 최소 높이 확보. 부모 panel-box 가 grid row 안에서 작아지는
+     순간에도 차트가 0/음수 사이즈로 떨어지지 않음. */
+  min-height: 160px;
   width: 100%;
 }
 
@@ -876,14 +879,14 @@
   transform: translateY(-2px);
   background: linear-gradient(135deg, #b91c1c, #ef4444);
   box-shadow: 0 10px 22px rgba(220, 38, 38, 0.24);
-  
+
 }
 
 .card-step2:hover {
   transform: translateY(-2px);
   background: linear-gradient(135deg, #d97706, #fbbf24);
   box-shadow: 0 10px 22px rgba(245, 158, 11, 0.22);
-  
+
 }
 
 .card-step3:hover {
@@ -1001,12 +1004,12 @@
     max-height: none; /* 100vh 가두기 해제 */
     overflow-y: auto; /* 세로 스크롤 활성화 */
   }
-  
+
   .dashboard-body-top {
     min-height: 500px; /* 상단 영역이 찌그러지지 않을 최소 높이 방어선 */
     flex: 0 0 auto;
   }
-  
+
   .dashboard-body-bottom {
     min-height: 220px; /* 하단 차트 및 로그 영역 최소 높이 방어선 */
     height: auto;
