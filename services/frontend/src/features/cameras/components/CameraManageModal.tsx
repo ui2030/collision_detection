@@ -1,13 +1,16 @@
 // 카메라 추가, 수정, 삭제 UI를 제공하는 관리 모달 컴포넌트
 import { useCameras } from '../hooks/useCameras';
+import type { CameraStatus } from '../types/camera';
 import { formatCameraDisplayId, getCameraStatusLabel } from '../utils/cameraViewModel';
 
 interface CameraManageModalProps {
   open: boolean;
   onClose: () => void;
+  // 카메라별 실시간 live 상태 (WS 메시지 기반). 있으면 backend status 보다 우선 적용.
+  liveStatus?: Record<string, CameraStatus>;
 }
 
-export function CameraManageModal({ open, onClose }: CameraManageModalProps) {
+export function CameraManageModal({ open, onClose, liveStatus }: CameraManageModalProps) {
   const camerasQuery = useCameras();
   const cameras = camerasQuery.data?.cameras ?? [];
 
@@ -52,14 +55,18 @@ export function CameraManageModal({ open, onClose }: CameraManageModalProps) {
                 </tr>
               </thead>
               <tbody>
-                {cameras.map((camera) => (
-                  <tr key={camera.id}>
-                    <td>{formatCameraDisplayId(camera.id)}</td>
-                    <td>{camera.location ?? camera.location_name ?? camera.name}</td>
-                    <td>{getCameraStatusLabel(camera.status)}</td>
-                    <td>{camera.stream_url}</td>
-                  </tr>
-                ))}
+                {cameras.map((camera) => {
+                  // backend status 는 "등록되어 있음" 의미 — 실제 live 여부는 liveStatus 우선.
+                  const effectiveStatus = liveStatus?.[camera.id] ?? camera.status;
+                  return (
+                    <tr key={camera.id}>
+                      <td>{formatCameraDisplayId(camera.id)}</td>
+                      <td>{camera.location ?? camera.location_name ?? camera.name}</td>
+                      <td>{getCameraStatusLabel(effectiveStatus)}</td>
+                      <td>{camera.stream_url}</td>
+                    </tr>
+                  );
+                })}
 
                 {cameras.length === 0 && (
                   <tr>

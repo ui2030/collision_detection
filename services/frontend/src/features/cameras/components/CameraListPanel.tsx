@@ -1,25 +1,29 @@
 // 좌측 카메라 목록과 카메라 관리 버튼을 표시하는 컴포넌트
 import { FaCog } from 'react-icons/fa';
 import { useCameras } from '../hooks/useCameras';
+import type { CameraStatus } from '../types/camera';
 import { toCameraListItems } from '../utils/cameraViewModel';
 
 interface CameraListPanelProps {
   selectedCameraId: string;
   onSelectCamera: (cameraId: string) => void;
   onOpenManage: () => void;
+  // 카메라별 실시간 live 상태 (WS 메시지 기반). 있으면 backend status 보다 우선 적용.
+  liveStatus?: Record<string, CameraStatus>;
 }
 
 export function CameraListPanel({
   selectedCameraId,
   onSelectCamera,
   onOpenManage,
+  liveStatus,
 }: CameraListPanelProps) {
   const camerasQuery = useCameras();
   const cameras = camerasQuery.data?.cameras ?? [];
   const total = camerasQuery.data?.total ?? cameras.length;
 
   // API 카메라 목록을 기존 카드 UI에서 사용하는 화면 데이터로 변환.
-  const cameraItems = toCameraListItems(cameras, selectedCameraId);
+  const cameraItems = toCameraListItems(cameras, selectedCameraId, liveStatus);
 
   return (
     <aside className="sidebar-cameras">

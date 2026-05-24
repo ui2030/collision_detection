@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { CameraListPanel } from '../features/cameras/components/CameraListPanel';
 import { CameraManageModal } from '../features/cameras/components/CameraManageModal';
+import { useCameraLiveStatus } from '../features/cameras/hooks/useCameraLiveStatus';
 import { TodayAlertCard } from '../features/stats/components/TodayAlertCard';
 import { AccidentCountCard } from '../features/incidents/components/AccidentCountCard';
 import { IncidentHistoryModal } from '../features/incidents/components/IncidentHistoryModal';
@@ -29,6 +30,10 @@ function DashboardPage() {
 
   const currentTime = useCurrentTime();
   const detectionStream = useDetectionStream();
+  // 카메라별 실시간 live 상태 — WS DetectionFrame 의 last-seen 으로 판단.
+  // backend 의 /cameras 응답 status 보다 우선 적용해 "등록되어 있지만 실제로
+  // 연결 안 된" 카메라 (예: cam-03 dummy) 가 자동으로 offline 으로 보이게 한다.
+  const liveStatus = useCameraLiveStatus(detectionStream.latestFrame);
 
   // 카메라 선택 시 inference 의 active-cam 도 같이 전환.
   //
@@ -84,6 +89,7 @@ function DashboardPage() {
           selectedCameraId={selectedCameraId}
           onSelectCamera={handleSelectCamera}
           onOpenManage={() => setIsCameraManageOpen(true)}
+          liveStatus={liveStatus}
         />
 
         <VideoMonitor selectedCameraId={selectedCameraId} latestFrame={detectionStream.latestFrame} />
@@ -115,6 +121,7 @@ function DashboardPage() {
       <CameraManageModal
         open={isCameraManageOpen}
         onClose={() => setIsCameraManageOpen(false)}
+        liveStatus={liveStatus}
       />
       <IncidentHistoryModal
         open={isIncidentHistoryOpen}

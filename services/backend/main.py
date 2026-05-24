@@ -148,6 +148,9 @@ _CAMERAS: list[CameraInfo] = [
         # frontend 가 직접 표시 가능한 MJPEG 경로 (Vite proxy / Nginx 가 inference 로 forward).
         # 브라우저는 RTSP 직접 못 봐서 MJPEG 으로 통일.
         stream_url="/stream/cam-01.mjpg",
+        # status 의 의미: 백엔드 측 "등록되어 있음" — 실제 live 여부는 frontend 가
+        # WS DetectionFrame 메시지의 last-seen 으로 직접 판단해 override 한다.
+        # 카메라 등록 CRUD API (POST/PATCH/DELETE) 도입 시 DB 기반으로 진화.
         status="online",
     ),
     CameraInfo(
@@ -155,10 +158,18 @@ _CAMERAS: list[CameraInfo] = [
         name="CAM 02",
         location="1층 자재 구역",
         stream_url="/stream/cam-02.mjpg",
-        # status 는 백엔드 측 "등록되어 있음" 의미 — 실제 영상 가용성은 frontend 가
-        # <img onError> 또는 WS 메시지 부재로 별도 감지해서 "오프라인" 표시.
-        # 카메라 등록 CRUD API (POST/PATCH/DELETE) 도입 시 DB 기반으로 진화.
         status="online",
+    ),
+    # cam-03: dummy 카메라 — 실제 RTSP 송출 없음. inference 가 frame push 안 하니
+    # frontend 의 live override 가 자동으로 offline 으로 표시. "카메라 관리에서
+    # 등록은 했는데 아직 연결되지 않은 카메라" 시연용. 운영 환경 진입 시 카메라
+    # CRUD API 로 자연스럽게 대체될 자리.
+    CameraInfo(
+        id="cam-03",
+        name="CAM 03",
+        location="2층 입출하장",
+        stream_url="/stream/cam-03.mjpg",
+        status="offline",
     ),
 ]
 

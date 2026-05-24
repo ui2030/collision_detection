@@ -22,20 +22,31 @@ export function getCameraStatusType(status: CameraStatus) {
   return status === 'online' ? 'live' : 'offline';
 }
 
-export function toCameraListItem(camera: CameraInfo, selectedCameraId: string): CameraListItemData {
-  // DashboardPage의 임시 cameraItems를 대체할 화면 표시 데이터 생성
+export function toCameraListItem(
+  camera: CameraInfo,
+  selectedCameraId: string,
+  liveStatus?: Record<string, CameraStatus>,
+): CameraListItemData {
+  // DashboardPage의 임시 cameraItems를 대체할 화면 표시 데이터 생성.
+  // liveStatus 가 있고 해당 카메라에 값이 있으면 backend status 를 override.
+  // (backend 의 status 는 "등록되어 있음" 의미이고, 실제 live 여부는 WS 메시지로 판단)
+  const effectiveStatus = liveStatus?.[camera.id] ?? camera.status;
   return {
     id: camera.id,
     displayId: formatCameraDisplayId(camera.id),
     name: camera.location ?? camera.location_name ?? camera.name,
-    status: camera.status,
-    statusLabel: getCameraStatusLabel(camera.status),
-    statusType: getCameraStatusType(camera.status),
+    status: effectiveStatus,
+    statusLabel: getCameraStatusLabel(effectiveStatus),
+    statusType: getCameraStatusType(effectiveStatus),
     active: camera.id === selectedCameraId,
   };
 }
 
-export function toCameraListItems(cameras: CameraInfo[], selectedCameraId: string) {
+export function toCameraListItems(
+  cameras: CameraInfo[],
+  selectedCameraId: string,
+  liveStatus?: Record<string, CameraStatus>,
+) {
   // API 카메라 목록 전체를 좌측 목록 렌더링용 배열로 변환
-  return cameras.map((camera) => toCameraListItem(camera, selectedCameraId));
+  return cameras.map((camera) => toCameraListItem(camera, selectedCameraId, liveStatus));
 }
