@@ -9,22 +9,35 @@
 #   docker compose -f docker-compose.prod.yml pull
 #   docker compose -f docker-compose.prod.yml up -d
 
+# 운영 서버에서 Docker Hub 이미지를 pull해 실행하는 Compose 파일
+# 운영 서버는 build 장소가 아니므로 모든 서비스는 image 기반으로 실행
+
 services:
   mock-camera:
-    image: leo4study/collision-mock-camera:latest
+    # mock RTSP 송출 컨테이너.
+    # 실제 CCTV 연결 전 운영 시연 또는 통합 검증용으로 사용.
+    image: ${DOCKERHUB_NAMESPACE}/collision-mock-camera:${IMAGE_TAG}
+    restart: unless-stopped
     networks:
       - cd-net
 
   postgres:
+    # 운영 DB 컨테이너.
+    # 실제 운영에서는 managed DB로 분리할 수 있지만 현재 단계에서는 compose 내부 DB 사용.
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: collision
-      POSTGRES_PASSWORD: collision
-      POSTGRES_DB: collision
+      # DB 계정 정보는 .env.prod에서 주입.
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     volumes:
+      # 운영 데이터 보존.
+      # 운영 서버에서는 volume prune 금지.
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U collision -d collision"]
+      # PostgreSQL 준비 상태 확인.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -32,32 +45,105 @@ services:
       - cd-net
 
   inference:
-    image: leo4study/collision-inference:slim
+    # 지게차 탐지/추론 서비스.
+    # Docker Hub에서 main-<commit> tag image를 pull해서 실행.
+    image: ${DOCKERHUB_NAMESPACE}/collision-inference:${IMAGE_TAG}
+    restart: unless-stopped
     environment:
-      - BACKEND_WS_URL=ws://backend:8080/internal/ingest
-      - RTSP_URLS=rtsp://mock-camera:8554/test-cam,rtsp://mock-camera:8554/test-cam2
+      # inference가 backend로 DetectionFrame을 전송할 내부 WebSocket 주소.
+      - BACKEND_WS_URL=${BACKEND_WS_URL}
+
+      # RTSP 입력 주소 목록.
+      # 현재는 mock-camera 주소를 기본값으로 사용 가능.
+      - RTSP_URLS=${RTSP_URLS}
+
+      # 컨테이너 내부 데이터/모델 경로.
+      - DATA_DIR=${DATA_DIR}
+      - MODEL_DIR=${MODEL_DIR}
+
+      # 운영 로그 레벨.
+      - LOG_LEVEL=${LOG_LEVEL}
+
+      # 실제 모델 추론 사용 여부.
+      - USE_REAL_INFERENCE=${USE_REAL_INFERENCE}
+
+      # 특정 카메라만 활성화할 때 사용.
+      - ACTIVE_CAM_ID=${ACTIVE_CAM_ID}
+
+      # 프레임 처리 및 전송 부하 조절.
+      - PUSH_EVERY_N_FRAMES=${PUSH_EVERY_N_FRAMES}
+      - STREAM_POLL_HZ=${STREAM_POLL_HZ}
+      - RECONNECT_DELAY=${RECONNECT_DELAY}
+
+      # 위험 episode 생성/종료 임계값.
+      - ALERT_THRESHOLD_ON=${ALERT_THRESHOLD_ON}
+      - ALERT_THRESHOLD_OFF=${ALERT_THRESHOLD_OFF}
+      - EPISODE_MERGE_GAP_SEC=${EPISODE_MERGE_GAP_SEC}
+
+      # 이벤트 전후 영상/프레임 버퍼 설정.
+      - RING_BUFFER_SEC=${RING_BUFFER_SEC}
+
+      # 높은 위험 객체 숨김 처리 기준.
+      - HIGH_RISK_HIDE_THRESHOLD=${HIGH_RISK_HIDE_THRESHOLD}
     depends_on:
       - mock-camera
+    healthcheck:
+      # inference 컨테이너 내부에서 /health 응답 확인.
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5); raise SystemExit(0 if r.status == 200 else 1)\""
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     networks:
       - cd-net
 
   backend:
-    image: leo4study/collision-backend:latest
+    # FastAPI backend 서비스.
+    # DB와 inference 내부 주소는 .env.prod에서 주입.
+    image: ${DOCKERHUB_NAMESPACE}/collision-backend:${IMAGE_TAG}
+    restart: unless-stopped
     environment:
-      - DATABASE_URL=postgresql+asyncpg://collision:collision@postgres:5432/collision
-      - INFERENCE_URL=http://inference:8000
+      # PostgreSQL 접속 주소.
+      - DATABASE_URL=${DATABASE_URL}
+
+      # backend가 inference HTTP API를 호출할 내부 주소.
+      - INFERENCE_URL=${INFERENCE_URL}
+
+      # backend 데이터 경로.
+      - DATA_DIR=${DATA_DIR}
+
+      # 운영 로그 레벨.
+      - LOG_LEVEL=${LOG_LEVEL}
     depends_on:
       postgres:
+        # DB가 준비된 뒤 backend 시작.
         condition: service_healthy
       inference:
+        # inference 컨테이너 시작 이후 backend 시작.
         condition: service_started
+    healthcheck:
+      # backend 컨테이너 내부에서 /health 응답 확인.
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5); raise SystemExit(0 if r.status == 200 else 1)\""
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     networks:
       - cd-net
 
   frontend:
-    image: leo4study/collision-frontend:latest
+    # React 정적 파일을 Nginx로 제공하는 frontend 서비스.
+    image: ${DOCKERHUB_NAMESPACE}/collision-frontend:${IMAGE_TAG}
+    restart: unless-stopped
     ports:
-      - "8501:80"
+      # 운영 서버 외부 노출 포트.
+      - "${FRONTEND_PORT}:80"
     depends_on:
       - backend
     networks:
@@ -68,4 +154,5 @@ networks:
     driver: bridge
 
 volumes:
+  # PostgreSQL 운영 데이터 보존용 volume.
   pg_data:
