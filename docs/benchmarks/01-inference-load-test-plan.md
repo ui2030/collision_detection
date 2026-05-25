@@ -108,13 +108,32 @@ conf: 0.72             ← cam-02 (yolo11n.pt, 보수적)
 
 ## 5. 시나리오 매트릭스
 
-| # | VID_STRIDE | PUSH_EVERY_N_FRAMES | STREAM_POLL_HZ | YOLO 호출 | WS 메시지 | MJPEG | 부담 |
-|---|---|---|---|---|---|---|---|
-| 1 | 1 | 2 | 30 | 30 Hz | 15 Hz | 30 Hz | 최대 |
-| 2 | 2 | 2 | 30 | 15 Hz | 15 Hz | 30 Hz | -25% |
-| 3 | 2 | 4 | 30 | 15 Hz | 7.5 Hz | 30 Hz | -40% |
-| 4 | 2 | 4 | 15 | 15 Hz | 7.5 Hz | 15 Hz | -50% |
-| 5 | 4 | 6 | 15 | 7.5 Hz | 5 Hz | 15 Hz | 극단 |
+표 2 개로 나뉜다. **입력 표 3 칸만** 바꾸면 결과는 자동 계산됨 — 결과 표는 그 계산값을 참고용으로 미리 채워둔 것.
+
+### 5.1 입력 (env 에서 바꾸는 값)
+
+| # | VID_STRIDE | PUSH_EVERY_N_FRAMES | STREAM_POLL_HZ |
+|---|---|---|---|
+| 1 | 1 | 2 | 30 |
+| 2 | 2 | 2 | 30 |
+| 3 | 2 | 4 | 30 |
+| 4 | 2 | 4 | 15 |
+| 5 | 4 | 6 | 15 |
+
+### 5.2 결과 (자동 계산 — 30 fps 입력 기준)
+
+산식:
+- `YOLO 호출 Hz = 30 / VID_STRIDE`
+- `WS 메시지 Hz = 30 / PUSH_EVERY_N_FRAMES`
+- `MJPEG Hz = STREAM_POLL_HZ` (그대로)
+
+| # | YOLO 호출 | WS 메시지 | MJPEG | 부담 |
+|---|---|---|---|---|
+| 1 | 30 Hz | 15 Hz | 30 Hz | 최대 |
+| 2 | 15 Hz | 15 Hz | 30 Hz | -25% |
+| 3 | 15 Hz | 7.5 Hz | 30 Hz | -40% |
+| 4 | 15 Hz | 7.5 Hz | 15 Hz | -50% |
+| 5 | 7.5 Hz | 5 Hz | 15 Hz | 극단 |
 
 위에서 아래로 점점 가벼움. 1 이 형 PC 에서 견디면 시연 default 후보. 못 견디면 (CPU 400% 막힘 또는 화면 멈춤) 다음 시나리오로 내려간다.
 
@@ -123,6 +142,34 @@ conf: 0.72             ← cam-02 (yolo11n.pt, 보수적)
 ## 6. 시나리오별 명령
 
 각 시나리오는 같은 패턴이다.
+
+### env 변수가 컨테이너까지 도달하는 흐름
+
+`$env:VID_STRIDE=2` 는 **그 PowerShell 창의 process env** 에만 설정된다 (Windows 시스템 환경 변수 / 다른 창엔 영향 없음, 창 닫으면 사라짐). 거기서 컨테이너 안 `tracker.py` 까지 가는 경로:
+
+```
+PowerShell 창
+  └─ $env:VID_STRIDE=2          ← 이 창의 process env 에 설정
+       └─ docker compose up -d   ← docker CLI 가 이 창의 env 를 읽음
+            └─ docker-compose.yml 의
+               environment:
+                 VID_STRIDE: ${VID_STRIDE}   ← shell env 를 컨테이너로 주입
+                 └─ inference 컨테이너 내부 env 에 도착
+                      └─ tracker.py 의 os.getenv("VID_STRIDE")
+```
+
+핵심:
+
+- `docker compose up` 을 실행한 **그 창의 env 만** docker 가 봄. 시나리오 1→5 는 같은 PowerShell 창에서 진행할 것.
+- 창 닫으면 깔끔하게 증발 — Windows 시스템 환경 변수는 안 건드림.
+- `.env` 파일에도 같은 키가 있으면 (`.env.example` §6 참고) **shell env 가 우선**. `.env` 는 측정값을 "팀 default" 로 굳히고 싶을 때만 수정 (§8.2 결정 후 별도 PR).
+
+확인 (shell → 컨테이너 도달 여부):
+
+```powershell
+$env:VID_STRIDE                                                    # 창의 env
+docker compose exec inference env | Select-String VID_STRIDE       # 컨테이너 안
+```
 
 ### 6.1 시나리오 1 — 최대 정확도
 
