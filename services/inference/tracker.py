@@ -64,6 +64,26 @@ DETECT_CONF = 0.1
 # IoU NMS 임계값 — 같은 위치에 여러 박스가 잡혔을 때 제거 기준.
 DETECT_IOU = 0.45
 
+# predict 박스 차단 거리 임계값 (단위: 픽셀).
+#
+# 무엇을 막는가
+#   BoT-SORT 의 lost_stracks 는 검출 누락된 트랙을 Kalman 외삽으로 일정 시간
+#   위치 추정한다. Kalman 은 마지막으로 본 (vx, vy) 를 그대로 외삽하기 때문에,
+#   객체가 충돌 직후 정지했는데 가림까지 발생하면 박스만 옛 속도로 흘러간다 (유령).
+#
+# 어떻게 막는가
+#   매 frame active 분기에서 트랙별 마지막 검출 위치(cx, cy) 를 캐시 (last_seen_xy).
+#   lost 분기에서 Kalman 외삽 위치와 캐시 사이 거리(drift) 가 이 임계값 넘으면 skip.
+#
+# 튜닝 가이드
+#   너무 작게(20): 정상 가림 복원도 차단 — turn 중 끊긴 박스 안 그려짐.
+#   너무 크게(500): 유령 박스 효과 약화 — 충돌 후 박스가 화면 가로지름.
+#   카메라 해상도·거리에 의존. 시연 영상마다 한 번 확인.
+#   0 = 필터 비활성 (drift 무관하게 모든 lost 박스 그려줌).
+#
+# 자세한 배경 / 대안 검토: docs/adr/0004-predict-box-drift-filter.md
+MAX_PREDICT_DRIFT_PX = float(os.getenv("MAX_PREDICT_DRIFT_PX", "100"))
+
 # vid_stride: N 프레임마다 1회 실제 추론. 사이는 트래커 Kalman 예측만.
 # 1 = 매 프레임 추론 (30fps → 30 회/초). Kalman 보간 점프 줄어들어 박스 위치 정확.
 # 2 = 15 회/초. 박스 이동이 살짝 jump 할 수 있지만 CPU 부담 절반.
@@ -122,11 +142,18 @@ class TrackerState:
     conf: float = DETECT_CONF
     iou: float = DETECT_IOU
     confirmed_ids: set[int] = field(default_factory=set)
-    # 한 번이라도 충돌 임계 (risk ≥ HIGH_RISK_HIDE_THRESHOLD) 넘은 track_id.
-    # server.py 가 사후 필터로 사용 — 충돌 발생한 트랙이 검출 누락되면 predict 박스 잔상
-    # 표시 안 함 (잔상이 "유령처럼 떠다니는" 시각 노이즈 차단).
-    # 일반 트랙은 영향 없음 — 잠깐 가림 시 predict 박스 복원 효과 그대로.
-    high_risk_ids: set[int] = field(default_factory=set)
+    # 트랙별 *마지막 active 검출 시점* 의 박스 중심 좌표 (cx, cy).
+    # 매 frame active 분기에서 갱신되고, lost 분기에서 Kalman 외삽 위치와의
+    # drift 거리 계산에 사용된다 (MAX_PREDICT_DRIFT_PX 필터).
+    #
+    # 왜 우리가 직접 캐싱하나
+    #   BoT-SORT 의 lost_strack 객체는 마지막 active 위치를 직접 보존하지 않는다.
+    #   ultralytics 내부 속성 (lost.end_frame 등) 에 의존하지 않고 자체 캐싱하는 게
+    #   버전 안정성 측면에서 유리.
+    #
+    # 메모리 측면: confirmed_ids 와 동일하게 컨테이너 lifetime 동안 누적된다.
+    # 시연/단기 운영 규모에서는 무시 가능. 장기 운영 시 GC 필요 (ADR 0004 참고).
+    last_seen_xy: dict[int, tuple[float, float]] = field(default_factory=dict)
 
 
 def init_tracker(
@@ -281,6 +308,9 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
                 )
             )
             seen_ids.add(obj_id_int)
+            # 다음 lost 분기에서 drift 거리 계산에 쓰일 마지막 활성 위치 캐시.
+            # 이 값을 기준으로 Kalman 외삽이 얼마나 흘러갔는지 측정 (MAX_PREDICT_DRIFT_PX).
+            state.last_seen_xy[obj_id_int] = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
 
     # ════════════════════════════════════════════════════════════════════════
     # [2] lost_stracks — *이 frame 검출 안 됨* 이지만 Kalman 으로 위치 예측 중. "predict" 상태.
@@ -302,6 +332,20 @@ def run_tracking(frame: Any, state: TrackerState) -> list[Track]:
         vx_l = float(lost.mean[4])
         vy_l = float(lost.mean[5])
         cls_l = int(lost.cls)
+
+        # ── drift 거리 필터 (ADR 0004) ──────────────────────────────────
+        # Kalman 외삽이 마지막 active 검출 위치에서 너무 멀어졌다면
+        # "옛 속도로 흘러간 유령" 으로 판정 — predict 박스 그리지 않음.
+        # 짧은 가림은 drift 가 작아서 통과 → 정상 박스 복원 효과 유지.
+        # 0 이면 필터 비활성.
+        if MAX_PREDICT_DRIFT_PX > 0:
+            last = state.last_seen_xy.get(int(lost.track_id))
+            if last is not None:
+                dx = cx_l - last[0]
+                dy = cy_l - last[1]
+                drift_px = (dx * dx + dy * dy) ** 0.5
+                if drift_px > MAX_PREDICT_DRIFT_PX:
+                    continue
 
         tracks.append(
             Track(
