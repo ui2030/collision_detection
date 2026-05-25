@@ -406,6 +406,97 @@
   filter: drop-shadow(0 0 18px rgba(239, 68, 68, 0.52));
 }
 
+/* rendering/render_risk_score_video.py 의 거리선/충돌점 시각화를 React 로 옮긴 레이어.
+   SVG viewBox 가 영상 좌표계와 일치하도록 그려서 bbox 와 정확히 같은 변환을 공유. */
+.alert-svg-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* 충돌 예상점 근처에 뜨는 작은 라벨. rendering 의 put_label 박스 스타일을 모방. */
+.alert-label {
+  position: absolute;
+  transform: translate(8px, -28px);
+  padding: 2px 6px;
+  background: rgba(15, 15, 15, 0.88);
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* 좌상단 헤더 박스. rendering/render_risk_score_video.py:384-406 의 헤더 박스를 React 로 옮긴 형태.
+   테두리 색은 inline 으로 risk 단계 색을 받음. */
+.alert-header {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 8px 14px;
+  background: rgba(18, 18, 18, 0.92);
+  border-width: 2px;
+  border-style: solid;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #e2e8f0;
+  pointer-events: none;
+  z-index: 7;
+}
+
+.alert-header-title {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.alert-header-meta {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* 시각화 토글 패널. 정보 박스 (alert-header) 와 시각적으로 분리되도록 헤더 아래 배치. */
+.overlay-controls {
+  position: absolute;
+  top: 92px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  background: rgba(18, 18, 18, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 6px;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  z-index: 7;
+}
+
+.overlay-control-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.overlay-control-toggle input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
 .alert-overlay-banner {
   position: absolute;
   display: flex;
