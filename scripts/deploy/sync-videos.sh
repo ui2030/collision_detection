@@ -2,22 +2,41 @@
 # EC2 로 영상 파일을 동기화하고 mock-camera 컨테이너를 재시작하는 스크립트.
 #
 # 사용법:
-#   ./scripts/deploy/sync-videos.sh                          # 기본값 사용
-#   EC2_HOST=ubuntu@1.2.3.4 ./scripts/deploy/sync-videos.sh # 다른 EC2
-#   RESTART=false ./scripts/deploy/sync-videos.sh            # 파일만 올리고 재시작 안 함
+#   EC2_HOST=ubuntu@1.2.3.4 PEM_KEY=/path/to/key.pem ./scripts/deploy/sync-videos.sh
+#   EC2_HOST=ubuntu@1.2.3.4 PEM_KEY=/path/to/key.pem RESTART=false ./scripts/deploy/sync-videos.sh
 #
 # 환경변수:
-#   EC2_HOST  — EC2 접속 주소 (기본: ubuntu@13.125.86.8)
-#   PEM_KEY   — SSH 키 파일  (기본: docker_test_pem.pem)
-#   VIDEO_DIR — 로컬 영상 디렉토리 (기본: data/video)
-#   RESTART   — 업로드 후 mock-camera 재시작 여부 (기본: true)
+#   EC2_HOST  — EC2 접속 주소. 예: ubuntu@1.2.3.4
+#   PEM_KEY   — SSH 개인키 파일 경로. 예: ~/.ssh/prod.pem
+#   VIDEO_DIR — 로컬 영상 디렉토리. 기본: data/video
+#   RESTART   — 업로드 후 mock-camera 재시작 여부. 기본: true
 
 set -euo pipefail
 
-EC2_HOST="${EC2_HOST:-ubuntu@13.125.86.8}"
-PEM_KEY="${PEM_KEY:-docker_test_pem.pem}"
+# EC2_HOST="${EC2_HOST:-ubuntu@13.125.86.8}"
+# PEM_KEY="${PEM_KEY:-docker_test_pem.pem}"
+EC2_HOST="${EC2_HOST:-}"
+PEM_KEY="${PEM_KEY:-}"
 VIDEO_DIR="${VIDEO_DIR:-data/video}"
 RESTART="${RESTART:-true}"
+
+# 운영 서버 주소는 명령 실행 시 명시.
+if [ -z "$EC2_HOST" ]; then
+  echo "오류: EC2_HOST 환경변수가 필요합니다. 예: EC2_HOST=ubuntu@1.2.3.4" >&2
+  exit 1
+fi
+
+# SSH 개인키 경로는 명령 실행 시 명시.
+if [ -z "$PEM_KEY" ]; then
+  echo "오류: PEM_KEY 환경변수가 필요합니다. 예: PEM_KEY=~/.ssh/prod.pem" >&2
+  exit 1
+fi
+
+# 잘못된 키 경로로 rsync가 실패하기 전에 먼저 확인.
+if [ ! -f "$PEM_KEY" ]; then
+  echo "오류: SSH 키 파일을 찾을 수 없습니다 — $PEM_KEY" >&2
+  exit 1
+fi
 
 # 스크립트 위치 기준 → 프로젝트 루트로 이동
 cd "$(dirname "$0")/../.."

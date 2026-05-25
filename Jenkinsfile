@@ -41,10 +41,6 @@ pipeline {
     // Ubuntu EC2 기준 기본 사용자는 보통 ubuntu.
     PROD_SSH_USER = 'ubuntu'
 
-    // 운영 서버 IP 또는 도메인.
-    // 운영 서버가 아직 없으면 Deploy stage는 나중에 활성화.
-    PROD_HOST = '운영서버IP'
-
     // 운영 서버에서 compose 파일과 .env.prod가 위치할 디렉터리.
     PROD_DEPLOY_DIR = '/opt/collision-prod'
   }
@@ -262,29 +258,32 @@ pipeline {
         }
       }
       steps {
-        sshagent(credentials: ['prod-ssh-key']) {
-          // 운영 서버는 build하지 않고 Docker Hub image를 pull해서 실행한다.
-          sh '''
-            set -eu
+        withCredentials([string(credentialsId: 'prod-host', variable: 'PROD_HOST')]) {
+          sshagent(credentials: ['prod-ssh-key']) {
+            // 운영 서버 host는 Jenkins Secret text에서 가져온다.
+            // Jenkinsfile에는 운영 서버 IP나 도메인을 직접 남기지 않는다.
+            sh '''
+              set -eu
 
-            ssh -o StrictHostKeyChecking=no "${PROD_SSH_USER}@${PROD_HOST}" "
-              cd ${PROD_DEPLOY_DIR} &&
+              ssh -o StrictHostKeyChecking=no "${PROD_SSH_USER}@${PROD_HOST}" "
+                cd ${PROD_DEPLOY_DIR} &&
 
-              if grep -q '^DOCKERHUB_NAMESPACE=' .env.prod; then
-                sed -i 's/^DOCKERHUB_NAMESPACE=.*/DOCKERHUB_NAMESPACE=${DOCKERHUB_NAMESPACE}/' .env.prod;
-              else
-                echo 'DOCKERHUB_NAMESPACE=${DOCKERHUB_NAMESPACE}' >> .env.prod;
-              fi &&
+                if grep -q '^DOCKERHUB_NAMESPACE=' .env.prod; then
+                  sed -i 's/^DOCKERHUB_NAMESPACE=.*/DOCKERHUB_NAMESPACE=${DOCKERHUB_NAMESPACE}/' .env.prod;
+                else
+                  echo 'DOCKERHUB_NAMESPACE=${DOCKERHUB_NAMESPACE}' >> .env.prod;
+                fi &&
 
-              if grep -q '^IMAGE_TAG=' .env.prod; then
-                sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=${IMAGE_TAG}/' .env.prod;
-              else
-                echo 'IMAGE_TAG=${IMAGE_TAG}' >> .env.prod;
-              fi &&
+                if grep -q '^IMAGE_TAG=' .env.prod; then
+                  sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=${IMAGE_TAG}/' .env.prod;
+                else
+                  echo 'IMAGE_TAG=${IMAGE_TAG}' >> .env.prod;
+                fi &&
 
-              sh scripts/deploy/deploy-prod.sh
-            "
-          '''
+                sh scripts/deploy/deploy-prod.sh
+              "
+            '''
+          }
         }
       }
     }
@@ -302,16 +301,19 @@ pipeline {
         }
       }
       steps {
-        sshagent(credentials: ['prod-ssh-key']) {
-          // 운영 서버 내부 컨테이너에서 backend와 inference health를 확인한다.
-          sh '''
-            set -eu
+        withCredentials([string(credentialsId: 'prod-host', variable: 'PROD_HOST')]) {
+          sshagent(credentials: ['prod-ssh-key']) {
+            // 운영 서버 host는 Jenkins Secret text에서 가져온다.
+            // 배포를 실행한 서버와 같은 대상으로 health check를 수행한다.
+            sh '''
+              set -eu
 
-            ssh -o StrictHostKeyChecking=no "${PROD_SSH_USER}@${PROD_HOST}" "
-              cd ${PROD_DEPLOY_DIR} &&
-              sh scripts/deploy/check-prod-health.sh
-            "
-          '''
+              ssh -o StrictHostKeyChecking=no "${PROD_SSH_USER}@${PROD_HOST}" "
+                cd ${PROD_DEPLOY_DIR} &&
+                sh scripts/deploy/check-prod-health.sh
+              "
+            '''
+          }
         }
       }
     }
