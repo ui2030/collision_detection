@@ -1,8 +1,14 @@
 # 제안 12: Risk Score 가중치 공식 (TTC 중심, 거리·방향 보조)
 
+> **상태**: ✅ **채택 완료** (2026-05-27) — [services/inference/risk.py](../../services/inference/risk.py) 가 본 공식을 단일 구현으로 채택. 이전 max 결합 (PR #66/#67/#71) 은 폐기.
+>
 > 대상 Phase: **Phase 3** — DeepSORT/IMM 트랙이 연결된 뒤 risk 평가 단계 교체
 > 작성 목적: 기존 max 기반 [0,1] 스코어를 **0~100점 가중합** 으로 재설계 + PPT 발표 자료 기반
-> 참고 파일: [rendering/risk.py](../../rendering/risk.py), [docs/learning/22-ttc-risk-scoring.md](../learning/22-ttc-risk-scoring.md), [docs/adr/0003-ring-buffer-hysteresis-episode.md](../adr/0003-ring-buffer-hysteresis-episode.md)
+> 참고 파일: [services/inference/risk.py](../../services/inference/risk.py), [docs/learning/22-ttc-risk-scoring.md](../learning/22-ttc-risk-scoring.md), [docs/learning/23-ttc-risk-literature-basis.md](../learning/23-ttc-risk-literature-basis.md), [docs/adr/0003-ring-buffer-hysteresis-episode.md](../adr/0003-ring-buffer-hysteresis-episode.md)
+>
+> "왜 TTC 단독이 아닌 가중합인가" 의 학술 근거 (논문 인용) 는 별도 문서 [docs/learning/23-ttc-risk-literature-basis.md](../learning/23-ttc-risk-literature-basis.md) 에 정리.
+>
+> **구현 메모**: 본 제안의 [0, 100] 스케일은 코드에서 마지막에 /100 하여 0~1 로 환산 — CollisionAlert.risk schema (Field ge=0, le=1) / hysteresis (ADR 0003) / DB throttle / frontend 가 모두 0~1 전제이므로 호환 위해. §4-2 환산 표 (ON=0.6, OFF=0.3) 그대로 적용.
 
 ---
 
@@ -232,7 +238,9 @@ TTC 만 보면 안전(0점)이지만, **너무 가깝고 서로 접근 중** 이
 
 ## 6. 기존 구현과의 차이
 
-| 항목 | 현재 [rendering/risk.py](../../rendering/risk.py) | 신규 (본 제안) |
+> 아래 표는 *제안 작성 시점 (2026-05-25)* 기준의 비교. 2026-05-27 본 제안 채택 후 "신규" 컬럼이 [services/inference/risk.py](../../services/inference/risk.py) 의 단일 구현이 됨.
+
+| 항목 | 이전 (PR #66/#67/#71, 폐기) | 현재 (본 제안 채택) |
 |------|------|------|
 | 스케일 | [0, 1] | [0, 100] |
 | 결합 방식 | `max(TTC risk, proximity risk)` | 가중합 (60/25/15) |
@@ -243,7 +251,7 @@ TTC 만 보면 안전(0점)이지만, **너무 가깝고 서로 접근 중** 이
 
 ### 6-1. 교체 범위
 
-- [rendering/risk.py](../../rendering/risk.py) — `ttc_to_risk()`, `proximity_risk()`, `evaluate_pair()` 재작성
+- [services/inference/risk.py](../../services/inference/risk.py) — `ttc_to_risk()`, `proximity_risk()`, `evaluate_pair()` 재작성 (채택 시점에 `ttc_score`, `dist_score`, `dir_score`, `_combined_risk`, `evaluate_pair` 로 정리됨)
 - 알림 임계값 상수 → 100점 스케일로 환산 (ON=60, OFF=30)
 - 프론트 — 4단계 배지 매핑 ([docs/api-contract/alert-history-table.md](../api-contract/alert-history-table.md) 의 severity → label 매핑 갱신)
 
