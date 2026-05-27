@@ -63,7 +63,7 @@ docker buildx prune -f      # buildx 캐시 (~20GB)
 docker builder prune -f     # 기본 빌더 캐시
 ```
 
-### 2단계 — 안 쓰는 이미지 제거
+### 2단계 — 미사용 이미지 제거
 
 ```bash
 docker image prune -a -f
@@ -81,7 +81,7 @@ docker buildx rm multi-builder
 docker buildx create --use --name multi-builder
 ```
 
-### 전체 정리 (깔끔하게 비울 때)
+### 전체 정리 (완전 초기화)
 
 ```bash
 docker buildx rm multi-builder
@@ -93,7 +93,7 @@ docker system prune -a -f
 
 ---
 
-## 지금 당장 10GB 확보하는 명령어
+## 즉시 10GB 확보 명령
 
 ```bash
 docker buildx rm multi-builder
@@ -136,7 +136,7 @@ request returned 500 Internal Server Error for API route ... /containers/prune
 
 = **Docker Desktop 의 containerd 메타데이터엔 blob 이 적혀있는데 실제 파일 읽기 실패**. 이전 prune / 빌드가 중간에 강제 종료됐거나 VM 디스크 손상.
 
-### 1단계 — Docker Desktop 재시작 (가장 약한 처방, 잘 안 풀림)
+### 1단계 — Docker Desktop 재시작 (가장 약한 처방)
 
 ```bash
 osascript -e 'quit app "Docker"'    # Mac
@@ -146,7 +146,7 @@ open -a Docker                       # Mac
 
 대부분 이 단계에선 풀리지 않습니다 (content store 자체가 깨진 거라).
 
-### 2단계 — Docker Desktop GUI 의 Troubleshoot (추천, 클릭 한 번)
+### 2단계 — Docker Desktop GUI 의 Troubleshoot (1-click)
 
 1. Docker Desktop 메뉴바 → ⚙️ Settings
 2. 좌측 하단 🐞 **Troubleshoot**

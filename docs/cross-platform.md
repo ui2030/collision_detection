@@ -1,13 +1,17 @@
-# Cross-platform notes (Mac / Windows / Linux)
+# 크로스플랫폼 가이드 (Mac / Windows / Linux)
 
-## Why this matters
-Mac and Windows differ in:
-- Line endings (LF vs CRLF) — handled by `.gitattributes`
-- Path separators — always use `pathlib.Path`, never raw `/` or `\`
-- GPU backends — Mac=MPS, Windows/Linux=CUDA
-- Python install paths
+> **코드 작성 전 기본 3 규칙** (경로 `pathlib.Path` / PyTorch device 자동 분기 / LF 줄바꿈) 은 [README §Cross-platform notes](../README.md#cross-platform-notes-코드-작성-전-필독) 가 단일 출처 — 팀원 필독. 본 문서는 *심화* — 팀 1회 셋업, OS별 설치 디테일, 대용량 학습, 트러블슈팅.
 
-## Required one-time team setup
+## 문서 목적
+
+Mac / Windows / Linux 는 다음이 OS 마다 다릅니다:
+
+- 줄바꿈 (LF vs CRLF) — `.gitattributes` 가 자동 처리
+- 경로 구분자 — 항상 `pathlib.Path`, raw `/` 나 `\` 금지
+- GPU 백엔드 — Mac=MPS, Windows/Linux=CUDA
+- Python 설치 경로
+
+## 팀 1회 셋업
 
 ```bash
 # Mac/Linux
@@ -17,106 +21,49 @@ git config --global core.autocrlf input
 git config --global core.autocrlf true
 ```
 
-## Path handling (`pathlib.Path`)
+## 경로 처리 (`pathlib.Path`)
 
-Mac/Linux 는 `/`, Windows 는 `\` 로 경로 구분자가 다릅니다. Python 의 `open()` 은 Windows 에서도 `/` 를 받아주지만, OS API 호출이나 외부 툴(ffmpeg, OpenCV 등)에 넘기는 순간 깨집니다. **모든 경로는 `pathlib.Path` 로 다루세요.**
+기본 규칙 (❌ 슬래시 하드코딩 → ✅ `/` 연산자 / `PROJECT_ROOT` 기준 절대경로 / 외부 라이브러리 직전 `str()` 변환 / `mkdir`·`exists`·`read_text`) 은 [README §1. 경로는 항상 pathlib.Path](../README.md#1-경로는-항상-pathlibpath--슬래시-하드코딩-금지) 가 단일 출처 — 코드 작성 전 필독.
 
-### ❌ 하지 말 것
-
-```python
-# 슬래시 직접 박은 케이스
-video_path = "data/raw/sample.mp4"
-output = "logs/runs/" + run_id + "/result.csv"
-
-# os.path.join 도 OK 하긴 한데 구식
-import os
-config = os.path.join("configs", "default.yaml")
-```
-
-### ✅ 권장 패턴
+README 예시에 없는 추가 메서드만 발췌:
 
 ```python
 from pathlib import Path
 
-# 1) 경로 조합은 / 연산자
-video_path = Path("data") / "raw" / "sample.mp4"
-
-# 2) 동적 경로
-run_id = "20260430_001"
-output = Path("logs") / "runs" / run_id / "result.csv"
-
-# 3) 프로젝트 루트 기준 절대 경로 (모듈 어디서 import 되든 안전)
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-config = PROJECT_ROOT / "configs" / "default.yaml"
-
-# 4) 자주 쓰는 메서드
-output.parent.mkdir(parents=True, exist_ok=True)   # 부모 디렉터리 생성
-if config.exists(): ...                             # 존재 확인
-text = config.read_text(encoding="utf-8")           # 읽기
-output.write_text("...", encoding="utf-8")          # 쓰기
-for f in Path("data/raw").glob("*.mp4"): ...        # 패턴 매칭
-
-# 5) 외부 라이브러리에 넘길 때 (cv2 등 일부는 str 만 받음)
-import cv2
-cap = cv2.VideoCapture(str(video_path))             # ← str() 변환 필요
+output.write_text("...", encoding="utf-8")           # 쓰기 (read_text 의 짝)
+for f in Path("data/raw").glob("*.mp4"): ...         # 패턴 매칭
+# os.path.join 도 동작하지만 구식 — / 연산자 권장
 ```
-
-### 핵심 룰
-
-- 경로는 항상 `Path` 로 시작 → 외부 라이브러리에 넘기기 직전에만 `str()`
-- 결합은 `+` 나 `f"{a}/{b}"` 대신 **`/` 연산자**
-- 절대 경로 기준점은 `Path(__file__).resolve().parent...` 로 잡으면 어디서 실행해도 안전
 
 ## Python 3.11
 
-Pin via `.python-version`. Install with:
-- macOS: `brew install python@3.11` or `pyenv install 3.11`
-- Windows: from python.org installer, or `pyenv-win`
+`.python-version` 으로 버전 고정. 설치 방법:
+- macOS: `brew install python@3.11` 또는 `pyenv install 3.11`
+- Windows: python.org 인스톨러, 또는 `pyenv-win`
 - Linux: `pyenv install 3.11`
 
-## Device-agnostic PyTorch (if used)
+## PyTorch — device 분기 / 설치
 
-```python
-import torch
+`get_device()` 자동 분기 패턴 (cuda / mps / cpu) 과 OS별 설치 명령 (Mac MPS / CUDA 12.1 / CPU) 은 README 가 단일 출처:
 
-def get_device() -> torch.device:
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    if torch.backends.mps.is_available():  # Apple Silicon
-        return torch.device("mps")
-    return torch.device("cpu")
-```
+- 디바이스 자동 분기 → [README §Cross-platform notes §2](../README.md#cross-platform-notes-코드-작성-전-필독)
+- OS별 설치 명령 → [README §4. PyTorch 설치 (OS별)](../README.md#4-pytorch-설치-os별)
 
-## PyTorch installation
+여기서 중복 정의하지 않습니다 — torch 휠은 `cu121` 같은 버전 정보가 바뀌므로 한 곳 (README) 에서만 관리해 divergence 를 막습니다.
 
-PyTorch is **intentionally not in default deps** (`pyproject.toml` 의 `torch>=2.2` 가 주석 처리). 이유: OS/GPU 별로 휠이 달라 단일 명령으로 모두 처리할 수 없기 때문. 각자 환경에 맞춰 별도 설치하세요:
+## 대용량 학습 환경
 
-```bash
-# Mac (Apple Silicon, MPS support)
-pip install torch torchvision
+Mac MPS 는 CUDA 보다 느립니다. 실제 학습 (training) 작업은:
+- Windows 팀원의 NVIDIA GPU 사용, 또는
+- Google Colab / Lambda Labs / RunPod
 
-# Windows / Linux with NVIDIA GPU (CUDA 12.1)
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+Mac 은 개발 / 디버깅 / 추론 (inference) 용도로는 충분합니다.
 
-# CPU-only fallback
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-```
+## 자주 발생하는 함정
 
-설치 후 `pyproject.toml` 의 `torch` 라인 주석을 풀어둬도 OK — 이미 설치돼있어 `pip install -e ".[dev]"` 가 건너뜁니다.
-
-## Heavy training
-
-Mac MPS is slower than CUDA. For real training runs:
-- Use a Windows teammate's NVIDIA GPU, or
-- Use Google Colab / Lambda Labs / RunPod
-
-Mac is fine for development, debugging, and inference.
-
-## Common gotchas
-
-| Symptom | Cause | Fix |
+| 증상 | 원인 | 해결 |
 |---|---|---|
-| Diff shows every line changed | CRLF vs LF | Ensure `.gitattributes` committed; re-run `git add --renormalize .` |
-| `\r` in shell scripts | Saved as CRLF | Convert: `dos2unix script.sh` |
-| `ModuleNotFoundError` after install | Editable install missing | `pip install -e .` |
-| YOLO/CUDA errors on Mac | Wrong torch wheel | Install Mac wheel (no `--index-url`) |
+| diff 가 전체 줄 변경으로 표시 | CRLF vs LF | `.gitattributes` 커밋 확인 + `git add --renormalize .` 재실행 |
+| 셸 스크립트에 `\r` 섞임 | CRLF 로 저장됨 | `dos2unix script.sh` 로 변환 |
+| 설치 후 `ModuleNotFoundError` | editable install 누락 | `pip install -e .` |
+| Mac 에서 YOLO/CUDA 에러 | 잘못된 torch 휠 | Mac 휠 설치 (`--index-url` 없이) |

@@ -5,7 +5,7 @@
 
 ---
 
-## 1. `pip install -e .` 가 뭐냐
+## 1. `pip install -e .` 의 의미
 
 3가지 형태로 비교하면 명확합니다.
 
@@ -25,7 +25,7 @@ src/collision_detection/cli.py
        │
        │ (복사)
        ▼
-.venv/lib/python3.13/site-packages/collision_detection/cli.py  ← 복사본
+.venv/lib/python3.11/site-packages/collision_detection/cli.py  ← 복사본
 ```
 → 본인 코드 고쳐도 site-packages 의 복사본은 그대로 → 다시 `pip install .` 해야 반영.
 
@@ -35,11 +35,11 @@ src/collision_detection/cli.py    ← 본인 코드 (단 1개)
        ▲
        │ (포인터: "여기 봐")
        │
-.venv/lib/python3.13/site-packages/...  ← 링크/포인터만
+.venv/lib/python3.11/site-packages/...  ← 링크/포인터만
 ```
 → 본인 코드 고치면 **즉시 반영** (재설치 X). 개발 시 필수.
 
-### `".[dev]"` 의 `[dev]` 부분은?
+### `[dev]` 그룹 표기의 의미
 
 `pyproject.toml` 의 `[project.optional-dependencies]` 섹션을 보면:
 
@@ -47,6 +47,7 @@ src/collision_detection/cli.py    ← 본인 코드 (단 1개)
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+    "pytest-cov>=5.0",
     "ruff>=0.4",
     "black>=24.3",
     "mypy>=1.9",
@@ -60,9 +61,11 @@ dev = [
 
 운영 환경에선 `pip install -e .` 만 (테스트/린트 도구 제외), 개발 환경에선 `[dev]` 까지.
 
+> 그룹 종류 전체 (`inference` / `app` / `dev`) 와 *누가 어떤 그룹을 쓰나* 는 [README §3. 내 역할에 맞는 의존성 그룹 확인](../README.md#3-내-역할에-맞는-의존성-그룹-확인) 가 단일 출처. 여기서는 `[dev]` 표기의 *메커니즘* 만 설명.
+
 ---
 
-## 2. 왜 `src/` 안에 또 `collision_detection/` 인가? (src layout)
+## 2. src layout — `src/collision_detection/` 중첩 구조의 이유
 
 본인 프로젝트는 **PyPA(Python Packaging Authority) 가 권장하는 "src layout"** 입니다.
 
@@ -99,7 +102,7 @@ collision_detection/
 └── tests/
 ```
 
-### 왜 src layout 이 권장되나?
+### src layout 권장 근거
 
 1. **테스트 시 실수 방지**
    - flat layout 은 `python` 실행 위치가 프로젝트 루트면 **설치 안 한 상태로도 import 가능** (개발자도 모르게).
@@ -112,7 +115,7 @@ collision_detection/
 
 ---
 
-## 3. `src/collision_detection.egg-info/` 는 뭐냐
+## 3. `src/collision_detection.egg-info/` 의 역할
 
 `pip install -e ".[dev]"` 실행했을 때 **pip 이 자동으로 만든 패키지 메타데이터 폴더**.
 
@@ -127,7 +130,7 @@ collision_detection/
 | `requires.txt` | 의존성 목록 |
 | `top_level.txt` | 최상위 모듈 이름 |
 
-### 동작 단계 (pip 이 하는 일)
+### pip 의 동작 단계
 
 **단계 1**: pyproject.toml 읽기
 
@@ -147,7 +150,7 @@ collision_detection = "collision_detection.cli:app"
 
 **단계 3**: site-packages 에 "포인터" 등록
 
-`.venv/lib/python3.13/site-packages/` 에:
+`.venv/lib/python3.11/site-packages/` 에:
 - 본인 코드 위치를 가리키는 링크 파일 (`.pth` 또는 `.egg-link`)
 - `.egg-info` 의 메타데이터를 참조
 
@@ -162,7 +165,7 @@ collision_detection = "collision_detection.cli:app"
 - `entry_points.txt` 의 `collision_detection = "collision_detection.cli:app"` 정보로 등록됨
 - 터미널에서 그냥 `collision_detection` 치면 `cli.py` 의 `app` 함수가 실행됨
 
-### 신경쓸 점
+### 주의사항
 
 | 항목 | 답 |
 |---|---|
@@ -185,7 +188,7 @@ collision_detection = "collision_detection.cli:app"
 
 ---
 
-## 더 깊이 알고 싶으면
+## 추가 자료
 
 - [PyPA Packaging Guide](https://packaging.python.org/) — 공식 문서
 - [src layout vs flat layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)
