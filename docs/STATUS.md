@@ -1,7 +1,7 @@
 # 프로젝트 현황 (STATUS)
 
 > 세션 시작 시 Claude Code가 먼저 읽는 파일. 현재 Phase, 동작 여부, 미결 항목을 한눈에 파악하기 위함.
-> 마지막 업데이트: 2026-05-22 (Hub 4 image push + PR #86 frontend 리뉴얼 + 빌드 fix #88 + 통신 인터페이스 §1-8 #89)
+> 마지막 업데이트: 2026-05-27 (윤석이형 측정 완료 — 최고스펙으로 시연 영상 촬영 마무리 / IMM PR 4 무기한 보류 / risk scoring 을 weighted 가중합으로 단일 전환 — legacy 폐기 / EC2 스펙·모델 선택 가이드 doc 02 추가)
 
 ## 현재 Phase
 
@@ -64,9 +64,9 @@
 ## 미결 항목
 
 - [ ] **Docker Hub 재푸시** (frontend / backend) — main `9ff7b2cb` 기준. 현재 Hub `:latest` 는 PR #86 머지 이전 (SHA 2577310c). inference 는 코드 변화 없어 그대로 OK
-- [ ] **PR 4 (feat/imm-evaluation)** — evaluator (FDE/ADE) + ADR + docker-compose override + Q 튜닝 + server.py PREDICTOR env 실 wire (handoff_nonlinear.md 참조)
-- [ ] **사각지대 모델링** — proposals/10 의 능력 4 (현재 가장 큰 격차). 미션 본체
-- [ ] 2대 카메라 동시 영상 + 실추론 성능 이슈 (#85 시점) — 튜닝 순서: VID_STRIDE=2 → mediamtx -r 15 → PUSH_EVERY_N_FRAMES=4 (docker stats 재측정 사이클)
+- [ ] **PR 4 (feat/imm-evaluation)** — 무기한 보류 (정당성 탐색 메모리 박제 후). 재개 시 분류+예측+예방 3-stage 설계 — 메모리 `project_imm_nonlinear_justification.md` 참조
+- [ ] **사각지대 모델링** — proposals/10 의 능력 4 (현재 가장 큰 격차). 미션 본체. IMM 정당성 방향 (B) 와 묶을지 별도 도입할지 설계
+- [ ] 2대 카메라 동시 영상 + 실추론 성능 이슈 (#85 시점) — 튜닝 순서: VID_STRIDE=2 → mediamtx -r 15 → PUSH_EVERY_N_FRAMES=4 (docker stats 재측정 사이클). doc 02 §4 의 GPU 환경 가면 해소
 - [ ] proposal-06 사후 자동 레이블링 (충돌/지나침 판별 로직) — ring buffer 구현 완료, 레이블링 미착수
 - [ ] `collision_events` 에 `zone_id` 컬럼 추가 → GET /zones DB GROUP BY 전환 (현재 Python 좌표 분기)
 - [ ] 야간 모드 / 알림 버튼 실제 기능 연결 (현재 UI 버튼만 존재)
@@ -103,6 +103,8 @@
 |------|------|
 | 처음 Docker 띄우기 (로컬) | [docs/first-run.md](first-run.md) |
 | EC2 배포 (Docker Hub 이미지) | [docs/ec2-deploy.md](ec2-deploy.md) |
+| EC2 스펙·모델 선택 (워크로드별 인스턴스·EBS·모델 가이드) | [docs/benchmarks/02-ec2-spec-planning.md](benchmarks/02-ec2-spec-planning.md) |
+| inference 부하 측정 절차 (5단계 시나리오) | [docs/benchmarks/01-inference-load-test-plan.md](benchmarks/01-inference-load-test-plan.md) |
 | Python 환경 셋업 | [README.md](../README.md) |
 | Cross-platform 코드 룰 | [docs/cross-platform.md](cross-platform.md) |
 | 아키텍처 다이어그램 | [docs/architecture.md](architecture.md) |

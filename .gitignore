@@ -46,6 +46,7 @@ Thumbs.db
 data/raw/*
 data/processed/*
 data/external/*
+data/ppt/*
 !data/**/.gitkeep
 models/*
 !models/.gitkeep
