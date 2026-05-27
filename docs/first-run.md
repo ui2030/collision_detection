@@ -1,13 +1,14 @@
 # 첫 실행 가이드 (Docker)
 
-> 로컬에서 Docker 로 처음 전체 스택을 띄울 때 보는 문서. 흔한 *첫 실행* 트러블슈팅 + Docker 실행에서 자주 만지는 env 도 여기 있음 (`USE_REAL_INFERENCE`, 충돌 임계값 `PROX_*_RATIO`).
+> **이 문서가 다루는 범위**: 로컬에서 Docker 로 *처음* 전체 스택을 띄울 때 만나는 setup 함정. 클론 직후 체크리스트, *첫 실행* 트러블슈팅 (포트 충돌, mp4 누락 등), Docker 실행에서 자주 만지는 env (`USE_REAL_INFERENCE`, 충돌 임계값 `PROX_*_RATIO`), GPU NVIDIA 환경의 *심화 셋업* (Windows WSL2 / EC2 / 트러블슈팅).
 >
-> 다른 주제는 따로:
-> - 어떤 env 가 있는지 전체 보려면 — [`.env.example`](../.env.example) 한 곳에 다 적혀 있음
-> - **운영 중 발생하는 진단 흐름 (502/404/ECONNREFUSED, MJPEG vs WS 채널, mock-camera DNS 실패 등)** — [docs/troubleshooting.md](troubleshooting.md)
+> **이 문서가 다루지 않는 범위**:
+> - GPU 기본 사용법 (override 명령·검증·사전조건) — [README.md §GPU 활용](../README.md#gpu-활용-nvidia-한정--다른-gpu-는-cpu-모드로) 이 진입점. 여기 §GPU 는 *심화 절차만*.
+> - **운영 중 진단 흐름** (이미 띄운 후 502/404/ECONNREFUSED, MJPEG vs WS, mock-camera DNS 실패 등) — [docs/troubleshooting.md](troubleshooting.md)
 > - **Docker Desktop 자체 손상 / 디스크 정리** — [docs/docker-cleanup.md](docker-cleanup.md)
 > - EC2 배포 / 이미지로만 실행 — [docs/ec2-deploy.md](ec2-deploy.md)
 > - Python 가상환경 셋업 (CV / backend 코드 작성) — [README.md](../README.md) Setup 섹션
+> - 어떤 env 가 있는지 전체 — [`.env.example`](../.env.example) 한 곳에 다 적혀 있음
 > - 시스템 구조 / 데이터 흐름 / API — [docs/architecture.md](architecture.md)
 > - 현재 Phase / 미결 / URL 표 — [docs/STATUS.md](STATUS.md)
 
@@ -24,7 +25,7 @@
 
 > **Windows 팁**: Docker Desktop이 실행 중인지 확인 (트레이 아이콘). WSL2 백엔드 권장.
 
-### 2. 프로젝트 파일 체크리스트 (클론 직후 — *이거 안 두면 안 돔*)
+### 2. 프로젝트 파일 체크리스트 (클론 직후 필수)
 
 repo 클론한 직후, 메인 폴더에 다음 파일/디렉토리가 준비되어야 합니다.
 
@@ -69,7 +70,7 @@ ls -lh models/yolo11n.pt   # 확인
 
 > `.env.example` 의 변수 설명은 그 파일 안에 있음. 새 변수 (`PROX_DANGER_RATIO` / `DB_ALERT_THROTTLE_SEC` 등) 추가 시 거기 먼저 적기.
 
-### 3. 흔한 함정 — *컨테이너 재생성*
+### 3. 컨테이너 재생성 (env 변경 후 함정)
 
 `.env` 를 *나중에 수정* 한 경우, **`docker compose restart` 만으로는 env 가 다시 안 읽힘**. *재생성* 필요:
 
@@ -206,7 +207,7 @@ docker compose logs inference # 해당 서비스 에러 로그 확인
 
 로그에서 `ImportError` 나 `ModuleNotFoundError` 가 보이면 → Dockerfile 이나 `pyproject.toml` deps 문제. 팀 리드(Jun)에게 공유.
 
-### 인퍼런스(추론) 가 안 켜져요 — 단계별 진단
+### 추론 서버 미동작 시 단계별 진단
 
 증상: `.env` 에 `USE_REAL_INFERENCE=true` 넣고 띄웠는데도 *실 모델이 안 도는 것 같음* (화면에 사람/지게차 박스 안 보임, 또는 dummy 두 개만 보임).
 
@@ -318,42 +319,16 @@ inference 로그에 `TrackerState 초기화 완료` 가 뜨면 실 모델 로드
 
 ### GPU 활용 (NVIDIA Container Toolkit 필요)
 
-> ⚠ **컨테이너 GPU 가속은 NVIDIA 만**. "GPU 있으니까 다 빨라지겠지" 가 아닙니다.
+> **여기는 *심화* 셋업 절차만 — Windows WSL2 단계별 / EC2 G·P 인스턴스 / 트러블슈팅**.
+> 기본 사용법 (override 명령 · 검증 · GPU 종류별 가능 여부 · 사전조건) 은 [README.md §GPU 활용](../README.md#gpu-활용-nvidia-한정--다른-gpu-는-cpu-모드로) 이 진입점. override 파일이 *정확히 뭘 바꾸는지* 는 [`docker-compose.gpu.yml`](../docker-compose.gpu.yml) 헤더 (40줄) 가 단일 출처.
+>
+> 본 섹션은 README 의 사전조건을 *이미 읽었다는 전제* 로 작성됨.
 
-| GPU 종류 | 컨테이너 GPU 가속? | 어떻게 하나 |
-|---------|------------------|-----------|
-| **NVIDIA** (GeForce / Quadro / T4 등) | ✅ 됨 | 아래 절차 |
-| **AMD** (Radeon) | ❌ ROCm 별도 스택 — 미지원 | CPU 모드 |
-| **Intel iGPU / Arc** (HD 시리즈 등 통합칩 포함) | ❌ OpenVINO 별도 스택 — 미지원 | CPU 모드 |
-| **Apple Silicon** (M1/M2/M3) | ❌ Docker GPU passthrough 안 됨 | Docker = CPU. 호스트 venv 직접 실행 시에만 MPS 가능 |
-| **GPU 없음** | — | CPU 모드 (정상) |
+#### Windows 데스크탑 (WSL2 절차)
 
-CPU 모드는 시연 영상 정도 (1~2 카메라 30fps) 는 충분히 동작합니다. 아래는 *NVIDIA 환경* 에 한정한 절차.
+Windows 호스트에 NVIDIA GPU 가 있어도 *반드시 WSL2 백엔드* 를 거쳐야 docker GPU passthrough 동작합니다. PowerShell 의 docker 는 같은 Docker Desktop 데몬을 쓰지만 GPU 노출 경로가 WSL2 통합을 거치지 않아 못 봅니다 — **모든 docker 명령은 WSL2 Ubuntu 터미널 안에서**.
 
-기본 `docker compose up` 은 컨테이너가 CPU 만 씁니다. GPU 활용은 옵트인 — override 파일을 추가로 얹어서 실행:
-
-```bash
-docker compose \
-    -f docker-compose.yml -f docker-compose.gpu.yml \
-    up --build
-```
-
-이렇게 하면 inference 컨테이너가 [`services/inference/Dockerfile.gpu`](../services/inference/Dockerfile.gpu) (CUDA 12.1 + torch cu121) 로 빌드되고 NVIDIA GPU 가 컨테이너에 노출됩니다.
-
-**호스트 사전 조건** (한 번만):
-
-| 항목 | 확인 |
-|------|-----|
-| NVIDIA GPU + 드라이버 | `nvidia-smi` 출력 보여야 (Windows 면 *WSL2 안에서* 도 동일하게 보여야) |
-| NVIDIA Container Toolkit | [공식 설치 가이드](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html). `docker info \| grep -i runtime` 에 `nvidia` 가 보여야 |
-| OS | Linux 네이티브 / **Windows+WSL2** / EC2 G·P 인스턴스. macOS / Windows 네이티브 Hyper-V 는 불가 |
-| 디스크 | CUDA 베이스 + torch CUDA 휠 ~3 GB 추가 |
-
-#### Windows 데스크탑에서 (WSL2 절차)
-
-Windows 호스트에 NVIDIA GPU 가 있어도 *반드시 WSL2 백엔드* 를 거쳐야 docker GPU passthrough 동작합니다.
-
-1. **Windows 호스트**: 최신 [NVIDIA 드라이버](https://www.nvidia.com/Download/index.aspx) 설치 (CUDA 11+ 지원 버전 자동 포함)
+1. **Windows 호스트**: 최신 [NVIDIA 드라이버](https://www.nvidia.com/Download/index.aspx) 설치 (CUDA 11+ 지원 버전 자동 포함).
 2. **WSL2 활성화** (PowerShell 관리자):
    ```powershell
    wsl --install -d Ubuntu-22.04
@@ -369,21 +344,20 @@ Windows 호스트에 NVIDIA GPU 가 있어도 *반드시 WSL2 백엔드* 를 거
    sudo apt update && sudo apt install -y nvidia-container-toolkit
    sudo nvidia-ctk runtime configure --runtime=docker
    ```
-6. **WSL2 Ubuntu 터미널** 에서 repo clone + 빌드 (절대 Windows PowerShell 의 docker 가 아니라 *WSL2 터미널 안* 의 docker 명령 사용):
+6. **WSL2 Ubuntu 터미널** 에서 repo clone + 빌드:
    ```bash
    git clone https://github.com/leon4study/collision_detection
    cd collision_detection
-   git checkout feat/docker-gpu-support
    docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
    ```
 
-> ⚠ **반드시 WSL2 터미널 안에서 docker 실행**. Windows PowerShell 의 docker 는 같은 Docker Desktop 데몬을 쓰지만 GPU 노출 경로가 WSL2 통합을 거치지 않아 못 봅니다.
+> 위 6번 명령은 *현재 main 브랜치 그대로*. 별도 feature 브랜치 checkout 불필요 — GPU 변형 파일 (`docker-compose.gpu.yml`, `services/inference/Dockerfile.gpu`) 은 main 에 머지되어 있음.
 
-#### EC2 G·P 인스턴스에서
+#### EC2 G·P 인스턴스
 
-g4dn.xlarge ($0.526/hr 수준, 가장 싼 NVIDIA T4) 이상. 셋업은 Linux 와 동일 — Deep Learning AMI 사용하면 드라이버 + Container Toolkit 이 기본 설치되어 있어 6번 명령부터 바로 실행 가능.
+g4dn.xlarge (~$0.526/hr, 가장 싼 NVIDIA T4) 이상. 셋업은 Linux 와 동일 — **Deep Learning AMI** 쓰면 드라이버 + Container Toolkit 이 기본 설치되어 있어 git clone 부터 바로 실행 가능. 인스턴스 선택 / 디스크 크기 / scp 명령 / 모델 선택 가이드는 [docs/benchmarks/02-ec2-spec-planning.md](benchmarks/02-ec2-spec-planning.md).
 
-**검증**:
+#### 검증
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml \
@@ -394,14 +368,15 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml \
 
 `cuda: True` + GPU 이름 (예: `NVIDIA GeForce RTX 4090`) 나오면 정상.
 
-**트러블슈팅**:
+#### GPU 트러블슈팅
 
 | 증상 | 원인 / 해결 |
 |------|-----------|
-| `cuda: False` | passthrough 안 됨 — `docker info \| grep nvidia` 확인, Container Toolkit 재설치 + `sudo systemctl restart docker` |
-| `could not select device driver "nvidia"` | Container Toolkit 미설치 |
-| `CUDA out of memory` | GPU 메모리 부족 — 더 작은 YOLO 모델 (`yolov8n.pt`) 사용 또는 batch size ↓ |
+| `cuda: False` | passthrough 안 됨 — `docker info \| grep nvidia` 확인, Container Toolkit 재설치 + `sudo systemctl restart docker` (WSL2 면 Docker Desktop 재시작) |
+| `could not select device driver "nvidia"` | Container Toolkit 미설치 — 위 5번 단계 재실행 |
+| `CUDA out of memory` | GPU 메모리 부족 — 더 작은 YOLO 모델 (`yolo11n.pt`) 사용 또는 batch size ↓. 모델 선택 가이드는 [docs/benchmarks/02-ec2-spec-planning.md §11](benchmarks/02-ec2-spec-planning.md) |
 | 빌드 매우 오래 걸림 | CUDA 베이스 + torch cu121 합쳐 처음 빌드 ~3 GB 다운로드 (정상) |
+| WSL2 안에서 `nvidia-smi` 출력 안 됨 | Docker Desktop 의 WSL Integration 이 Ubuntu 에 안 잡힘 — Settings → Resources → WSL Integration 재확인 후 Docker Desktop 재시작 |
 
 **기본 (CPU) 으로 돌아가려면** 그냥 `-f docker-compose.gpu.yml` 빼고 실행. 두 모드가 *완전히 별개* 라 충돌 없음.
 

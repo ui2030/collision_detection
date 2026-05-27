@@ -1,4 +1,4 @@
-# Configs Overview — 어느 yaml 이 어디에 / 무엇을 정의하나
+# Configs Overview — yaml 파일별 정의 범위
 
 이 프로젝트엔 yaml 파일이 여러 개 있다. **같은 yaml 형식이지만 각각 다른 시스템이 읽고 다른 목적**이라 어디를 만져야 할지 헷갈리기 쉬움. 한 표로 정리.
 
@@ -19,7 +19,7 @@
 
 ---
 
-## 분리 기준 — "누가 읽는가"
+## 분리 기준 (누가 읽는가)
 
 가장 단순한 원칙. 시스템 1개 = 자기 yaml 1개. 그래서 위처럼 파일이 늘어남.
 
@@ -38,7 +38,7 @@
 
 ---
 
-## 각 파일 — 자주 만지는 옵션
+## 파일별 주요 옵션
 
 ### 1. `docker-compose.yml` (Docker 가 읽음)
 
@@ -132,9 +132,9 @@ active_cam_id: cam-01                             # ← 어느 카메라만 추�
 
 ---
 
-## 헷갈리기 좋은 케이스
+## 자주 혼동되는 케이스
 
-### Q: "RTSP URL / 영상 어디서 바꿔?"
+### RTSP URL / 영상 변경 위치
 
 세 가지 경우가 있다. 자주 발생하는 순:
 
@@ -160,19 +160,27 @@ docker compose restart inference
 docker compose restart mock-camera inference
 ```
 
-### Q: "모델 파일 경로 어디서 바꿔?"
+### 모델 파일 경로 변경 위치
 
 **A**: `services/inference/inference_cameras.yaml` 의 `model_path` 한 곳. 기존엔 docker-compose.yml 에 `MODEL_PATH` env 도 있었는데 feat/per-camera-config 에서 제거 (카메라마다 다른 모델 쓸 수 있어야 해서).
 
-### Q: "GPU 환경에선 어디 만져?"
+### GPU 환경 설정 위치
 
-**A**: `docker-compose.gpu.yml` 을 추가로 띄움:
+**A**: [`docker-compose.gpu.yml`](../docker-compose.gpu.yml) (프로젝트 루트, 40줄 헤더에 *override 가 정확히 뭘 바꾸는지* + 사용법 / 사전조건 / 검증 / 트러블 다 적혀 있음) 을 *추가로* 얹어서 띄움:
+
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 ```
-이 파일이 `docker-compose.yml` 위에 GPU 관련 설정만 덮어씌움 (PyTorch CUDA 이미지 등).
 
-### Q: ".env vs docker-compose.yml env 어떤 거 우선?"
+기본 `docker-compose.yml` 위에 GPU 관련 설정만 덮어씌움 — 두 가지 변화:
+1. inference 빌드 Dockerfile → [`services/inference/Dockerfile.gpu`](../services/inference/Dockerfile.gpu) (CUDA 12.1 + torch cu121)
+2. NVIDIA Container Toolkit 의 GPU device passthrough 선언 (`deploy.resources.reservations.devices`)
+
+**진입점**:
+- 명령·검증·사전조건 (GPU 종류별 가능 여부 포함) → [README.md §GPU 활용](../README.md#gpu-활용-nvidia-한정--다른-gpu-는-cpu-모드로)
+- Windows WSL2 단계별 절차 / EC2 G·P 인스턴스 / 트러블슈팅 → [docs/first-run.md §GPU 활용](first-run.md#gpu-활용-nvidia-container-toolkit-필요)
+
+### .env vs docker-compose.yml env 우선순위
 
 **A**: docker-compose.yml 의 `${VAR:-default}` 패턴은 — 같은 디렉토리의 `.env` 파일에 `VAR=값` 있으면 그 값, 없으면 `default`. 즉 **`.env` 가 docker-compose.yml 의 default 보다 우선**.
 
@@ -180,7 +188,7 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 
 ---
 
-## 무엇을 env vs yaml 에 두는가 (참고)
+## env 와 yaml 의 사용 기준 (참고)
 
 | 잣대 | env (docker-compose.yml) | yaml (별도 파일) |
 |------|------------------------|------------------|

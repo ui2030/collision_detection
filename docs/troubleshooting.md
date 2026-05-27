@@ -1,11 +1,15 @@
 # 운영 트러블슈팅 — 진단 흐름
 
-> 컨테이너는 떴는데 화면이 비거나, 어디까지 통신이 됐는지 모를 때 보는 문서.
-> *처음 실행* 단계의 함정은 [docs/first-run.md](first-run.md), *디스크/용량* 정리는 [docs/docker-cleanup.md](docker-cleanup.md).
+> **이 문서가 다루는 범위**: 컨테이너는 *떠 있는* 상태에서 화면이 비거나, 어디까지 통신이 됐는지 모를 때 — 즉 *런타임 중* 의 진단 흐름. 증상 (502 / 404 / ECONNREFUSED / MJPEG vs WS 채널 / mock-camera DNS 실패) → 어느 hop 에서 끊겼나 좁히기.
+>
+> **이 문서가 다루지 않는 범위**:
+> - **첫 실행 / setup 단계 함정** (포트 충돌, 모델 파일 누락, `.env` 미생성, mp4 파일 누락, `force-recreate` 안 함 등) → [docs/first-run.md](first-run.md). 같은 증상 (예: 포트 충돌) 이 두 문서에 보일 수 있는데, *왜 발생했나* 의 맥락이 다름 — 클론 직후면 first-run, 한참 잘 돌다 발생하면 여기.
+> - **디스크 / 용량 / Docker Desktop 자체 손상** → [docs/docker-cleanup.md](docker-cleanup.md)
+> - **GPU passthrough / CUDA OOM** → [docs/first-run.md §GPU 트러블슈팅](first-run.md#gpu-트러블슈팅)
 >
 > 이 문서는 **증상 → 어디서 끊겼나** 까지 좁히기 위한 결정 흐름입니다.
 
-## 0. 먼저 알아야 할 것 — 요청이 흐르는 경로
+## 0. 요청 경로 개요
 
 이 시스템은 **브라우저 → Vite (5173) → 컨테이너** 2 hop 입니다. 어디서 끊겼는지 알아야 진단이 됩니다.
 
@@ -141,7 +145,7 @@ WAR [RTSP] [session xxx] reader is too slow, discarding 150 frames
 
 ---
 
-## 2. 호스트 `.env` 와 컨테이너 env — 함정 정리
+## 2. 호스트 `.env` 와 컨테이너 env (전파 함정)
 
 흔한 오해: "`.env` 에 변수 적었으니 컨테이너가 알겠지" — **틀림**.
 
@@ -157,7 +161,7 @@ docker-compose.yml 의 environment 블록
 컨테이너 안의 프로세스 (os.environ.get(...))
 ```
 
-### 자주 막히는 케이스
+### 자주 발생하는 환경변수 누락 케이스
 
 | .env 에 적은 변수 | docker-compose.yml `environment:` 에 있나? | 결과 |
 |--------------------|--------------------------------------------|------|

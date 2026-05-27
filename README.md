@@ -5,13 +5,14 @@
 
 ---
 
-## 내 상황은 어디 있나 (라우팅)
+## 라우팅 (작업별 진입점)
 
 | 내가 하려는 일 | 어디 보면 됨 |
 |--------------|------------|
 | 처음 로컬에서 띄워보기 | 아래 **빠른 시작 → 개발 환경** |
 | EC2 배포 / 이미지만 풀해서 실행 | 아래 **빠른 시작 → 운영 환경** + [docs/ec2-deploy.md](docs/ec2-deploy.md) |
-| **NVIDIA GPU 활용** (Linux 또는 Windows+WSL2, EC2 G/P 인스턴스) | 아래 **빠른 시작 → GPU 활용** + [docs/first-run.md §GPU](docs/first-run.md) |
+| **NVIDIA GPU 활용** (Linux 또는 Windows+WSL2, EC2 G/P 인스턴스) | 아래 **빠른 시작 → GPU 활용** (명령·검증·사전조건) → 추가 셋업이 필요하면 [docs/first-run.md §GPU](docs/first-run.md#gpu-활용-nvidia-container-toolkit-필요) (Windows WSL2 절차 / EC2 / 트러블슈팅) |
+| **GPU 변형 파일** (override 가 뭘 바꾸나) | [docker-compose.gpu.yml](docker-compose.gpu.yml) 헤더 + [docs/configs-overview.md §GPU](docs/configs-overview.md#gpu-환경-설정-위치) |
 | Python 코드 작성 (CV / backend) | 아래 **Setup** |
 | `.env` 에 어떤 변수가 있나 | **[.env.example](.env.example)** — env 는 여기 한 곳에서 관리 |
 | 처음 띄울 때 포트 충돌 / 빌드 오류 | [docs/first-run.md](docs/first-run.md) 트러블슈팅 |
@@ -176,19 +177,11 @@ EC2 설정 (Docker 설치, 보안그룹, Docker Hub push) → [docs/ec2-deploy.m
 
 ### GPU 활용 (NVIDIA 한정 — 다른 GPU 는 CPU 모드로)
 
-> 먼저 짚을 점: **컨테이너 GPU 가속은 NVIDIA 만**. AMD / Intel iGPU / Apple Silicon 은 *GPU 가 있어도* 컨테이너 안에서 못 씁니다.
+> CPU 모드도 시연 영상 (1~2 카메라 30fps) 은 충분히 동작합니다. NVIDIA GPU 가 있으면 빨라지지만 *필수* 아님.
 
-| GPU 종류 | 컨테이너 GPU 가속? | 어떻게 하나 |
-|---------|------------------|-----------|
-| **NVIDIA** (GeForce / Quadro / Tesla / T4 등) | ✅ 됨 | 아래 override 파일로 |
-| **AMD** (Radeon) | ❌ ROCm 별도 스택 — 현재 미지원 | 기본 `docker compose up` (CPU) |
-| **Intel iGPU / Arc** (HD 4600 같은 통합칩 포함) | ❌ OpenVINO 별도 스택 — 미지원 | 기본 `docker compose up` (CPU) |
-| **Apple Silicon** (M1/M2/M3) | ❌ Docker GPU passthrough 안 됨 | Docker 는 CPU, 호스트 venv 직접 실행이면 MPS 가능 (Setup §4) |
-| **GPU 없음** | — | 기본 `docker compose up` (CPU) |
+**컨테이너 GPU 가속은 NVIDIA 만 가능** — AMD / Intel iGPU / Apple Silicon 은 *GPU 가 있어도* 컨테이너 안에서 못 씁니다. (Apple Silicon 의 MPS 는 호스트 venv 직접 실행 시에만, 아래 Setup §4.)
 
-CPU 모드도 시연 영상 정도 (1~2 카메라 30fps) 는 충분히 동작합니다. NVIDIA GPU 가 있으면 빨라지지만 *필수* 아님.
-
-기본 `docker compose up` 은 **CPU 만 사용** — NVIDIA GPU 가 있어도 컨테이너가 못 씁니다. NVIDIA 활용하려면 override 파일 한 줄 추가:
+NVIDIA GPU 가 있으면 **override 파일 한 줄 추가**해서 띄웁니다. 이 파일은 프로젝트 루트의 [`docker-compose.gpu.yml`](docker-compose.gpu.yml) — 기본 `docker-compose.yml` 위에 *얹어서* inference 컨테이너를 CUDA 베이스로 빌드 + GPU passthrough 추가:
 
 ```bash
 docker compose \
@@ -196,16 +189,17 @@ docker compose \
     up --build
 ```
 
+`docker-compose.gpu.yml` 헤더 (40줄) 에 *override 가 정확히 뭘 바꾸는지* + 사용법 / 사전조건 / 검증 / 트러블이 다 적혀 있음 — 명령만 복붙하지 말고 한 번 열어보면 디버깅이 훨씬 빠릅니다. ([docs/configs-overview.md §GPU](docs/configs-overview.md#gpu-환경-설정-위치) 에도 요약.)
+
 **사전 조건** (한 번만 호스트 셋업):
 
 - NVIDIA GPU + 호환 드라이버 (`nvidia-smi` 출력 보여야)
-- [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) 설치
-- **OS 지원**:
-  - ✅ Linux 네이티브 Docker
-  - ✅ **Windows + WSL2 + Docker Desktop** (NVIDIA 공식 지원 — WSL2 터미널에서 docker 명령 실행)
-  - ✅ EC2 G/P 인스턴스 (g4dn / p3 등 — Linux 와 동일 절차)
-  - ❌ macOS (Docker GPU passthrough 불가)
-  - ❌ Windows 네이티브 Docker (Hyper-V 백엔드) — WSL2 백엔드 사용 필요
+- [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) 설치 — Linux / WSL2 안에서 `sudo nvidia-ctk runtime configure --runtime=docker` 까지.
+- OS 지원: ✅ Linux 네이티브 / ✅ Windows + WSL2 + Docker Desktop / ✅ EC2 G·P 인스턴스 / ❌ macOS / ❌ Windows 네이티브 Hyper-V
+
+> **Windows 사용자**: 반드시 *WSL2 터미널 안에서* docker 명령 실행 (PowerShell 의 docker 는 GPU 못 봄). 단계별 절차 → [docs/first-run.md §Windows 데스크탑 (WSL2 절차)](docs/first-run.md#windows-데스크탑-wsl2-절차).
+>
+> **EC2 G·P 인스턴스**: Deep Learning AMI 쓰면 드라이버 + Container Toolkit 기본 설치. 자세히는 → [docs/first-run.md §EC2 G·P 인스턴스](docs/first-run.md#ec2-gp-인스턴스).
 
 **검증**:
 
@@ -216,7 +210,7 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml \
 # → cuda: True 면 정상
 ```
 
-자세한 트러블슈팅 (passthrough 안 됨, CUDA OOM 등) → [docs/first-run.md §GPU](docs/first-run.md#gpu-활용-nvidia-container-toolkit-필요)
+자세한 트러블슈팅 (passthrough 안 됨, CUDA OOM 등) → [docs/first-run.md §GPU 트러블슈팅](docs/first-run.md#gpu-트러블슈팅)
 
 ---
 
