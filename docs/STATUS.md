@@ -67,6 +67,7 @@
 - [ ] **PR 4 (feat/imm-evaluation)** — 무기한 보류 (정당성 탐색 메모리 박제 후). 재개 시 분류+예측+예방 3-stage 설계 — 메모리 `project_imm_nonlinear_justification.md` 참조
 - [ ] **사각지대 모델링** — proposals/10 의 능력 4 (현재 가장 큰 격차). 미션 본체. IMM 정당성 방향 (B) 와 묶을지 별도 도입할지 설계
 - [ ] 2대 카메라 동시 영상 + 실추론 성능 이슈 (#85 시점) — 튜닝 순서: VID_STRIDE=2 → mediamtx -r 15 → PUSH_EVERY_N_FRAMES=4 (docker stats 재측정 사이클). doc 02 §4 의 GPU 환경 가면 해소
+- [ ] **병렬 처리 전략 코드 적용** — 카메라 N대 확장 시점에 단계별 도입. 산식·전략 비교·단계별 권장은 [notebooks/01-parallelism-strategy.ipynb](../notebooks/01-parallelism-strategy.ipynb), 구체 코드 작업 항목은 같은 노트북 §7
 - [ ] proposal-06 사후 자동 레이블링 (충돌/지나침 판별 로직) — ring buffer 구현 완료, 레이블링 미착수
 - [ ] `collision_events` 에 `zone_id` 컬럼 추가 → GET /zones DB GROUP BY 전환 (현재 Python 좌표 분기)
 - [ ] 야간 모드 / 알림 버튼 실제 기능 연결 (현재 UI 버튼만 존재)
