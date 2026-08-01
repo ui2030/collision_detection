@@ -2,7 +2,11 @@
 
 > YOLO + DeepSORT 기반 지게차 충돌 위험 감지 (CV 팀 프로젝트).
 > 현재 Phase 2 완료 (PostgreSQL + REST API 13종 + React 대시보드) — Phase 3 (실추론 연결) 대기 중.
-
+>**팀 프로젝트 안내** — 이 레포는 KDT 휴먼AI교육센터 5인 팀 프로젝트 "충돌주의보"(AMR Safety Platform, 2026.05.07 ~ 05.26)의 공동 저장소입니다. **KDT 최종 프로젝트 평가 최우수상.**
+>
+> **본인 담당** : Computer Vision·Modeling — 학습 데이터 소싱 3안 비교 검증(실사고 영상·AI 생성 영상은 라벨링 불가·물리 붕괴로 탈락 → Unity 시뮬레이션 확정)과 데이터 생성 주도, Roboflow 라벨링, YOLO11n 파인튜닝, TTC 기반 위험도 가중 공식 설계(TTC 60%·거리 25%·방향 15% — `docs/proposals/12-risk-score-weighted-formula.md`의 기반 공식)
+>
+> **핵심 결과** : 파인튜닝 후 보행자 F1 0.98 · 지게차 F1 0.94 · 재현율 1.00 (검증 1,050객체, 위험 상황 누락 0건)
 ---
 
 ## 라우팅 (작업별 진입점)
